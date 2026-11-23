@@ -1,0 +1,10 @@
+---
+description: "Core monorepo boundaries, contract hygiene, security baselines, and subagent delegation"
+alwaysApply: true
+---
+
+# Monorepo Guardrails
+- Respect service boundaries: `apps/web` must never import directly from `services/api` or `agents/`.
+- Never commit `.env` files, GCP service account JSON keys, or hardcoded secrets. Use GCP Secret Manager references in Terraform and local `.env.example` templates.
+- When modifying API endpoints, update the OpenAPI schema so frontend types stay synchronized.
+- When delegating to custom subagents in `.cursor/agents/`, never pass an explicit model override; always use the `model` defined in the subagent's frontmatter.
