@@ -1,115 +1,159 @@
-# Project Overview: Modular Language Learning Platform
+# Project Overview: FluencyLab
 
-## 1. Origin & Evolution
+## 1. Aim
 
-This project began as a Google AI Studio proof-of-concept built to solve a specific problem: standard flashcard apps rely on static, repetitive cards that fail to teach real language usage. The initial prototype used Gemini to dynamically conjugate Spanish verbs and generate contextual practice phrases on the fly.
+FluencyLab is a Spanish learning and study app built to be more useful than the study tools currently available. The product is a set of study experiences over modular content: lessons, vocabulary, songs, recipes, stories, exercises, and quizzes. AI supports that study by conjugating verbs, writing sentences, and parsing real material into structured resources.
 
-This repository re-architects that prototype into a **scalable, mobile-first, subscription-ready learning platform** with:
-
-- **Structured, schema-driven learning content** organized into reusable modules and typed learning objects.
-
-- **Specialized Vertex AI agents** replacing ad-hoc single-prompt Gemini calls for higher pedagogical accuracy, structured outputs, and tool use.
-
-- **Hardened polyglot architecture** (React + TypeScript frontend, Python FastAPI $\rightarrow$ Go API backend, Vertex AI agents, and Terraform on GCP).
-
-- **Subscription & usage-metered billing** supporting Google Pay checkout and predictable AI usage limits.
+Development follows three tracks. Path 1 is the JSON learning resources stored in the database. Path 2 is the app functionality for what a learner can do with each resource. Path 3 is overarching services that many resource types share. A resource type is defined and stored before its features are built. Songs, recipes, stories, and lessons are later resource types on the same API, the same Firestore collections, and the same module relationship. A new type is an additional document shape and handler path. Each type then gets its own set of features. A shared service is built once and called by every type that needs it.
 
 ---
 
-## 2. Core Domain Model: Modules, Learning Objects & Study Modes
+## 2. Three development paths
 
-To make content infinitely expandable across languages and topics without rewriting UI or backend logic, content is decoupled into three layers:
+### Path 1 — Learning resources in the database
+
+This path is the catalog. Work here is schema, validation, fixtures, and Firestore reads and writes.
+
+**Modules** group related learning resources into a category. Cooking can contain a lesson, a vocabulary list, and, later, recipes. The module stores that relationship.
+
+**Vocabulary** is the first resource type on this path. A vocabulary document holds lexemes, senses, frequency, icons, and seed examples. The cooking vocabulary fixture is the sample used to prove the catalog: create, validate, store, list, and fetch.
+
+Later types on this same path are `song`, `recipe`, `story`, `lesson`, and `exercise_set`. Each one is another JSON document with the shared envelope and its own body. Adding one leaves vocabulary storage as it is.
+
+Every resource carries `visibility`, `owner_user_id`, and `curation_status` from the start, so a later personal library and a curated global catalog use the same documents. Progress tracking is a later feature. Resource ids and sense ids stay stable so progress can attach to them without rewriting the resource.
+
+### Path 2 — App functionality per resource
+
+This path is what the app can do with a resource that already exists. Features read the resource. They are added per resource type, and one type can have several features.
+
+For a **vocabulary** resource, the first features are:
+
+- **Flashcards**, with many variations: normal (term, sense, and translation), speaking (say the word), and typing (type the word or a sentence). AI can conjugate a verb on the card or write a sentence for the active sense.
+- **AI short stories** that use the vocabulary in the resource, so the learner meets those words inside a narrative.
+
+A song, recipe, or story resource gets its own features once that document type exists. One of them is source study: practice the verbs, nouns, and other vocabulary extracted from that source, with the original line or step still attached. Exercises and quizzes are further features, attached to the resource types they apply to.
 
 ```text
-
-LearningModule (e.g., "Cooking & Kitchen", "Travel & Transit", "Colombian Slang")
-
- └── LearningObject[] (Typed JSON schemas stored & validated against strict contracts)
-
-      ├── VocabListObject      (terms, parts of speech, gender, verb conjugation tables, example phrases)
-
-      ├── RecipeObject         (ingredients, imperative verb steps, cultural notes, audio timestamps)
-
-      ├── SongLyricsObject     (stanzas, line-by-line translations, idioms, grammar callouts)
-
-      └── ExerciseSetObject    (cloze deletions, conjugation drills, sentence reordering)
-
-           │
-
-           ▼ Consumed by multiple interactive UI & AI study modes:
-
-      StudyModes
-
-      ├── Dynamic Flashcards   (spaced repetition + AI-generated fresh example sentences)
-
-      ├── Short Story Builder  (Vertex agent weaves target module vocab into a graded short story)
-
-      ├── Interactive Drills   (fill-in-the-blank, conjugation typing, listening comprehension)
-
-      └── Contextual AI Tutor  (roleplay & grammar feedback scoped to the active module)
-
+Path 1 — documents                         Path 2 — features of that document
+─────────────────────                      ──────────────────────────────────
+module                                     groups resources; no study mode of its own
+vocabulary                                 flashcards (many variations)
+                                           AI short stories from that vocabulary
+song                                       read the lyric; study its vocabulary
+recipe                                     follow the steps; study its vocabulary
+story                                      read the story; study its vocabulary
+lesson                                     guided explanation
+exercise_set                               drills and quizzes
 ```
 
-### Design Principle: Schema Once, Render Everywhere
+### Path 3 — Overarching services
 
-A `VocabListObject` uses the exact same JSON schema whether it belongs to the **Cooking** module or the **Travel** module. Any UI component or Vertex AI agent built to consume `VocabListObject` automatically works across all current and future modules.
+This path is shared capability. A service here is not a study mode of one resource and not a new document type. Several resource types call the same service.
 
----
+The first service takes Spanish text, pulls out the verbs, nouns, and other vocabulary, and creates learning resources from that text. Songs, short stories, and recipes all use it. The caller says what kind of source it is and who it is for. The service returns the typed resource for that source and a vocabulary resource of the words it found. One implementation covers lyrics, prose, and recipe steps. A learner's own parse is saved as a personal resource. A curated global resource is a separate, reviewed document.
 
-## 3. Specialized Vertex AI Agent Architecture
-
-Rather than routing every AI feature through one generic prompt, `agents/` decomposes intelligence into purpose-built Vertex AI agents `google-genai` SDK) with strict Pydantic input/output contracts:
-
-1. **Flashcard & Phrase Enrichment Agent:** Takes a `VocabListObject` entry and user mastery level to generate natural, region-aware example sentences, conjugation variations, and mnemonic hints.
-
-2. **Graded Story & Dialogue Generator Agent:** Accepts a subset of due/target `LearningObject` items from a module and generates a cohesive short story or dialogue constrained to the learner's proficiency level (CEFR A1–C1), highlighting target vocabulary in context.
-
-3. **Exercise & Grammar Coach Agent:** Evaluates free-text learner responses (conjugations, translations, cloze answers), explains *why* an answer is incorrect (e.g., subjunctive trigger vs. indicative), and avoids generic "try again" feedback.
+Later services are added on this same path when more than one resource type needs the same behavior.
 
 ---
 
-## 4. Monetization, Subscriptions & AI Usage Strategy
+## 3. Content Model
 
-### Payment Gateway Architecture `billing` Domain)
+Content is stored in Cloud Firestore as JSON documents. New kinds of content are new resource types, not new tables or new app shells.
 
-- **Web & PWA Checkout:** Integrate **Google Pay** via **Stripe** (Payment Element / Checkout) so users can subscribe in one tap using saved Google Pay cards/wallets.
+**Learning resources** are the core objects. Each document has a shared envelope (`schema_version`, `id`, `language`, `resource_type`, `visibility`, `owner_user_id`, `curation_status`, `cefr_level`, `title`, `visual_icon`, `updated_at`) and a typed body. Vocabulary is implemented first. The other types use the same envelope when they are added:
 
-- **Future Native Mobile Readiness:** Abstract subscription state behind an internal `Entitlement` model `plan_tier`, `status`, `current_period_end`, `ai_credits_remaining`). When packaging for Android/iOS app stores later, Google Play Billing / StoreKit webhooks map into the exact same `Entitlement` table without changing app feature gates.
+| Resource type | What it holds |
+| :--- | :--- |
+| `vocabulary` | Lexemes, senses, frequency, icons, and seed example sentences |
+| `song` | Parsed lyrics, line translations, and the vocabulary found in the song |
+| `recipe` | Ingredients, steps, and the vocabulary found in the recipe |
+| `story` | A graded narrative and the vocabulary found in the story |
+| `lesson` | A guided explanation tied to a topic |
+| `exercise_set` | Cloze items, conjugation prompts, and other drills |
 
-### AI Usage Pricing Model: Hybrid Flat Subscription + Monthly AI Credits
+A vocabulary resource uses the same schema in every topic. A component or agent that can read `vocabulary` works for cooking, travel, or a word list extracted from a song.
 
-To balance learner experience with Vertex AI token costs:
+**Global and personal.** `visibility: global` with `curation_status: approved` is the catalog offered to every user. That content is reviewed, including a pass through the content quality gate, before it is global. `visibility: personal` with `owner_user_id` set is a resource only that user can access. When a learner runs the text service on song lyrics, the resulting song and its vocabulary are personal. The same schema covers both. Promoting a personal resource into the global catalog is an explicit curation step.
 
-- **Free Tier:** Access to core modules, static flashcards, and limited daily AI phrase/story generations.
+**Progress, later.** Study results will be stored per user, keyed by resource id and sense id, separate from the resource document. Designing ids and ownership this way now means progress can be added without a new content model.
 
-- **Pro Subscription (Flat Monthly / Annual Fee via Google Pay):** Unlimited access to all learning modules, spaced-repetition tracking, and a generous monthly **AI Credit Allowance** covering daily dynamic flashcards, short stories, and tutor feedback.
+**Modules** are the parent that groups related resources into a category. A module does not copy the resources. It relates them. Cooking can contain a lesson, a vocabulary list, and several recipes. Travel can later contain its own lesson, vocabulary, and dialogues. Adding a resource to a module, or adding a new resource type, does not require a schema rewrite.
 
-- **Usage Metering & Optional Top-Ups:** Every Vertex AI agent invocation records token usage in a `usage_ledger` table. Heavy power users who exhaust their monthly allowance can purchase on-demand **AI Credit Packs** (via Google Pay) rather than hitting a hard lockout or facing unpredictable surprise bills.
+```text
+Module "Cooking"                          features, once each resource exists
+ ├── lesson        Cooking essentials     guided reading
+ ├── vocabulary    Cooking & Kitchen      flashcards, AI short stories
+ └── recipe[]      Parsed recipes         step reading, vocabulary from the recipe
+```
+
+Learner progress stays on stable sense ids, so the same meaning can be reviewed from a vocabulary list and from a recipe without becoming two unrelated cards.
 
 ---
 
-## 5. System Architecture Overview
+## 4. Spanish text service
+
+The first overarching service accepts raw Spanish and writes catalog documents:
+
+- song lyrics become a `song` resource, plus a vocabulary resource of the words in the lyric
+- a short story becomes a `story` resource, plus a vocabulary resource of the words in the prose
+- a recipe becomes a `recipe` resource, plus a vocabulary resource of the words in the ingredients and steps
+
+The extracted vocabulary uses the same vocabulary schema as a hand-authored list. Flashcards, short stories, and later study features can read it with the same handlers used for a hand-authored list. Songs, stories, and recipes stay thin callers of this service.
+
+A call made for a signed-in learner writes `visibility: personal` and that learner's `owner_user_id`. Only that learner can read the song, story, or recipe, and the vocabulary extracted from it. Documents offered to everyone are global, `curation_status: approved`, and have passed curation. The cooking vocabulary fixture is that kind of global resource.
+
+---
+
+## 5. Vertex AI Agents
+
+Agents are task workers. Each one does a single job and returns a strict output. Features and overarching services call them. The same task can serve flashcards, exercises, and later clients of the API.
+
+The Go API is the only caller. A feature asks for a task. It does not carry its own copy of that prompt.
+
+| Agent task | What it does | Who can call it |
+| :--- | :--- | :--- |
+| Verb conjugator | Conjugate a vocabulary verb for a person, tense, and dialect | Flashcards, exercises, and any later drill that needs a form |
+| Example sentence | Write a sentence that uses one vocabulary sense | Flashcards and other vocabulary practice |
+| Short story | Write a short narrative from a vocabulary list, inside a CEFR band | The vocabulary short-story feature |
+| Spanish text analysis | Pull verbs, nouns, and other vocabulary out of Spanish text | The text service, for songs, short stories, and recipes |
+| Answer coach | Explain why a typed answer is wrong | Exercises and quizzes |
+| Content quality gate | Check a personal resource before it is promoted to the global catalog | Catalog publishing |
+
+---
+
+## 6. Monetization and AI Usage
+
+Learners subscribe. The working plan is a flat subscription price, paid on the web with Google Pay through Stripe. Feature gates read an entitlement (`plan_tier`, `status`, `current_period_end`). A later Play Billing or StoreKit integration writes that same entitlement.
+
+How agent cost sits inside that price is still an open choice. One option is a flat subscription that includes agent use. The other is a subscription fee plus a charge for AI usage. The flat price is the one to design for now.
+
+Either choice depends on knowing what each user costs. Every agent call is recorded against the user: which task ran, which model, input tokens, output tokens, and estimated cost. That per-user cost ledger is how a flat price stays honest, and how a usage charge can be added later from the same data. The learner sees the subscription price.
+
+---
+
+## 7. System Architecture
 
 | Layer | Directory | Responsibility |
-
 | :--- | :--- | :--- |
+| **Frontend** | `apps/web` | Mobile-first React + Vite + TypeScript. shadcn/ui, Tailwind v4, TanStack Query, Zustand. Module browser, flashcards, parsed-source study, exercises, quizzes, and checkout. |
+| **Core API** | `services/api` | Go service. Catalog reads and writes for modules and learning resources, study sessions, billing, and users. OpenAPI is the contract shared with the web app. |
+| **Task agents** | `agents/` | Vertex AI agents, one task each. Features and overarching services call them through the Go API. |
+| **Data** | Firestore | Learning resources, modules, user progress, and the AI cache. Documents are versioned JSON. |
+| **Infrastructure** | `infra/` | Terraform for Cloud Run, Firestore, Vertex AI, Secret Manager, and least-privilege IAM. |
 
-| **Frontend** | `apps/web` | Mobile-first React + Vite + TypeScript SPA `shadcn/ui`, Tailwind v4, TanStack Query, Zustand). Renders module browsers, 3D flashcards, story readers, and Google Pay checkout. |
-
-| **Core API** | `services/api` | Domain-Driven API `modules`, `learning_objects`, `study`, `billing`, `users`). Built in Python FastAPI for rapid schema iteration; structured for 1:1 migration to hardened Go. |
-
-| **AI Agents** | `agents/` | Google Vertex AI agents `google-genai`), versioned prompts, deterministic tool functions, and evaluation datasets. |
-
-| **Infrastructure** | `infra/` | Modular Terraform provisioning GCP Cloud Run, Vertex AI endpoints, Secret Manager, and least-privilege IAM. |
+Local development loads sample resources from `services/api/fixtures/` into the Firestore emulator. The cooking vocabulary resource is the first sample.
 
 ---
 
-## 6. Phased Roadmap
+## 8. Roadmap
 
-- **Phase 1 (Foundation & Content Engine):** Finalize JSON schemas for `LearningModule` and `VocabListObject` / `RecipeObject` / `SongLyricsObject`; build core CRUD + flashcard/story study flows in FastAPI + React.
+Path 1 and Path 2 alternate. A resource type lands in the database before the app grows features for it. Path 3 services are built when more than one resource type needs the same behavior.
 
-- **Phase 2 (Vertex AI Agent Upgrade):** Replace single-prompt Gemini calls with specialized Vertex AI agents (Enrichment, Graded Story, Grammar Coach) + token usage ledger.
-
-- **Phase 3 (Subscriptions & Google Pay):** Implement `billing` domain with Stripe + Google Pay recurring subscriptions, webhook synchronization, and AI credit metering.
-
-- **Phase 4 (Hardening & Mobile Packaging):** Port high-throughput API domains from FastAPI to Go `services/api`), validate mobile responsiveness, and package for iOS/Android distribution.
+- **Phase 1 — Path 1, modules and vocabulary:** Firestore-backed Go API for module and vocabulary documents, with the cooking vocabulary sample. List, fetch, validate, and relate a vocabulary resource to a module.
+- **Phase 2 — Path 2, vocabulary features:** flashcards with their variations, and AI short stories generated from that vocabulary.
+- **Phase 3 — Path 1, more resource types:** song, recipe, story, and lesson documents on the same catalog, attached to modules.
+- **Phase 4 — Path 3, Spanish text service:** one service that accepts Spanish text, extracts the verbs, nouns, and other vocabulary, and creates the source resource plus a vocabulary resource. Songs, short stories, and recipes call it. A learner's parse is stored as a personal resource. Global documents stay on the curated path.
+- **Phase 5 — Path 2, features for those types:** source study, exercises, quizzes, and the grammar coach. The same features run on global resources and on that learner's personal resources.
+- **Phase 6 — Progress tracking:** per-user progress keyed by resource id and sense id, kept apart from the resource documents. Designs in earlier phases keep those ids stable so this can attach later.
+- **Phase 7 — Subscriptions:** flat Stripe and Google Pay subscription, entitlements, and a per-user cost ledger for every agent call.
+- **Phase 8 — Mobile packaging:** responsive study surfaces packaged for iOS and Android, with store billing mapped onto the same entitlement.

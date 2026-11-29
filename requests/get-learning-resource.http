@@ -1,0 +1,6 @@
+@baseUrl = http://localhost:8000
+@resourceId = VOCAB-8DFE31A04C92B7E1
+
+### Get one learning resource
+GET {{baseUrl}}/v1/resources/{{resourceId}}
+Accept: application/json

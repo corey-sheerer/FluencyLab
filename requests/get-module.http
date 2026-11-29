@@ -1,0 +1,6 @@
+@baseUrl = http://localhost:8000
+@moduleId = MOD-A17C4E90B2D86F31
+
+### Get one module
+GET {{baseUrl}}/v1/modules/{{moduleId}}
+Accept: application/json
