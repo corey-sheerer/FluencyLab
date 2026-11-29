@@ -1,0 +1,405 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FluencyLab API",
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "tags": ["system"],
+        "responses": {
+          "200": {
+            "description": "Process is serving requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/modules": {
+      "get": {
+        "operationId": "listModules",
+        "tags": ["catalog"],
+        "parameters": [
+          {
+            "name": "visibility",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Visibility"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Modules ordered by updated_at descending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Module"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/modules/{module_id}": {
+      "get": {
+        "operationId": "getModule",
+        "tags": ["catalog"],
+        "parameters": [
+          {
+            "name": "module_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One module.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Module"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/resources": {
+      "get": {
+        "operationId": "listResources",
+        "tags": ["catalog"],
+        "parameters": [
+          {
+            "name": "visibility",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Visibility"
+            }
+          },
+          {
+            "name": "resource_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resources ordered by updated_at descending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Resource"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/resources/{resource_id}": {
+      "get": {
+        "operationId": "getResource",
+        "tags": ["catalog"],
+        "parameters": [
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One resource, including payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Resource"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "required": ["status", "firestore_mode"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          },
+          "firestore_mode": {
+            "type": "string",
+            "enum": ["emulator", "cloud"]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Visibility": {
+        "type": "string",
+        "enum": ["global", "personal"]
+      },
+      "ResourceType": {
+        "type": "string",
+        "enum": ["vocabulary", "recipe", "song_lyrics", "exercise_set"]
+      },
+      "CurationStatus": {
+        "type": "string",
+        "enum": ["private", "pending_review", "approved"]
+      },
+      "CEFRLevel": {
+        "type": "string",
+        "enum": ["A1", "A2", "B1", "B2", "C1", "C2"]
+      },
+      "ResourceRef": {
+        "type": "object",
+        "required": ["id", "resource_type", "title"],
+        "properties": {
+          "id": { "type": "string" },
+          "resource_type": { "$ref": "#/components/schemas/ResourceType" },
+          "title": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
+      "Module": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "id",
+          "slug",
+          "language",
+          "visibility",
+          "owner_user_id",
+          "curation_status",
+          "cefr_level",
+          "title",
+          "description",
+          "visual_icon",
+          "resources",
+          "updated_at"
+        ],
+        "properties": {
+          "schema_version": { "type": "string", "const": "1.0" },
+          "id": { "type": "string" },
+          "slug": { "type": "string" },
+          "language": { "type": "string" },
+          "visibility": { "$ref": "#/components/schemas/Visibility" },
+          "owner_user_id": { "type": ["string", "null"] },
+          "curation_status": { "$ref": "#/components/schemas/CurationStatus" },
+          "cefr_level": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/CEFRLevel" },
+              { "type": "null" }
+            ]
+          },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "visual_icon": { "type": "string" },
+          "resources": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ResourceRef" }
+          },
+          "updated_at": { "type": "string", "format": "date-time" }
+        },
+        "additionalProperties": false
+      },
+      "SeedExample": {
+        "type": "object",
+        "required": ["target", "english"],
+        "properties": {
+          "target": { "type": "string" },
+          "english": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
+      "VocabularySense": {
+        "type": "object",
+        "required": ["sense_id", "context_tag", "translation", "definition", "frequency", "visual_icon", "seed_examples"],
+        "properties": {
+          "sense_id": { "type": "string" },
+          "context_tag": { "type": "string" },
+          "translation": { "type": "string" },
+          "definition": { "type": "string" },
+          "frequency": { "type": "string", "enum": ["common", "standard", "rare"] },
+          "visual_icon": { "type": "string" },
+          "seed_examples": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SeedExample" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "VocabularyItem": {
+        "type": "object",
+        "required": ["lexeme_id", "term", "part_of_speech", "senses"],
+        "properties": {
+          "lexeme_id": { "type": "string" },
+          "term": { "type": "string" },
+          "part_of_speech": { "type": "string", "enum": ["noun", "verb", "adjective", "adverb", "other"] },
+          "senses": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/VocabularySense" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Resource": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "id",
+          "language",
+          "resource_type",
+          "visibility",
+          "owner_user_id",
+          "curation_status",
+          "cefr_level",
+          "title",
+          "visual_icon",
+          "items",
+          "updated_at"
+        ],
+        "properties": {
+          "schema_version": { "type": "string", "const": "1.0" },
+          "id": { "type": "string" },
+          "language": { "type": "string" },
+          "resource_type": { "$ref": "#/components/schemas/ResourceType" },
+          "visibility": { "$ref": "#/components/schemas/Visibility" },
+          "owner_user_id": { "type": ["string", "null"] },
+          "curation_status": { "$ref": "#/components/schemas/CurationStatus" },
+          "cefr_level": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/CEFRLevel" },
+              { "type": "null" }
+            ]
+          },
+          "title": { "type": "string" },
+          "visual_icon": { "type": "string" },
+          "items": {
+            "type": "array",
+            "description": "Present on every learning resource. Element shape depends on resource_type. vocabulary items use VocabularyItem.",
+            "items": { "$ref": "#/components/schemas/VocabularyItem" }
+          },
+          "updated_at": { "type": "string", "format": "date-time" }
+        },
+        "additionalProperties": false
+      },
+      "ProblemDetail": {
+        "type": "object",
+        "required": ["type", "title", "status", "detail", "error_code"],
+        "properties": {
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "detail": { "type": "string" },
+          "error_code": { "type": "string" },
+          "errors": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "The query string could not be understood.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ProblemDetail" }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "No document exists for the id.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ProblemDetail" }
+          }
+        }
+      },
+      "UnprocessableEntity": {
+        "description": "A field failed validation.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ProblemDetail" }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Unexpected server error.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ProblemDetail" }
+          }
+        }
+      }
+    }
+  }
+}

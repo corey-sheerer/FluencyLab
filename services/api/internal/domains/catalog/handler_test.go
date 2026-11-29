@@ -1,0 +1,314 @@
+package catalog
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+)
+
+func TestModuleValidate(t *testing.T) {
+	t.Parallel()
+
+	module := sampleModule()
+	if err := module.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+
+	module.VisualIcon = "twemoji:pot"
+	err := module.Validate()
+	var validation *ValidationError
+	if !errors.As(err, &validation) {
+		t.Fatalf("Validate() error = %v, want ValidationError", err)
+	}
+	if validation.Fields["visual_icon"] == "" {
+		t.Fatalf("fields = %#v", validation.Fields)
+	}
+}
+
+func TestVocabularyResourceValidate(t *testing.T) {
+	t.Parallel()
+
+	resource := sampleResource()
+	if err := resource.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+
+	resource.Items = []byte(`[]`)
+	err := resource.Validate()
+	var validation *ValidationError
+	if !errors.As(err, &validation) {
+		t.Fatalf("Validate() error = %v, want ValidationError", err)
+	}
+	if validation.Fields["items"] == "" {
+		t.Fatalf("fields = %#v", validation.Fields)
+	}
+}
+
+func TestCookingVocabularyFixture(t *testing.T) {
+	t.Parallel()
+
+	data, err := os.ReadFile("../../../fixtures/sample_cooking/res_cooking_vocab_01.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resource, err := DecodeResource(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resource.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+	var items []VocabularyItem
+	if err := json.Unmarshal(resource.Items, &items); err != nil {
+		t.Fatal(err)
+	}
+	if resource.ID != "VOCAB-8DFE31A04C92B7E1" || len(items) != 44 {
+		t.Fatalf("id = %s, items = %d", resource.ID, len(items))
+	}
+	picar := items[4]
+	if picar.Term != "picar" || picar.LexemeID != "LEX-4B81C902F3A188D0" {
+		t.Fatalf("picar = %#v", picar)
+	}
+	if picar.Senses[0].SenseID != "SENSE-7E12D4F910B8C3E5" {
+		t.Fatalf("sense = %#v", picar.Senses[0])
+	}
+}
+
+func TestResourceEnvelopeAndVaryingItems(t *testing.T) {
+	t.Parallel()
+
+	encoded, err := json.Marshal(sampleResource())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(encoded, &body); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{
+		"schema_version", "id", "language", "resource_type", "visibility",
+		"owner_user_id", "curation_status", "cefr_level", "title", "visual_icon",
+		"items", "updated_at",
+	} {
+		if _, ok := body[key]; !ok {
+			t.Fatalf("missing %s in %s", key, encoded)
+		}
+	}
+	if _, ok := body["payload"]; ok {
+		t.Fatalf("payload should not be on the learning resource: %s", encoded)
+	}
+	if body["owner_user_id"] != nil || body["cefr_level"] != nil {
+		t.Fatalf("null fields = %#v", body)
+	}
+
+	song := sampleResource()
+	song.ID = "SONG-8DFE31A04C92B7E1"
+	song.ResourceType = ResourceTypeSongLyrics
+	song.Title = "A song"
+	song.Items = []byte(`[{"text":"Voy a bailar"}]`)
+	if err := song.Validate(); err != nil {
+		t.Fatalf("song Validate() error = %v", err)
+	}
+}
+
+func TestDeleteResource(t *testing.T) {
+	t.Parallel()
+
+	repo := NewMemoryRepository()
+	service := NewService(repo)
+	resource := sampleResource()
+	if err := service.SaveResource(t.Context(), resource); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.DeleteResource(t.Context(), resource.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.GetResource(t.Context(), resource.ID); !errors.Is(err, ErrRecordNotFound) {
+		t.Fatalf("GetResource() error = %v", err)
+	}
+}
+
+func TestDecodeModuleRejectsUnknownField(t *testing.T) {
+	t.Parallel()
+
+	_, err := DecodeModule([]byte(`{"schema_version":"1.0","extra":true}`))
+	if err == nil {
+		t.Fatal("DecodeModule() error = nil, want unknown field")
+	}
+}
+
+func TestListModules(t *testing.T) {
+	t.Parallel()
+
+	handler := newTestHandler(t)
+	response := serve(handler, http.MethodGet, "/v1/modules?visibility=global")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+
+	var modules []Module
+	if err := json.Unmarshal(response.Body.Bytes(), &modules); err != nil {
+		t.Fatal(err)
+	}
+	if len(modules) != 1 || modules[0].ID != "MOD-A17C4E90B2D86F31" {
+		t.Fatalf("modules = %#v", modules)
+	}
+	if response.Header().Get("Content-Type") != "application/json; charset=utf-8" {
+		t.Fatalf("content-type = %q", response.Header().Get("Content-Type"))
+	}
+}
+
+func TestGetModuleNotFound(t *testing.T) {
+	t.Parallel()
+
+	response := serve(newTestHandler(t), http.MethodGet, "/v1/modules/missing_module")
+	assertProblem(t, response, http.StatusNotFound, "not_found")
+}
+
+func TestListModulesUnknownQuery(t *testing.T) {
+	t.Parallel()
+
+	response := serve(newTestHandler(t), http.MethodGet, "/v1/modules?limit=1")
+	assertProblem(t, response, http.StatusBadRequest, "bad_request")
+}
+
+func TestListResourcesValidation(t *testing.T) {
+	t.Parallel()
+
+	response := serve(newTestHandler(t), http.MethodGet, "/v1/resources?visibility=secret")
+	assertProblem(t, response, http.StatusUnprocessableEntity, "validation_error")
+	var problem struct {
+		Errors map[string]string `json:"errors"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {
+		t.Fatal(err)
+	}
+	if problem.Errors["visibility"] == "" {
+		t.Fatalf("errors = %#v", problem.Errors)
+	}
+}
+
+func TestGetResource(t *testing.T) {
+	t.Parallel()
+
+	response := serve(newTestHandler(t), http.MethodGet, "/v1/resources/VOCAB-8DFE31A04C92B7E1")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+	var resource Resource
+	if err := json.Unmarshal(response.Body.Bytes(), &resource); err != nil {
+		t.Fatal(err)
+	}
+	if resource.ResourceType != ResourceTypeVocabulary || len(resource.Items) == 0 {
+		t.Fatalf("resource = %#v", resource)
+	}
+}
+
+func TestListResourcesFilter(t *testing.T) {
+	t.Parallel()
+
+	response := serve(newTestHandler(t), http.MethodGet, "/v1/resources?visibility=global&resource_type=vocabulary")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+	var resources []Resource
+	if err := json.Unmarshal(response.Body.Bytes(), &resources); err != nil {
+		t.Fatal(err)
+	}
+	if len(resources) != 1 {
+		t.Fatalf("len = %d", len(resources))
+	}
+}
+
+func newTestHandler(t *testing.T) http.Handler {
+	t.Helper()
+	repo := NewMemoryRepository()
+	service := NewService(repo)
+	if err := service.SaveModule(t.Context(), sampleModule()); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SaveResource(t.Context(), sampleResource()); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	NewHandler(service).Register(mux)
+	return mux
+}
+
+func serve(handler http.Handler, method, target string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, target, nil)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func assertProblem(t *testing.T, response *httptest.ResponseRecorder, status int, errorCode string) {
+	t.Helper()
+	if response.Code != status {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+	var problem struct {
+		Status    int    `json:"status"`
+		Detail    string `json:"detail"`
+		ErrorCode string `json:"error_code"`
+		Title     string `json:"title"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {
+		t.Fatal(err)
+	}
+	if problem.Status != status || problem.ErrorCode != errorCode || problem.Detail == "" || problem.Title == "" {
+		t.Fatalf("problem = %#v", problem)
+	}
+}
+
+func sampleModule() Module {
+	return Module{
+		SchemaVersion:  SchemaVersionV1,
+		ID:             "MOD-A17C4E90B2D86F31",
+		Slug:           "spanish-cooking",
+		Language:       "es",
+		Visibility:     VisibilityGlobal,
+		CurationStatus: CurationApproved,
+		Title:          "Cooking & Kitchen",
+		Description:    "Kitchen Spanish: the vocabulary list now, and recipes or lessons for the same topic later.",
+		VisualIcon:     "fluent-emoji-flat:shallow-pan-of-food",
+		Resources: []ResourceRef{{
+			ID:           "VOCAB-8DFE31A04C92B7E1",
+			ResourceType: ResourceTypeVocabulary,
+			Title:        "Cooking & Kitchen Vocabulary",
+		}},
+		UpdatedAt: time.Date(2026, 11, 28, 17, 41, 0, 0, time.UTC),
+	}
+}
+
+func sampleResource() Resource {
+	return Resource{
+		SchemaVersion:  SchemaVersionV1,
+		ID:             "VOCAB-8DFE31A04C92B7E1",
+		Language:       "es",
+		ResourceType:   ResourceTypeVocabulary,
+		Visibility:     VisibilityGlobal,
+		CurationStatus: CurationApproved,
+		Title:          "Cooking & Kitchen Vocabulary",
+		VisualIcon:     "tabler:vocabulary",
+		UpdatedAt:      time.Date(2026, 11, 28, 17, 41, 0, 0, time.UTC),
+		Items: []byte(`[{
+			"lexeme_id": "LEX-4B81C902F3A188D0",
+			"term": "picar",
+			"part_of_speech": "verb",
+			"senses": [{
+				"sense_id": "SENSE-7E12D4F910B8C3E5",
+				"context_tag": "food_prep",
+				"translation": "to chop / to mince",
+				"definition": "To cut food into very small, fine pieces using a knife.",
+				"frequency": "common",
+				"visual_icon": "fluent-emoji-flat:kitchen-knife",
+				"seed_examples": [{"target": "Pica la cebolla y el ajo en trozos finos.", "english": "Chop the onion and garlic into fine pieces."}]
+			}]
+		}]`),
+	}
+}

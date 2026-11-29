@@ -1,0 +1,939 @@
+{
+  "schema_version": "1.0",
+  "id": "VOCAB-8DFE31A04C92B7E1",
+  "language": "es",
+  "resource_type": "vocabulary",
+  "visibility": "global",
+  "owner_user_id": null,
+  "curation_status": "approved",
+  "cefr_level": null,
+  "title": "Cooking & Kitchen Vocabulary",
+  "visual_icon": "tabler:vocabulary",
+  "items": [
+    {
+      "lexeme_id": "LEX-CB03020A58183A7C",
+      "term": "olla",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-599A4B48C2016407",
+          "context_tag": "cookware",
+          "translation": "pot",
+          "definition": "A deep pot used to boil, simmer, or stew food.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:cooking-pot",
+          "seed_examples": [
+            {
+              "target": "Pon las papas en la olla con agua.",
+              "english": "Put the potatoes in the pot with water."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-4B6AD391A29C5C48",
+      "term": "aceite de oliva",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-9EA0B1568200A726",
+          "context_tag": "ingredient",
+          "translation": "olive oil",
+          "definition": "Oil pressed from olives, used for cooking and dressing food.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:olive",
+          "seed_examples": [
+            {
+              "target": "Agrega un chorrito de aceite de oliva a la sartén.",
+              "english": "Add a drizzle of olive oil to the frying pan."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-880AA952E1E37695",
+      "term": "mezclar",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-07A890523AFEA4F5",
+          "context_tag": "food_prep",
+          "translation": "to mix",
+          "definition": "To combine ingredients until they are evenly distributed.",
+          "frequency": "common",
+          "visual_icon": "lucide:blend",
+          "seed_examples": [
+            {
+              "target": "Mezcla la harina con el huevo.",
+              "english": "Mix the flour with the egg."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-697765BA10BCCEE6",
+      "term": "sal",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-FE93A7DA1F3219B2",
+          "context_tag": "seasoning",
+          "translation": "salt",
+          "definition": "A mineral used to season food.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:salt",
+          "seed_examples": [
+            {
+              "target": "La sopa necesita un poco de sal.",
+              "english": "The soup needs a little salt."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-4B81C902F3A188D0",
+      "term": "picar",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-7E12D4F910B8C3E5",
+          "context_tag": "food_prep",
+          "translation": "to chop / to mince",
+          "definition": "To cut food into very small, fine pieces using a knife.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:kitchen-knife",
+          "seed_examples": [
+            {
+              "target": "Pica la cebolla y el ajo en trozos finos.",
+              "english": "Chop the onion and garlic into fine pieces."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-CF331853208BCA68",
+      "term": "tazón",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-7C17D8430C1E1D45",
+          "context_tag": "cookware",
+          "translation": "bowl",
+          "definition": "A deep bowl used for mixing or serving food.",
+          "frequency": "common",
+          "visual_icon": "lucide:bowl",
+          "seed_examples": [
+            {
+              "target": "Sirve el caldo en un tazón.",
+              "english": "Serve the broth in a bowl."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-AE49A6ACD142EE46",
+      "term": "ajo",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-A61ACF739D364E0A",
+          "context_tag": "ingredient",
+          "translation": "garlic",
+          "definition": "A pungent bulb used to flavor savory dishes.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:garlic",
+          "seed_examples": [
+            {
+              "target": "Pela dos dientes de ajo.",
+              "english": "Peel two cloves of garlic."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-E0CEB25E2DB07B2F",
+      "term": "harina",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-55C53A653B0280BA",
+          "context_tag": "ingredient",
+          "translation": "flour",
+          "definition": "A powder milled from grain, used to thicken or bake.",
+          "frequency": "common",
+          "visual_icon": "lucide:wheat",
+          "seed_examples": [
+            {
+              "target": "Añade la harina poco a poco.",
+              "english": "Add the flour little by little."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-8C1A99C6378B7980",
+      "term": "caldo",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-094839D8BF4FF3AB",
+          "context_tag": "ingredient",
+          "translation": "broth",
+          "definition": "A savory liquid made by simmering meat, bones, or vegetables.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:steaming-bowl",
+          "seed_examples": [
+            {
+              "target": "Vierte el caldo caliente en la olla.",
+              "english": "Pour the hot broth into the pot."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-0B4F82D0FCA3B59F",
+      "term": "pimienta",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-D0A9CA3B4BB077ED",
+          "context_tag": "seasoning",
+          "translation": "pepper",
+          "definition": "A ground spice used to add heat and aroma.",
+          "frequency": "common",
+          "visual_icon": "lucide:pepper",
+          "seed_examples": [
+            {
+              "target": "Sazona con sal y pimienta.",
+              "english": "Season with salt and pepper."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-01E25422A484FFAE",
+      "term": "calentar",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-983E58A09F951691",
+          "context_tag": "cooking_method",
+          "translation": "to heat up",
+          "definition": "To make food or a pan hotter.",
+          "frequency": "common",
+          "visual_icon": "lucide:flame",
+          "seed_examples": [
+            {
+              "target": "Calienta la sartén antes de freír.",
+              "english": "Heat the frying pan before frying."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-0A64D456B3903B17",
+      "term": "sellado",
+      "part_of_speech": "adjective",
+      "senses": [
+        {
+          "sense_id": "SENSE-67131474A9E57DA4",
+          "context_tag": "cooking_method",
+          "translation": "Seared",
+          "definition": "Cooked briefly over high heat so the outside browns and seals.",
+          "frequency": "standard",
+          "visual_icon": "lucide:beef",
+          "seed_examples": [
+            {
+              "target": "El pollo queda sellado por fuera.",
+              "english": "The chicken is seared on the outside."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-643184E81C80EC5F",
+      "term": "huevo",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-23744D117318622A",
+          "context_tag": "ingredient",
+          "translation": "egg",
+          "definition": "An egg, used whole, beaten, or fried in cooking.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:egg",
+          "seed_examples": [
+            {
+              "target": "Rompe el huevo en el tazón.",
+              "english": "Crack the egg into the bowl."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-C4831E39B06881DB",
+      "term": "papa",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-2F0307894241C661",
+          "context_tag": "ingredient",
+          "translation": "potato",
+          "definition": "A starchy tuber, called papa in Latin America.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:potato",
+          "seed_examples": [
+            {
+              "target": "Pela la papa y córtala en cubos.",
+              "english": "Peel the potato and cut it into cubes."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-301BF47FCE0009F5",
+      "term": "bol",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-027A63CFE9EE396A",
+          "context_tag": "cookware",
+          "translation": "bowl",
+          "definition": "A bowl used for mixing or serving, often the same vessel as a tazón.",
+          "frequency": "common",
+          "visual_icon": "lucide:soup",
+          "seed_examples": [
+            {
+              "target": "Batimos los huevos en un bol.",
+              "english": "We whisk the eggs in a bowl."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-695ED639975026FE",
+      "term": "batir",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-5433E0A5C67F0D2A",
+          "context_tag": "food_prep",
+          "translation": "to whisk / to beat",
+          "definition": "To whisk or beat ingredients until they are light or combined.",
+          "frequency": "common",
+          "visual_icon": "lucide:utensils",
+          "seed_examples": [
+            {
+              "target": "Bate los huevos hasta que estén espumosos.",
+              "english": "Whisk the eggs until they are foamy."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-D950ACA3666EA3E0",
+      "term": "cuchillo",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-B5D06577FB808D9C",
+          "context_tag": "cookware",
+          "translation": "knife",
+          "definition": "A knife used to cut food.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:kitchen-knife",
+          "seed_examples": [
+            {
+              "target": "El cuchillo está sobre la tabla de cortar.",
+              "english": "The knife is on the cutting board."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-F4516DC60CA56C6E",
+      "term": "pelar",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-C1F107639D3A9641",
+          "context_tag": "food_prep",
+          "translation": "to peel",
+          "definition": "To remove the skin or outer layer of a food.",
+          "frequency": "common",
+          "visual_icon": "lucide:apple",
+          "seed_examples": [
+            {
+              "target": "Pela la papa antes de hervirla.",
+              "english": "Peel the potato before boiling it."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-F695D0F345D54A01",
+      "term": "sofreír",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-CED8079514C0A219",
+          "context_tag": "cooking_method",
+          "translation": "to sauté",
+          "definition": "To sauté food gently in a little fat until it softens and smells fragrant.",
+          "frequency": "standard",
+          "visual_icon": "lucide:flame",
+          "seed_examples": [
+            {
+              "target": "Sofríe la cebolla en aceite de oliva.",
+              "english": "Sauté the onion in olive oil."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-C16ECEE8752FEDD5",
+      "term": "receta",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-3A1560C5880667EC",
+          "context_tag": "recipe",
+          "translation": "recipe",
+          "definition": "A set of instructions for preparing a dish.",
+          "frequency": "common",
+          "visual_icon": "lucide:notebook-pen",
+          "seed_examples": [
+            {
+              "target": "Sigue la receta paso a paso.",
+              "english": "Follow the recipe step by step."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-47C8DF18F885AC05",
+      "term": "aceite",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-EEF5F0F9FFA9D8FB",
+          "context_tag": "seasoning",
+          "translation": "oil",
+          "definition": "A liquid fat used for frying, dressing, or greasing a pan.",
+          "frequency": "common",
+          "visual_icon": "lucide:droplets",
+          "seed_examples": [
+            {
+              "target": "Cubre el fondo de la sartén con aceite.",
+              "english": "Cover the bottom of the frying pan with oil."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-DF03DC967F089855",
+      "term": "verter",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-69CC5AFDF5707EB5",
+          "context_tag": "food_prep",
+          "translation": "to pour",
+          "definition": "To pour a liquid from one container into another.",
+          "frequency": "standard",
+          "visual_icon": "lucide:milk",
+          "seed_examples": [
+            {
+              "target": "Vierte el caldo despacio.",
+              "english": "Pour the broth slowly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-D8BF8BF66CE7EFE5",
+      "term": "pizca",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-85ECF57BEEFFDD77",
+          "context_tag": "seasoning",
+          "translation": "a pinch",
+          "definition": "A very small amount of a dry ingredient, taken between the fingers.",
+          "frequency": "standard",
+          "visual_icon": "lucide:sparkle",
+          "seed_examples": [
+            {
+              "target": "Agrega una pizca de sal.",
+              "english": "Add a pinch of salt."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-00E5E44C7E7DD888",
+      "term": "azúcar",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-756D16EC313BBCEB",
+          "context_tag": "seasoning",
+          "translation": "sugar",
+          "definition": "A sweet ingredient used to sweeten food and drinks.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:candy",
+          "seed_examples": [
+            {
+              "target": "Esta salsa lleva una cucharada de azúcar.",
+              "english": "This sauce uses a tablespoon of sugar."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-15134155D6A9FF51",
+      "term": "sazonar",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-7CF9AD79DB21F678",
+          "context_tag": "food_prep",
+          "translation": "to season",
+          "definition": "To season food with salt, spices, or other flavorings.",
+          "frequency": "common",
+          "visual_icon": "lucide:sparkles",
+          "seed_examples": [
+            {
+              "target": "Sazona el pollo con sal y ajo.",
+              "english": "Season the chicken with salt and garlic."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-0A6A47FEEA753FA4",
+      "term": "paso",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-9F3FB11CA4CEBC4A",
+          "context_tag": "recipe",
+          "translation": "step",
+          "definition": "One instruction in a recipe.",
+          "frequency": "common",
+          "visual_icon": "lucide:list-ordered",
+          "seed_examples": [
+            {
+              "target": "Lee el siguiente paso de la receta.",
+              "english": "Read the next step of the recipe."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-56264A00ECCC81BB",
+      "term": "tabla de cortar",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-936C28CEDE5DB9A9",
+          "context_tag": "cookware",
+          "translation": "cutting board",
+          "definition": "A board used to protect the counter while cutting food.",
+          "frequency": "common",
+          "visual_icon": "lucide:square",
+          "seed_examples": [
+            {
+              "target": "Corta la cebolla en la tabla de cortar.",
+              "english": "Cut the onion on the cutting board."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-A50E4997FDB5B15A",
+      "term": "cortar",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-575F6B0FE3FFAF4F",
+          "context_tag": "food_prep",
+          "translation": "to cut",
+          "definition": "To cut food into pieces with a knife.",
+          "frequency": "common",
+          "visual_icon": "lucide:scissors",
+          "seed_examples": [
+            {
+              "target": "Corta el ajo en láminas.",
+              "english": "Cut the garlic into slices."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-F2452F20ED0B924C",
+      "term": "cuchara",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-49365BB91E689DFD",
+          "context_tag": "cookware",
+          "translation": "spoon",
+          "definition": "A spoon used to stir, serve, or eat.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:spoon",
+          "seed_examples": [
+            {
+              "target": "Revuelve el caldo con la cuchara.",
+              "english": "Stir the broth with the spoon."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-E2FC3835A1FB7635",
+      "term": "cebolla",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-63D2673570BEF8EC",
+          "context_tag": "ingredient",
+          "translation": "onion",
+          "definition": "An onion, used raw or cooked to flavor dishes.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:onion",
+          "seed_examples": [
+            {
+              "target": "Pica la cebolla en trozos pequeños.",
+              "english": "Chop the onion into small pieces."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-74D0FBD8EB9494CA",
+      "term": "hornear",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-AC5DFD1FF4F40744",
+          "context_tag": "cooking_method",
+          "translation": "to bake",
+          "definition": "To bake food in an oven with dry heat.",
+          "frequency": "common",
+          "visual_icon": "lucide:cake",
+          "seed_examples": [
+            {
+              "target": "Hornea el pastel por treinta minutos.",
+              "english": "Bake the cake for thirty minutes."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-F198D3C6011C98F2",
+      "term": "tenedor",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-F2CD82762544E925",
+          "context_tag": "cookware",
+          "translation": "fork",
+          "definition": "A fork used to lift, turn, or eat food.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:fork-and-knife",
+          "seed_examples": [
+            {
+              "target": "Voltea el huevo con el tenedor.",
+              "english": "Flip the egg with the fork."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-37E28E23BE47A6D0",
+      "term": "sartén",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-C65FB741F7F3D689",
+          "context_tag": "cookware",
+          "translation": "frying pan",
+          "definition": "A shallow frying pan used on the stovetop.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:shallow-pan-of-food",
+          "seed_examples": [
+            {
+              "target": "Calienta la sartén a fuego medio.",
+              "english": "Heat the frying pan over medium heat."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-7BF59B62C0E6F588",
+      "term": "retirar",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-9FD83C7C1F2DF91C",
+          "context_tag": "food_prep",
+          "translation": "to remove",
+          "definition": "To take food out of a pan, pot, or oven.",
+          "frequency": "common",
+          "visual_icon": "lucide:undo-2",
+          "seed_examples": [
+            {
+              "target": "Retira la papa cuando esté suave.",
+              "english": "Remove the potato when it is soft."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-C5B76CA77C9AD455",
+      "term": "hervir",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-BC541437D7131920",
+          "context_tag": "cooking_method",
+          "translation": "to boil",
+          "definition": "To boil a liquid or cook food in boiling water.",
+          "frequency": "common",
+          "visual_icon": "lucide:waves",
+          "seed_examples": [
+            {
+              "target": "Hierve el agua antes de añadir la papa.",
+              "english": "Boil the water before adding the potato."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-C76FA04170DC2603",
+      "term": "añadir",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-8ABDBD552B20D524",
+          "context_tag": "food_prep",
+          "translation": "to add",
+          "definition": "To add an ingredient to a dish.",
+          "frequency": "common",
+          "visual_icon": "lucide:plus",
+          "seed_examples": [
+            {
+              "target": "Añade el ajo a la sartén.",
+              "english": "Add the garlic to the frying pan."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-28255DE78F209A88",
+      "term": "plato",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-707F3F6FBCA35E41",
+          "context_tag": "tableware",
+          "translation": "plate",
+          "definition": "A plate used to serve food.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:plate-with-cutlery",
+          "seed_examples": [
+            {
+              "target": "Sirve la comida en el plato.",
+              "english": "Serve the food on the plate."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-C4883A4D11DAAF00",
+      "term": "horno",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-D4EDF51F5E6CDB72",
+          "context_tag": "cookware",
+          "translation": "oven",
+          "definition": "An oven used to bake or roast food.",
+          "frequency": "common",
+          "visual_icon": "tabler:oven",
+          "seed_examples": [
+            {
+              "target": "Precalienta el horno a ciento ochenta grados.",
+              "english": "Preheat the oven to one hundred eighty degrees."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-A1F3F3906A03A2D2",
+      "term": "cocinar",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-A0D8C22366FC200A",
+          "context_tag": "cooking_method",
+          "translation": "to cook",
+          "definition": "To cook food by applying heat.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:cooking",
+          "seed_examples": [
+            {
+              "target": "Voy a cocinar pollo esta noche.",
+              "english": "I am going to cook chicken tonight."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-446D111CA8E476A6",
+      "term": "mantequilla",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-DE945B4BB7F38D47",
+          "context_tag": "ingredient",
+          "translation": "butter",
+          "definition": "Butter, used for frying, baking, and finishing dishes.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:butter",
+          "seed_examples": [
+            {
+              "target": "Derrite la mantequilla en la sartén.",
+              "english": "Melt the butter in the frying pan."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-30B5BB5024828935",
+      "term": "taza",
+      "part_of_speech": "noun",
+      "senses": [
+        {
+          "sense_id": "SENSE-4E3437A563D2F18E",
+          "context_tag": "cookware",
+          "translation": "cup",
+          "definition": "A cup used for drinking or for measuring ingredients.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:teacup-without-handle",
+          "seed_examples": [
+            {
+              "target": "Necesitas una taza de caldo.",
+              "english": "You need one cup of broth."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-4C278B3ED989BF54",
+      "term": "tapar",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-C73D456B5D7C2824",
+          "context_tag": "cooking_method",
+          "translation": "to cover",
+          "definition": "To cover a pot or pan with a lid.",
+          "frequency": "common",
+          "visual_icon": "lucide:circle-dot",
+          "seed_examples": [
+            {
+              "target": "Tapa la olla y deja cocinar diez minutos.",
+              "english": "Cover the pot and let it cook for ten minutes."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-38642A88710C3BDD",
+      "term": "freír",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-3D6563949D98C9BD",
+          "context_tag": "cooking_method",
+          "translation": "to fry",
+          "definition": "To fry food in hot oil or butter.",
+          "frequency": "common",
+          "visual_icon": "fluent-emoji-flat:shallow-pan-of-food",
+          "seed_examples": [
+            {
+              "target": "Fríe el huevo en un poco de aceite.",
+              "english": "Fry the egg in a little oil."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "lexeme_id": "LEX-D48E79365827B51A",
+      "term": "rallar",
+      "part_of_speech": "verb",
+      "senses": [
+        {
+          "sense_id": "SENSE-484CB4126EFCF03A",
+          "context_tag": "food_prep",
+          "translation": "to grate",
+          "definition": "To grate food into small shreds.",
+          "frequency": "standard",
+          "visual_icon": "lucide:grip",
+          "seed_examples": [
+            {
+              "target": "Ralla un poco de queso sobre el plato.",
+              "english": "Grate a little cheese over the plate."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "updated_at": "2026-11-28T17:41:00Z"
+}

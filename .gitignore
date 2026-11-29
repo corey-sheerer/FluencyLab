@@ -59,6 +59,13 @@ override.tf.json
 *_override.tf
 *_override.tf.json
 
+# Firebase emulator
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+pubsub-debug.log
+
 # OS / editor
 .DS_Store
 .idea/

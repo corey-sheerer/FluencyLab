@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "id": "MOD-A17C4E90B2D86F31",
+  "slug": "spanish-cooking",
+  "language": "es",
+  "visibility": "global",
+  "owner_user_id": null,
+  "curation_status": "approved",
+  "cefr_level": null,
+  "title": "Cooking & Kitchen",
+  "description": "Kitchen Spanish: the vocabulary list now, and recipes or lessons for the same topic later.",
+  "visual_icon": "lucide:cooking-pot",
+  "resources": [
+    {
+      "id": "VOCAB-8DFE31A04C92B7E1",
+      "resource_type": "vocabulary",
+      "title": "Cooking & Kitchen Vocabulary"
+    }
+  ],
+  "updated_at": "2026-11-28T17:41:00Z"
+}
