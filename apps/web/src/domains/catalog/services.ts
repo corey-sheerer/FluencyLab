@@ -37,6 +37,19 @@ const RESOURCE_LABELS: Record<string, string> = {
   lesson: "Lesson",
 };
 
+const RESOURCE_ICONS: Record<string, PermissiveIconName> = {
+  vocabulary: "lucide:library",
+  recipe: "lucide:cooking-pot",
+  song_lyrics: "lucide:music",
+  exercise_set: "lucide:list-checks",
+  story: "lucide:book-open",
+  lesson: "lucide:graduation-cap",
+};
+
 export function resourceTypeLabel(resourceType: string): string {
   return RESOURCE_LABELS[resourceType] ?? resourceType;
+}
+
+export function resourceTypeIcon(resourceType: string): PermissiveIconName {
+  return RESOURCE_ICONS[resourceType] ?? "lucide:file-text";
 }

@@ -7,6 +7,7 @@ import { resolvePermissiveIcon } from "@/components/ui/icon-allowlist";
 import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
 import { ModulePage } from "@/domains/catalog/components/ModulePage";
 import type { CatalogModule } from "@/domains/catalog/schemas";
+import { FlashcardsPage } from "@/domains/study/components/FlashcardsPage";
 import { searchModules } from "@/domains/catalog/searchModules";
 import { useGlobalModules } from "@/domains/catalog/useModules";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,7 @@ export function CatalogPage({ onOpenedModule }: CatalogPageProps) {
   const modulesQuery = useGlobalModules();
   const [query, setQuery] = useState("");
   const [opened, setOpened] = useState<CatalogModule | null>(null);
+  const [flashcardsResourceId, setFlashcardsResourceId] = useState<string | null>(null);
   const modules = modulesQuery.data;
   const visibleModules = useMemo(() => searchModules(modules ?? [], query), [modules, query]);
 
@@ -29,11 +31,36 @@ export function CatalogPage({ onOpenedModule }: CatalogPageProps) {
 
   function closeModule() {
     setOpened(null);
+    setFlashcardsResourceId(null);
     onOpenedModule(null);
   }
 
+  if (opened && flashcardsResourceId) {
+    return (
+      <FlashcardsPage
+        resourceId={flashcardsResourceId}
+        onBack={() => {
+          setFlashcardsResourceId(null);
+          onOpenedModule(opened.title);
+        }}
+      />
+    );
+  }
+
   if (opened) {
-    return <ModulePage module={opened} onBack={closeModule} />;
+    return (
+      <ModulePage
+        module={opened}
+        onBack={closeModule}
+        onOpenLaunch={(resourceId, launchId) => {
+          if (launchId !== "flashcards") {
+            return;
+          }
+          setFlashcardsResourceId(resourceId);
+          onOpenedModule("Flashcards");
+        }}
+      />
+    );
   }
 
   return (
