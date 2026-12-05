@@ -1,10 +1,12 @@
+import type { components } from "@/api/schema";
 import { z } from "zod";
 
 const cefrLevelSchema = z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]);
+const resourceTypeSchema = z.enum(["vocabulary", "song", "recipe", "story", "lesson", "exercise_set"]);
 
 const resourceRefSchema = z.object({
   id: z.string(),
-  resource_type: z.enum(["vocabulary", "recipe", "song_lyrics", "exercise_set"]),
+  resource_type: resourceTypeSchema,
   title: z.string(),
 });
 
@@ -22,7 +24,7 @@ export const moduleSchema = z.object({
   visual_icon: z.string(),
   resources: z.array(resourceRefSchema),
   updated_at: z.string(),
-});
+}) satisfies z.ZodType<components["schemas"]["Module"]>;
 
 export const moduleListSchema = z.array(moduleSchema);
 
@@ -59,9 +61,11 @@ export const vocabularyResourceSchema = z.object({
   cefr_level: cefrLevelSchema.nullable(),
   title: z.string(),
   visual_icon: z.string(),
-  items: z.array(vocabularyItemSchema),
+  body: z.object({
+    items: z.array(vocabularyItemSchema),
+  }),
   updated_at: z.string(),
-});
+}) satisfies z.ZodType<components["schemas"]["VocabularyResource"]>;
 
 export type CatalogModule = z.infer<typeof moduleSchema>;
 export type VocabularyResource = z.infer<typeof vocabularyResourceSchema>;

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { Flashcard } from "@/domains/study/flashcards";
-import { answersMatch, buildDeck, conjugateRegular, readAnswer } from "@/domains/study/flashcardSetup";
+import { answersMatch, readAnswer } from "@/domains/language/answerEvaluation";
+import { conjugateRegular } from "@/domains/language/conjugation";
+import { buildDeck } from "@/domains/study/deckBuilder";
+import type { StudySense } from "@/domains/study/studySense";
 
-const olla: Flashcard = {
+const olla: StudySense = {
   senseId: "olla",
   term: "olla",
   partOfSpeech: "noun",
@@ -15,7 +17,7 @@ const olla: Flashcard = {
   frequency: "standard",
 };
 
-const mezclar: Flashcard = {
+const mezclar: StudySense = {
   senseId: "mezclar",
   term: "mezclar",
   partOfSpeech: "verb",
@@ -27,7 +29,7 @@ const mezclar: Flashcard = {
   frequency: "common",
 };
 
-const hervir: Flashcard = {
+const hervir: StudySense = {
   ...mezclar,
   senseId: "hervir",
   term: "hervir",

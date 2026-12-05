@@ -72,7 +72,7 @@ Later services are added on this same path when more than one resource type need
 
 Content is stored in Cloud Firestore as JSON documents. New kinds of content are new resource types, not new tables or new app shells.
 
-**Learning resources** are the core objects. Each document has a shared envelope (`schema_version`, `id`, `language`, `resource_type`, `visibility`, `owner_user_id`, `curation_status`, `cefr_level`, `title`, `visual_icon`, `updated_at`) and a typed body. Vocabulary is implemented first. The other types use the same envelope when they are added:
+**Learning resources** are the core objects. Each document has a shared envelope (`schema_version`, `id`, `language`, `resource_type`, `visibility`, `owner_user_id`, `curation_status`, `cefr_level`, `title`, `visual_icon`, `updated_at`) and a `body` object selected by `resource_type`. Vocabulary is implemented. Its body is `{ "items": [ ... ] }`. The other names are reserved on the enum so a module can point at them, and each one joins the OpenAPI `oneOf` when its body schema exists:
 
 | Resource type | What it holds |
 | :--- | :--- |

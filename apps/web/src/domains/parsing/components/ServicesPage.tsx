@@ -4,7 +4,7 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { PARSING_SOURCES } from "@/domains/catalog/services";
+import { PARSING_SOURCES } from "@/domains/parsing/sources";
 import { cn } from "@/lib/utils";
 
 export function ServicesPage() {

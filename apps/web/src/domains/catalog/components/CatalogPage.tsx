@@ -1,66 +1,25 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { resolvePermissiveIcon } from "@/components/ui/icon-allowlist";
 import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
-import { ModulePage } from "@/domains/catalog/components/ModulePage";
 import type { CatalogModule } from "@/domains/catalog/schemas";
-import { FlashcardsPage } from "@/domains/study/components/FlashcardsPage";
 import { searchModules } from "@/domains/catalog/searchModules";
 import { useGlobalModules } from "@/domains/catalog/useModules";
 import { cn } from "@/lib/utils";
 
-interface CatalogPageProps {
-  onOpenedModule: (title: string | null) => void;
-}
-
-export function CatalogPage({ onOpenedModule }: CatalogPageProps) {
+export function CatalogPage() {
+  const navigate = useNavigate();
   const modulesQuery = useGlobalModules();
   const [query, setQuery] = useState("");
-  const [opened, setOpened] = useState<CatalogModule | null>(null);
-  const [flashcardsResourceId, setFlashcardsResourceId] = useState<string | null>(null);
   const modules = modulesQuery.data;
   const visibleModules = useMemo(() => searchModules(modules ?? [], query), [modules, query]);
 
   function openModule(module: CatalogModule) {
-    setOpened(module);
-    onOpenedModule(module.title);
-  }
-
-  function closeModule() {
-    setOpened(null);
-    setFlashcardsResourceId(null);
-    onOpenedModule(null);
-  }
-
-  if (opened && flashcardsResourceId) {
-    return (
-      <FlashcardsPage
-        resourceId={flashcardsResourceId}
-        onBack={() => {
-          setFlashcardsResourceId(null);
-          onOpenedModule(opened.title);
-        }}
-      />
-    );
-  }
-
-  if (opened) {
-    return (
-      <ModulePage
-        module={opened}
-        onBack={closeModule}
-        onOpenLaunch={(resourceId, launchId) => {
-          if (launchId !== "flashcards") {
-            return;
-          }
-          setFlashcardsResourceId(resourceId);
-          onOpenedModule("Flashcards");
-        }}
-      />
-    );
+    void navigate({ to: "/modules/$moduleId", params: { moduleId: module.id } });
   }
 
   return (

@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -42,7 +43,8 @@ const cookingVocabulary = {
   title: "Cooking & Kitchen Vocabulary",
   visual_icon: "lucide:library",
   updated_at: "2026-11-28T17:41:00Z",
-  items: [
+  body: {
+    items: [
     {
       lexeme_id: "LEX-CB03020A58183A7C",
       term: "olla",
@@ -91,7 +93,8 @@ const cookingVocabulary = {
         },
       ],
     },
-  ],
+    ],
+  },
 };
 
 const travel = {
@@ -119,7 +122,7 @@ function renderApp() {
   function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   }
-  return render(<App />, { wrapper: Wrapper });
+  return render(<App history={createMemoryHistory({ initialEntries: ["/"] })} />, { wrapper: Wrapper });
 }
 
 function expectTouchTarget(element: HTMLElement) {
@@ -136,16 +139,16 @@ describe("App navigation", () => {
     );
     renderApp();
 
-    expect(screen.getByRole("heading", { name: "FluencyLab" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "FluencyLab" })).toBeInTheDocument();
     expectTouchTarget(screen.getByRole("button", { name: "Account" }));
     expectTouchTarget(screen.getByRole("button", { name: "Switch to dark theme" }));
     expect(await screen.findByRole("heading", { name: "Recent activity" })).toBeInTheDocument();
     expect(await screen.findByText("Cooking & Kitchen")).toBeInTheDocument();
     expect(screen.queryByRole("searchbox", { name: "Search modules" })).not.toBeInTheDocument();
 
-    const home = screen.getByRole("button", { name: "Home" });
-    const catalog = screen.getByRole("button", { name: "Catalog" });
-    const services = screen.getByRole("button", { name: "Services" });
+    const home = screen.getByRole("link", { name: "Home" });
+    const catalog = screen.getByRole("link", { name: "Catalog" });
+    const services = screen.getByRole("link", { name: "Services" });
     expectTouchTarget(home);
     expectTouchTarget(catalog);
     expectTouchTarget(services);
@@ -231,7 +234,7 @@ describe("App navigation", () => {
     );
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: "Catalog" }));
+    await user.click(await screen.findByRole("link", { name: "Catalog" }));
     await user.click(screen.getByRole("button", { name: "Open Cooking & Kitchen" }));
 
     expect(screen.getByRole("button", { name: /Flashcards/i })).toBeInTheDocument();
@@ -248,7 +251,7 @@ describe("App navigation", () => {
     );
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: "Catalog" }));
+    await user.click(await screen.findByRole("link", { name: "Catalog" }));
     await user.click(screen.getByRole("button", { name: "Open Travel & Transit" }));
     await user.click(screen.getByRole("button", { name: "Open Flashcards" }));
     expect(await screen.findByRole("heading", { name: "Set up" })).toBeInTheDocument();

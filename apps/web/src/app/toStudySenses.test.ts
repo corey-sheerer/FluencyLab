@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { VocabularyResource } from "@/domains/catalog/schemas";
-import { flashcardsFromVocabulary } from "@/domains/study/flashcards";
+import { studySensesFromVocabulary } from "@/app/toStudySenses";
 
 const resource = {
   schema_version: "1.0",
@@ -15,7 +15,7 @@ const resource = {
   title: "Cooking",
   visual_icon: "lucide:library",
   updated_at: "2026-11-28T17:41:00Z",
-  items: [
+  body: { items: [
     {
       lexeme_id: "LEX-1",
       term: "olla",
@@ -32,12 +32,12 @@ const resource = {
         },
       ],
     },
-  ],
+  ] },
 } satisfies VocabularyResource;
 
 describe("flashcards from vocabulary", () => {
   it("copies frequency from each sense", () => {
-    const cards = flashcardsFromVocabulary(resource);
+    const cards = studySensesFromVocabulary(resource);
     expect(cards).toHaveLength(1);
     expect(cards[0]?.frequency).toBe("rare");
     expect(cards[0]?.senseId).toBe("sense-olla");

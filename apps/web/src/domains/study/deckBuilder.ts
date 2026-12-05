@@ -1,0 +1,166 @@
+import { conjugateRegular } from "@/domains/language/conjugation";
+import type { SenseFrequency, StudySense } from "@/domains/study/studySense";
+
+export const FLASHCARD_COUNTS = [10, 20, 30, 40] as const;
+
+export const FLASHCARD_TENSES = [
+  { id: "present", label: "Present" },
+  { id: "preterite", label: "Preterite" },
+  { id: "imperfect", label: "Imperfect" },
+  { id: "future", label: "Future" },
+] as const;
+
+export const FLASHCARD_PERSONS = [
+  { id: "tu", label: "tú" },
+  { id: "el", label: "él / ella" },
+] as const;
+
+export type FlashcardCount = (typeof FLASHCARD_COUNTS)[number];
+export type FlashcardTense = (typeof FLASHCARD_TENSES)[number]["id"];
+export type FlashcardPerson = (typeof FLASHCARD_PERSONS)[number]["id"];
+export type FlashcardMode = "normal" | "speak" | "write";
+export type SpanishSide = "front" | "back";
+
+export interface FlashcardSetup {
+  mode: FlashcardMode;
+  count: FlashcardCount;
+  verbsOnly: boolean;
+  conjugate: boolean;
+  tenses: readonly FlashcardTense[];
+  person: FlashcardPerson;
+  spanishSide: SpanishSide;
+}
+
+export interface SessionCard {
+  id: string;
+  term: string;
+  prompt: string;
+  detail: string | null;
+  answer: string;
+  translation: string;
+  definition: string;
+  exampleTarget: string | null;
+  exampleEnglish: string | null;
+  icon: string;
+  partOfSpeech: string;
+  answerLanguage: "es" | "en";
+  frequency: SenseFrequency | null;
+}
+
+export interface BuiltDeck {
+  cards: SessionCard[];
+  skipped: number;
+}
+
+export function buildDeck(
+  senses: readonly StudySense[],
+  setup: FlashcardSetup,
+  random: () => number = Math.random,
+): BuiltDeck {
+  const pool = setup.verbsOnly ? senses.filter((sense) => sense.partOfSpeech === "verb") : senses;
+  const tenses = setup.conjugate ? setup.tenses : [];
+  const built: SessionCard[] = [];
+  let skipped = 0;
+
+  for (const sense of pool) {
+    if (tenses.length === 0 || sense.partOfSpeech !== "verb") {
+      built.push(sessionCard(sense, { id: sense.senseId, promptSide: sense.term, answerSide: sense.term, detail: null, spanishSide: setup.spanishSide }));
+      continue;
+    }
+    let produced = false;
+    for (const tense of tenses) {
+      const form = conjugateRegular(sense.term, tense, setup.person);
+      if (!form) {
+        continue;
+      }
+      produced = true;
+      const tenseLabel = FLASHCARD_TENSES.find((item) => item.id === tense)?.label ?? tense;
+      const personLabel = FLASHCARD_PERSONS.find((item) => item.id === setup.person)?.label ?? setup.person;
+      built.push(
+        sessionCard(sense, {
+          id: `${sense.senseId}:${tense}:${setup.person}`,
+          promptSide: form,
+          answerSide: form,
+          detail: `${personLabel} · ${tenseLabel}`,
+          spanishSide: setup.spanishSide,
+        }),
+      );
+    }
+    if (!produced) {
+      skipped += 1;
+    }
+  }
+
+  return { cards: sampleWeighted(built, setup.count, random), skipped };
+}
+
+function sessionCard(
+  sense: StudySense,
+  fields: {
+    id: string;
+    promptSide: string;
+    answerSide: string;
+    detail: string | null;
+    spanishSide: SpanishSide;
+  },
+): SessionCard {
+  const spanishOnFront = fields.spanishSide === "front";
+  return {
+    id: fields.id,
+    term: sense.term,
+    prompt: spanishOnFront ? fields.promptSide : sense.translation,
+    detail: fields.detail,
+    answer: spanishOnFront ? sense.translation : fields.answerSide,
+    translation: sense.translation,
+    definition: sense.definition,
+    exampleTarget: sense.exampleTarget,
+    exampleEnglish: sense.exampleEnglish,
+    icon: sense.icon,
+    partOfSpeech: sense.partOfSpeech,
+    answerLanguage: spanishOnFront ? "en" : "es",
+    frequency: sense.frequency,
+  };
+}
+
+function cardWeight(frequency: SenseFrequency | null): number {
+  switch (frequency) {
+    case "common":
+      return 4;
+    case "rare":
+      return 1;
+    case "standard":
+    case null:
+      return 2;
+  }
+}
+
+function sampleWeighted<T extends { frequency: SenseFrequency | null }>(
+  items: readonly T[],
+  count: number,
+  random: () => number,
+): T[] {
+  const pool = [...items];
+  const picked: T[] = [];
+  const draws = Math.min(count, pool.length);
+  for (let draw = 0; draw < draws; draw += 1) {
+    const total = pool.reduce((sum, card) => sum + cardWeight(card.frequency), 0);
+    let ticket = random() * total;
+    let chosen = pool.length - 1;
+    for (let index = 0; index < pool.length; index += 1) {
+      const card = pool[index];
+      if (!card) {
+        continue;
+      }
+      ticket -= cardWeight(card.frequency);
+      if (ticket < 0) {
+        chosen = index;
+        break;
+      }
+    }
+    const [card] = pool.splice(chosen, 1);
+    if (card) {
+      picked.push(card);
+    }
+  }
+  return picked;
+}

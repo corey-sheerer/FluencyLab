@@ -30,18 +30,9 @@ func NewFirestoreRepository(client *firestore.Client) *FirestoreRepository {
 }
 
 type resourceRecord struct {
-	SchemaVersion  string           `firestore:"schema_version"`
-	ID             string           `firestore:"id"`
-	Language       string           `firestore:"language"`
-	ResourceType   string           `firestore:"resource_type"`
-	Visibility     string           `firestore:"visibility"`
-	OwnerUserID    *string          `firestore:"owner_user_id"`
-	CurationStatus string           `firestore:"curation_status"`
-	CEFRLevel      *string          `firestore:"cefr_level"`
-	Title          string           `firestore:"title"`
-	VisualIcon     string           `firestore:"visual_icon"`
-	Items          []map[string]any `firestore:"items"`
-	UpdatedAt      time.Time        `firestore:"updated_at"`
+	Envelope
+	ResourceType ResourceType   `firestore:"resource_type"`
+	Body         map[string]any `firestore:"body"`
 }
 
 // ListModules returns modules filtered by visibility when that value is non-empty.
@@ -208,63 +199,45 @@ func (r *FirestoreRepository) UpsertResource(ctx context.Context, resource Resou
 }
 
 func resourceToRecord(resource Resource) (resourceRecord, error) {
-	items, err := itemsToValue(resource.Items)
+	body, err := bodyToValue(resource.Body)
 	if err != nil {
 		return resourceRecord{}, err
 	}
-	if items == nil {
-		items = []map[string]any{}
+	if body == nil {
+		body = map[string]any{}
 	}
 	return resourceRecord{
-		SchemaVersion:  resource.SchemaVersion,
-		ID:             resource.ID,
-		Language:       resource.Language,
-		ResourceType:   resource.ResourceType,
-		Visibility:     resource.Visibility,
-		OwnerUserID:    resource.OwnerUserID,
-		CurationStatus: resource.CurationStatus,
-		CEFRLevel:      resource.CEFRLevel,
-		Title:          resource.Title,
-		VisualIcon:     resource.VisualIcon,
-		Items:          items,
-		UpdatedAt:      resource.UpdatedAt,
+		Envelope:     resource.Envelope,
+		ResourceType: resource.ResourceType,
+		Body:         body,
 	}, nil
 }
 
 func resourceFromRecord(record resourceRecord) (Resource, error) {
-	items := record.Items
-	if items == nil {
-		items = []map[string]any{}
+	body := record.Body
+	if body == nil {
+		body = map[string]any{}
 	}
-	encoded, err := json.Marshal(items)
+	encoded, err := json.Marshal(body)
 	if err != nil {
 		return Resource{}, err
 	}
 	return Resource{
-		SchemaVersion:  record.SchemaVersion,
-		ID:             record.ID,
-		Language:       record.Language,
-		ResourceType:   record.ResourceType,
-		Visibility:     record.Visibility,
-		OwnerUserID:    record.OwnerUserID,
-		CurationStatus: record.CurationStatus,
-		CEFRLevel:      record.CEFRLevel,
-		Title:          record.Title,
-		VisualIcon:     record.VisualIcon,
-		Items:          encoded,
-		UpdatedAt:      record.UpdatedAt,
+		Envelope:     record.Envelope,
+		ResourceType: record.ResourceType,
+		Body:         encoded,
 	}, nil
 }
 
-func itemsToValue(raw json.RawMessage) ([]map[string]any, error) {
+func bodyToValue(raw json.RawMessage) (map[string]any, error) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil, nil
 	}
-	var items []map[string]any
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return nil, fmt.Errorf("items must be a JSON array: %w", err)
+	var body map[string]any
+	if err := json.Unmarshal(raw, &body); err != nil {
+		return nil, fmt.Errorf("body must be a JSON object: %w", err)
 	}
-	return items, nil
+	return body, nil
 }
 
 func sortModules(modules []Module) {

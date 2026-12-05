@@ -208,7 +208,8 @@
       },
       "ResourceType": {
         "type": "string",
-        "enum": ["vocabulary", "recipe", "song_lyrics", "exercise_set"]
+        "description": "Canonical resource names. Only vocabulary has a modeled body today.",
+        "enum": ["vocabulary", "song", "recipe", "story", "lesson", "exercise_set"]
       },
       "CurationStatus": {
         "type": "string",
@@ -310,27 +311,35 @@
         },
         "additionalProperties": false
       },
-      "Resource": {
+      "VocabularyBody": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/VocabularyItem" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ResourceEnvelope": {
         "type": "object",
         "required": [
           "schema_version",
           "id",
           "language",
-          "resource_type",
           "visibility",
           "owner_user_id",
           "curation_status",
           "cefr_level",
           "title",
           "visual_icon",
-          "items",
           "updated_at"
         ],
         "properties": {
           "schema_version": { "type": "string", "const": "1.0" },
           "id": { "type": "string" },
           "language": { "type": "string" },
-          "resource_type": { "$ref": "#/components/schemas/ResourceType" },
           "visibility": { "$ref": "#/components/schemas/Visibility" },
           "owner_user_id": { "type": ["string", "null"] },
           "curation_status": { "$ref": "#/components/schemas/CurationStatus" },
@@ -342,14 +351,31 @@
           },
           "title": { "type": "string" },
           "visual_icon": { "type": "string" },
-          "items": {
-            "type": "array",
-            "description": "Present on every learning resource. Element shape depends on resource_type. vocabulary items use VocabularyItem.",
-            "items": { "$ref": "#/components/schemas/VocabularyItem" }
-          },
           "updated_at": { "type": "string", "format": "date-time" }
-        },
-        "additionalProperties": false
+        }
+      },
+      "VocabularyResource": {
+        "allOf": [
+          { "$ref": "#/components/schemas/ResourceEnvelope" },
+          {
+            "type": "object",
+            "required": ["resource_type", "body"],
+            "properties": {
+              "resource_type": { "const": "vocabulary" },
+              "body": { "$ref": "#/components/schemas/VocabularyBody" }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Resource": {
+        "oneOf": [{ "$ref": "#/components/schemas/VocabularyResource" }],
+        "discriminator": {
+          "propertyName": "resource_type",
+          "mapping": {
+            "vocabulary": "#/components/schemas/VocabularyResource"
+          }
+        }
       },
       "ProblemDetail": {
         "type": "object",

@@ -1,10 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { Flashcard } from "@/domains/study/flashcards";
+import type { StudySense } from "@/domains/study/studySense";
 import { FlashcardConfig } from "@/domains/study/components/FlashcardConfig";
 
-const olla: Flashcard = {
+const olla: StudySense = {
   senseId: "olla",
   term: "olla",
   partOfSpeech: "noun",

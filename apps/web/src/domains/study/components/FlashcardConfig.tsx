@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { AppIcon } from "@/components/ui/AppIcon";
-import { vocabularySummary, type Flashcard } from "@/domains/study/flashcards";
 import {
   buildDeck,
   FLASHCARD_COUNTS,
@@ -10,16 +9,17 @@ import {
   type FlashcardCount,
   type FlashcardMode,
   type FlashcardTense,
+  type SessionCard,
   type SpanishSide,
-  type StudyCard,
-} from "@/domains/study/flashcardSetup";
+} from "@/domains/study/deckBuilder";
+import { vocabularySummary, type StudySense } from "@/domains/study/studySense";
 import { cn } from "@/lib/utils";
 
 interface FlashcardConfigProps {
   title: string;
-  cards: readonly Flashcard[];
+  cards: readonly StudySense[];
   onBack: () => void;
-  onStart: (cards: readonly StudyCard[], mode: FlashcardMode) => void;
+  onStart: (cards: readonly SessionCard[], mode: FlashcardMode) => void;
 }
 
 const sectionClass = "flex flex-col gap-2 rounded-xl border border-border px-3 pt-2 pb-3";

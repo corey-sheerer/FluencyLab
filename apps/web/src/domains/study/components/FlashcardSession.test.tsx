@@ -3,10 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { FlashcardSession } from "@/domains/study/components/FlashcardSession";
-import type { StudyCard } from "@/domains/study/flashcardSetup";
+import type { SessionCard } from "@/domains/study/deckBuilder";
 import type { SpeechListener } from "@/domains/study/speech";
 
-function card(id: string, prompt: string, answer: string): StudyCard {
+function card(id: string, prompt: string, answer: string): SessionCard {
   return {
     id,
     term: prompt,

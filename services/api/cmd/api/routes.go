@@ -12,10 +12,7 @@ import (
 func (app *application) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", app.health)
-	mux.HandleFunc("GET /v1/resources", app.catalog.ListResources)
-	mux.HandleFunc("GET /v1/resources/{resource_id}", app.catalog.GetResource)
-	mux.HandleFunc("GET /v1/modules", app.catalog.ListModules)
-	mux.HandleFunc("GET /v1/modules/{module_id}", app.catalog.GetModule)
+	app.catalog.Register(mux)
 
 	var handler http.Handler = mux
 	handler = middleware.RateLimit(300, time.Minute)(handler)

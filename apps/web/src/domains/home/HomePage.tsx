@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
 import { resolvePermissiveIcon } from "@/components/ui/icon-allowlist";
-import { resourceTypeLabel } from "@/domains/catalog/services";
+import { resourceTypeLabel } from "@/domains/catalog/resourceTypes";
 import type { CatalogModule } from "@/domains/catalog/schemas";
 import { useGlobalModules } from "@/domains/catalog/useModules";
 import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";

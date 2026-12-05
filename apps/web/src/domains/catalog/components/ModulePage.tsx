@@ -3,7 +3,7 @@ import { useState } from "react";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { resourceTypeIcon, resourceTypeLabel } from "@/domains/catalog/services";
+import { resourceTypeIcon, resourceTypeLabel } from "@/domains/catalog/resourceTypes";
 import type { CatalogModule } from "@/domains/catalog/schemas";
 import { studyLaunchesFor } from "@/domains/catalog/studyLaunches";
 
