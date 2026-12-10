@@ -59,6 +59,9 @@ export function buildDeck(
 ): BuiltDeck {
   const pool = setup.verbsOnly ? senses.filter((sense) => sense.partOfSpeech === "verb") : senses;
   const tenses = setup.conjugate ? setup.tenses : [];
+  if (setup.conjugate && tenses.length === 0) {
+    return { cards: [], skipped: 0 };
+  }
   const built: SessionCard[] = [];
   let skipped = 0;
 

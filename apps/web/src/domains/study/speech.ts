@@ -38,7 +38,7 @@ export type MicAccess = "unknown" | "granted" | "denied" | "unavailable";
 
 export interface SpeechListenHandlers {
   onHearing: (transcript: string) => void;
-  onResult: (transcript: string) => void;
+  onResult: (transcript: string, alternatives?: readonly string[]) => void;
   onUnavailable: () => void;
   onDenied: () => void;
   onSilent: () => void;
@@ -53,7 +53,15 @@ export interface SpeechListenSession {
 export interface SpeechListener {
   microphoneState: () => Promise<MicAccess>;
   requestMicrophone: () => Promise<Exclude<MicAccess, "unknown">>;
-  listen: (language: "es" | "en", handlers: SpeechListenHandlers) => SpeechListenSession;
+  listen: (language: "es" | "en", handlers: SpeechListenHandlers, locale?: string) => SpeechListenSession;
+}
+
+export function speechLocale(language: "es" | "en", locale?: string): string {
+  const chosen = locale?.trim();
+  if (chosen) {
+    return chosen;
+  }
+  return language === "en" ? "en-US" : "es-419";
 }
 
 export const browserSpeech: SpeechListener = {
@@ -62,7 +70,7 @@ export const browserSpeech: SpeechListener = {
   listen: listenForSpeech,
 };
 
-export function listenForSpeech(language: "es" | "en", handlers: SpeechListenHandlers): SpeechListenSession {
+export function listenForSpeech(language: "es" | "en", handlers: SpeechListenHandlers, locale?: string): SpeechListenSession {
   const Recognition = recognitionCtor();
   if (!Recognition) {
     handlers.onUnavailable();
@@ -71,20 +79,20 @@ export function listenForSpeech(language: "es" | "en", handlers: SpeechListenHan
 
   const recognition = new Recognition();
   let stopped = false;
-  recognition.lang = language === "en" ? "en-US" : "es-ES";
+  recognition.lang = speechLocale(language, locale);
   recognition.continuous = true;
   recognition.interimResults = true;
-  recognition.maxAlternatives = 1;
+  recognition.maxAlternatives = 5;
   recognition.onresult = (event) => {
     if (stopped) {
       return;
     }
-    const heard = heardTranscript(event);
-    if (!heard.text) {
+    const heard = recognitionTranscripts(event.results);
+    if (!heard.text && !heard.finalText) {
       return;
     }
     if (heard.finalText) {
-      handlers.onResult(heard.finalText);
+      handlers.onResult(heard.finalText, heard.alternatives);
       return;
     }
     handlers.onHearing(heard.text);
@@ -185,18 +193,39 @@ async function inputLabels(): Promise<string[]> {
   }
 }
 
-function heardTranscript(event: SpeechRecognitionResultEvent): { text: string; finalText: string } {
+export function recognitionTranscripts(results: ArrayLike<SpeechRecognitionResultItem>): {
+  text: string;
+  finalText: string;
+  alternatives: string[];
+} {
   let text = "";
   let finalText = "";
-  for (let index = 0; index < event.results.length; index += 1) {
-    const result = event.results[index];
+  let lastFinal: SpeechRecognitionResultItem | undefined;
+  for (let index = 0; index < results.length; index += 1) {
+    const result = results[index];
     const piece = result?.[0]?.transcript ?? "";
     text += piece;
     if (result?.isFinal) {
       finalText += piece;
+      lastFinal = result;
     }
   }
-  return { text: text.trim(), finalText: finalText.trim() };
+  const alternatives: string[] = [];
+  if (lastFinal) {
+    const best = lastFinal[0]?.transcript ?? "";
+    const prefix = finalText.slice(0, Math.max(0, finalText.length - best.length));
+    for (let index = 0; index < lastFinal.length; index += 1) {
+      const piece = lastFinal[index]?.transcript?.trim() ?? "";
+      if (!piece) {
+        continue;
+      }
+      const full = `${prefix}${piece}`.trim();
+      if (!alternatives.includes(full)) {
+        alternatives.push(full);
+      }
+    }
+  }
+  return { text: text.trim(), finalText: finalText.trim(), alternatives };
 }
 
 function recognitionCtor(): (new () => SpeechRecognitionInstance) | undefined {

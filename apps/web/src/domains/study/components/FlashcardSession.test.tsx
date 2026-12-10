@@ -6,7 +6,7 @@ import { FlashcardSession } from "@/domains/study/components/FlashcardSession";
 import type { SessionCard } from "@/domains/study/deckBuilder";
 import type { SpeechListener } from "@/domains/study/speech";
 
-function card(id: string, prompt: string, answer: string): SessionCard {
+function card(id: string, prompt: string, answer: string, answerLanguage: "es" | "en" = "en"): SessionCard {
   return {
     id,
     term: prompt,
@@ -19,7 +19,7 @@ function card(id: string, prompt: string, answer: string): SessionCard {
     exampleEnglish: null,
     icon: "lucide:cooking-pot",
     partOfSpeech: "noun",
-    answerLanguage: "en",
+    answerLanguage,
     frequency: "common",
   };
 }
@@ -34,9 +34,13 @@ describe("normal flashcard session", () => {
 
     expect(screen.queryByText("to mix")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Thumbs up" })).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "0 correct, 0 missed, 2 remaining" })).toBeInTheDocument();
 
+    expect(screen.getByText("Tap to flip")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /mezclar/ }));
     expect(screen.getByText("to mix")).toBeInTheDocument();
+    expect(screen.getByText("mezclar")).toBeInTheDocument();
+    expect(screen.queryByText("Tap to flip")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Thumbs up" }));
     expect(screen.getByRole("button", { name: /olla/ })).toBeInTheDocument();
@@ -46,7 +50,9 @@ describe("normal flashcard session", () => {
     await user.click(screen.getByRole("button", { name: "Previous" }));
     expect(screen.getByText("to mix")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Thumbs up" }).className).toContain("bg-success");
     expect(screen.getByRole("button", { name: "Thumbs down" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Thumbs down" }).className).not.toContain("bg-missed");
 
     await user.click(screen.getByRole("button", { name: "Thumbs down" }));
     expect(screen.getByText("2 of 2")).toBeInTheDocument();
@@ -108,12 +114,16 @@ describe("normal flashcard session", () => {
     render(<FlashcardSession cards={[form, coffee]} mode="write" onBack={() => undefined} />);
 
     const answer = screen.getByLabelText("Answer");
-    expect(screen.queryByRole("button", { name: "Check" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check" })).toBeInTheDocument();
+    expect(answer).toHaveAttribute("autocorrect", "off");
+    expect(answer).toHaveAttribute("spellcheck", "false");
+    expect(answer).toHaveAttribute("enterkeyhint", "done");
     expect(screen.queryByText("mezclas")).not.toBeInTheDocument();
     await user.type(answer, "mezclas");
     await user.keyboard("{Enter}");
     expect(screen.getByText("mezclas")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Thumbs up" }).className).toContain("bg-success");
     expect(screen.queryByText(/You wrote/)).not.toBeInTheDocument();
 
     await user.clear(answer);
@@ -133,8 +143,9 @@ describe("normal flashcard session", () => {
     expect(screen.getByText("café")).toBeInTheDocument();
     expect(screen.getByText("You wrote cafe")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Thumbs down" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Thumbs down" }).className).toContain("bg-missed");
 
-    await user.click(screen.getByRole("button", { name: "Previous" }));
+    await user.click(screen.getByRole("button", { name: "Previous card" }));
     expect(screen.getByText("mezclas")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
 
@@ -144,19 +155,34 @@ describe("normal flashcard session", () => {
     expect(screen.getByText("1 missed")).toBeInTheDocument();
   });
 
-  it("inserts é with Shift+e and ñ from the accent row", async () => {
+  it("leaves Shift+e as a letter and inserts é with Alt+e for Spanish answers", async () => {
     const user = userEvent.setup();
-    render(<FlashcardSession cards={[card("form", "to mix", "mezclas")]} mode="write" onBack={() => undefined} />);
+    render(<FlashcardSession cards={[card("form", "to mix", "mezclas", "es")]} mode="write" onBack={() => undefined} />);
 
     const answer = screen.getByLabelText("Answer");
     expect(screen.queryByRole("button", { name: "ñ" })).not.toBeInTheDocument();
     await user.click(answer);
     await user.keyboard("{Shift>}e{/Shift}");
-    expect(answer).toHaveValue("é");
+    expect(answer).toHaveValue("e");
+    await user.keyboard("{Alt>}e{/Alt}");
+    expect(answer).toHaveValue("eé");
 
     await user.click(screen.getByRole("button", { name: "Show accents" }));
     await user.click(screen.getByRole("button", { name: "ñ" }));
-    expect(answer).toHaveValue("éñ");
+    expect(answer).toHaveValue("eéñ");
+  });
+
+  it("hides Spanish accent controls when the answer is English", async () => {
+    const user = userEvent.setup();
+    render(<FlashcardSession cards={[card("egg", "huevo", "egg")]} mode="write" onBack={() => undefined} />);
+
+    const answer = screen.getByLabelText("Answer");
+    expect(screen.queryByRole("button", { name: "Show accents" })).not.toBeInTheDocument();
+    await user.click(answer);
+    await user.keyboard("Egg");
+    expect(answer).toHaveValue("Egg");
+    await user.keyboard("{Alt>}e{/Alt}");
+    expect(answer).toHaveValue("Egg");
   });
 
   it("asks again when the English answer is only part of the phrase", async () => {
@@ -203,6 +229,54 @@ describe("normal flashcard session", () => {
     expect(screen.getByRole("button", { name: "Thumbs down" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("opens the summary on the last card and reviews missed cards", async () => {
+    const user = userEvent.setup();
+    const missed = { ...pot, exampleTarget: "La olla es grande.", exampleEnglish: "The pot is big." };
+    const practiced: string[] = [];
+    let decks = 0;
+    const skipped = render(
+      <FlashcardSession
+        cards={[mix, missed]}
+        mode="normal"
+        onBack={() => undefined}
+        onPracticeMissed={(next) => {
+          practiced.push(next[0]?.id ?? "");
+        }}
+        onNewDeck={() => {
+          decks += 1;
+        }}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Summary" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Summary" }));
+    expect(screen.getByRole("heading", { name: "Summary" })).toBeInTheDocument();
+    expect(screen.getByText("0% accuracy")).toBeInTheDocument();
+    expect(screen.getByText("2 skipped")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Practice missed cards" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "New deck" }));
+    expect(decks).toBe(1);
+    skipped.unmount();
+
+    render(
+      <FlashcardSession
+        cards={[missed]}
+        mode="normal"
+        onBack={() => undefined}
+        onPracticeMissed={(next) => {
+          practiced.push(next[0]?.id ?? "");
+        }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /olla/ }));
+    await user.click(screen.getByRole("button", { name: "Thumbs down" }));
+    expect(screen.getByText("La olla es grande.")).toBeInTheDocument();
+    expect(screen.getByText(/The pot is big/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Practice missed cards" }));
+    expect(practiced).toEqual(["pot"]);
+  });
+
   it("moves with Next without grading", async () => {
     const user = userEvent.setup();
     render(<FlashcardSession cards={[mix, pot]} mode="normal" onBack={() => undefined} />);
@@ -225,7 +299,7 @@ describe("speak flashcard session", () => {
     expect(screen.queryByRole("button", { name: "Listen" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Allow using mic" }));
 
-    expect(await screen.findByText("1 correct")).toBeInTheDocument();
+    expect(await screen.findByText("1 correct", {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByText("0 missed")).toBeInTheDocument();
   });
 
@@ -241,7 +315,7 @@ describe("speak flashcard session", () => {
     expect(screen.getByRole("button", { name: "Thumbs down" })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: "Listen" }));
-    expect(await screen.findByRole("heading", { name: "mezclar" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "mezclar" }, { timeout: 3000 })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Previous" }));
     expect(screen.getByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByText(/You said/)).not.toBeInTheDocument();
@@ -296,6 +370,36 @@ describe("speak flashcard session", () => {
     expect(screen.getByRole("heading", { name: "mezclar" })).toBeInTheDocument();
   });
 
+  it("accepts a bare English verb and a punctuated transcript", async () => {
+    const user = userEvent.setup();
+    const bare = render(<FlashcardSession cards={[mix]} mode="speak" onBack={() => undefined} speech={fakeSpeech(["mix"])} />);
+    await user.click(await screen.findByRole("button", { name: "Allow using mic" }));
+    expect(await screen.findByText("1 correct", {}, { timeout: 3000 })).toBeInTheDocument();
+    bare.unmount();
+
+    render(<FlashcardSession cards={[pot]} mode="speak" onBack={() => undefined} speech={fakeSpeech(["pot."])} />);
+    await user.click(await screen.findByRole("button", { name: "Allow using mic" }));
+    expect(await screen.findByText("1 correct", {}, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  it("accepts a later speech alternative when the first guess misses", async () => {
+    const user = userEvent.setup();
+    render(<FlashcardSession cards={[pot]} mode="speak" onBack={() => undefined} speech={alternativeSpeech()} />);
+
+    await user.click(await screen.findByRole("button", { name: "Allow using mic" }));
+    expect(await screen.findByText("1 correct", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByText(/You said/)).not.toBeInTheDocument();
+  });
+
+  it("stops listening when the listening button is clicked again", async () => {
+    const user = userEvent.setup();
+    render(<FlashcardSession cards={[mix]} mode="speak" onBack={() => undefined} speech={openMic()} />);
+
+    await user.click(await screen.findByRole("button", { name: "Listening…" }));
+    expect(screen.getByRole("button", { name: "Listen" })).toBeInTheDocument();
+    expect(screen.queryByText("I didn't hear any words. Try again.")).not.toBeInTheDocument();
+  });
+
   it("keeps the allow button when the microphone is blocked", async () => {
     render(<FlashcardSession cards={[mix]} mode="speak" onBack={() => undefined} speech={silentSpeech("denied")} />);
 
@@ -304,6 +408,27 @@ describe("speak flashcard session", () => {
     expect(screen.getByRole("button", { name: "Show answer" })).toBeInTheDocument();
   });
 });
+
+function openMic(): SpeechListener {
+  return {
+    microphoneState: () => Promise.resolve("granted"),
+    requestMicrophone: () => Promise.resolve("granted"),
+    listen() {
+      return { stop() {} };
+    },
+  };
+}
+
+function alternativeSpeech(): SpeechListener {
+  return {
+    microphoneState: () => Promise.resolve("unknown"),
+    requestMicrophone: () => Promise.resolve("granted"),
+    listen(_language, handlers) {
+      handlers.onResult("pan", ["pan", "pot"]);
+      return { stop() {} };
+    },
+  };
+}
 
 function fakeSpeech(transcripts: string[]): SpeechListener {
   return {

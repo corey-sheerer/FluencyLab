@@ -78,6 +78,12 @@ describe("flashcard setup", () => {
     expect(deck.cards[0]?.answer).toBe("pot");
   });
 
+  it("builds no cards when conjugation is on without a tense", () => {
+    const deck = buildDeck([olla, mezclar], setup({ conjugate: true, tenses: [] }));
+    expect(deck.cards).toEqual([]);
+    expect(deck.skipped).toBe(0);
+  });
+
   it("keeps verbs in the infinitive until conjugation is on", () => {
     const deck = buildDeck([mezclar], {
       mode: "normal",
@@ -198,7 +204,11 @@ describe("answer reading", () => {
 
   it("treats a partial English answer as close and a different word as a miss", () => {
     expect(readAnswer("pan", "frying pan")).toBe("partial");
-    expect(readAnswer("mix", "to mix")).toBe("partial");
+    expect(readAnswer("mix", "to mix")).toBe("match");
+    expect(answersMatch("pinch", "a pinch")).toBe(true);
+    expect(answersMatch("pot", "the pot")).toBe(true);
+    expect(answersMatch("egg", "an egg")).toBe(true);
+    expect(answersMatch("olla", "la olla")).toBe(false);
     expect(readAnswer("to", "to cut")).toBe("miss");
     expect(readAnswer("spoon", "frying pan")).toBe("miss");
     expect(readAnswer("to miz", "to mix")).toBe("typo");
@@ -212,7 +222,9 @@ describe("answer reading", () => {
     expect(answersMatch("to chop / to mince", "to chop / to mince")).toBe(true);
     expect(readAnswer("to chop", "to chop / to mince")).toBe("match");
     expect(readAnswer("to minc", "to chop / to mince")).toBe("typo");
-    expect(readAnswer("chop", "to chop / to mince")).toBe("partial");
+    expect(readAnswer("chop", "to chop / to mince")).toBe("match");
+    expect(answersMatch("pot.", "pot")).toBe(true);
+    expect(answersMatch("Mezclas.", "mezclas")).toBe(true);
     expect(readAnswer("to beat", "to whisk / to beat")).toBe("match");
     expect(readAnswer("to pour", "to chop / to mince")).toBe("miss");
   });

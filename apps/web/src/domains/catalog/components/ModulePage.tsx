@@ -56,13 +56,11 @@ export function ModulePage({ module, onBack, onOpenLaunch }: ModulePageProps) {
                   {launches.length > 0 ? (
                     <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {launches.map((launch) => (
-                        <li key={launch.id} className="relative rounded-lg bg-background p-3 pr-14 ring-1 ring-foreground/10">
-                          <Button
+                        <li key={launch.id}>
+                          <button
                             type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="absolute top-1 right-1 min-h-11 min-w-11"
                             aria-label={`Open ${launch.label}`}
+                            className="relative flex min-h-11 min-w-11 w-full flex-col rounded-lg bg-background p-3 pr-14 text-left ring-1 ring-foreground/10 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                             onClick={() => {
                               if (!launch.ready) {
                                 setNotice(`${launch.label} is planned for later.`);
@@ -71,13 +69,15 @@ export function ModulePage({ module, onBack, onOpenLaunch }: ModulePageProps) {
                               onOpenLaunch(resource.id, launch.id);
                             }}
                           >
-                            <AppIcon icon="lucide:arrow-up-right" />
-                          </Button>
-                          <span className="flex items-center gap-2 text-base font-medium text-foreground">
-                            <AppIcon icon={launch.icon} />
-                            {launch.label}
-                          </span>
-                          <span className="mt-1 block text-sm text-muted-foreground">{launch.detail}</span>
+                            <span className="absolute top-1 right-1 flex size-11 items-center justify-center" aria-hidden="true">
+                              <AppIcon icon="lucide:arrow-up-right" />
+                            </span>
+                            <span className="flex items-center gap-2 text-base font-medium text-foreground">
+                              <AppIcon icon={launch.icon} />
+                              {launch.label}
+                            </span>
+                            <span className="mt-1 block text-sm text-muted-foreground">{launch.detail}</span>
+                          </button>
                         </li>
                       ))}
                     </ul>

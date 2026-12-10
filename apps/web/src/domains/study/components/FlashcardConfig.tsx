@@ -5,9 +5,12 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import {
   buildDeck,
   FLASHCARD_COUNTS,
+  FLASHCARD_PERSONS,
   FLASHCARD_TENSES,
   type FlashcardCount,
   type FlashcardMode,
+  type FlashcardPerson,
+  type FlashcardSetup,
   type FlashcardTense,
   type SessionCard,
   type SpanishSide,
@@ -19,7 +22,7 @@ interface FlashcardConfigProps {
   title: string;
   cards: readonly StudySense[];
   onBack: () => void;
-  onStart: (cards: readonly SessionCard[], mode: FlashcardMode) => void;
+  onStart: (cards: readonly SessionCard[], setup: FlashcardSetup) => void;
 }
 
 const sectionClass = "flex flex-col gap-2 rounded-xl border border-border px-3 pt-2 pb-3";
@@ -42,10 +45,11 @@ export function FlashcardConfig({ title, cards, onBack, onStart }: FlashcardConf
   const [verbsOnly, setVerbsOnly] = useState(false);
   const [conjugate, setConjugate] = useState(false);
   const [tenses, setTenses] = useState<readonly FlashcardTense[]>([]);
+  const [person, setPerson] = useState<FlashcardPerson>("tu");
 
   const setup = useMemo(
-    () => ({ mode, count, verbsOnly, conjugate, tenses, person: "tu" as const, spanishSide }),
-    [mode, count, verbsOnly, conjugate, tenses, spanishSide],
+    () => ({ mode, count, verbsOnly, conjugate, tenses, person, spanishSide }),
+    [mode, count, verbsOnly, conjugate, tenses, person, spanishSide],
   );
   const deck = useMemo(() => buildDeck(cards, setup, () => 0.999), [cards, setup]);
 
@@ -167,13 +171,11 @@ export function FlashcardConfig({ title, cards, onBack, onStart }: FlashcardConf
             className="size-5 accent-primary"
             checked={conjugate}
             onChange={() => {
-              setConjugate((current) => {
-                const next = !current;
-                if (next && tenses.length === 0) {
-                  setTenses(["present"]);
-                }
-                return next;
-              });
+              const next = !conjugate;
+              setConjugate(next);
+              if (next && tenses.length === 0) {
+                setTenses(["present"]);
+              }
             }}
           />
           <span className="flex flex-col">
@@ -185,7 +187,23 @@ export function FlashcardConfig({ title, cards, onBack, onStart }: FlashcardConf
         {conjugate ? (
           <fieldset className="flex flex-col gap-3">
             <legend className="text-sm font-medium text-foreground">Tenses</legend>
-            <p className="text-sm text-muted-foreground">Choose the forms to practice. Cards use tú.</p>
+            <p className="text-sm text-muted-foreground">Choose the forms and the person to practice.</p>
+            <div className="grid grid-cols-2 gap-2">
+              {FLASHCARD_PERSONS.map((item) => (
+                <Button
+                  key={item.id}
+                  type="button"
+                  variant="outline"
+                  aria-pressed={person === item.id}
+                  className={cn("min-h-11 min-w-11", person === item.id && "border-primary bg-accent")}
+                  onClick={() => {
+                    setPerson(item.id);
+                  }}
+                >
+                  {item.label}
+                </Button>
+              ))}
+            </div>
             <div className="grid grid-cols-2 gap-2">
               {FLASHCARD_TENSES.map((tense) => (
                 <label key={tense.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1">
@@ -201,6 +219,7 @@ export function FlashcardConfig({ title, cards, onBack, onStart }: FlashcardConf
                 </label>
               ))}
             </div>
+            {tenses.length === 0 ? <p className="text-sm text-muted-foreground">Choose a tense to build cards.</p> : null}
             {deck.skipped > 0 ? (
               <p className="text-sm text-muted-foreground">
                 {deck.skipped === 1
@@ -221,7 +240,7 @@ export function FlashcardConfig({ title, cards, onBack, onStart }: FlashcardConf
           className="min-h-11 min-w-11 px-4"
           disabled={deck.cards.length === 0}
           onClick={() => {
-            onStart(buildDeck(cards, setup).cards, mode);
+            onStart(buildDeck(cards, setup).cards, setup);
           }}
         >
           Start

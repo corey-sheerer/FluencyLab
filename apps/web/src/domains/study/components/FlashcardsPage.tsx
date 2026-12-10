@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FlashcardConfig } from "@/domains/study/components/FlashcardConfig";
 import { FlashcardSession } from "@/domains/study/components/FlashcardSession";
-import type { FlashcardMode, SessionCard } from "@/domains/study/deckBuilder";
+import { buildDeck, type FlashcardSetup, type SessionCard } from "@/domains/study/deckBuilder";
 import type { StudySense } from "@/domains/study/studySense";
 
 interface FlashcardsPageProps {
@@ -19,7 +19,8 @@ interface FlashcardsPageProps {
 
 interface RunningSession {
   cards: readonly SessionCard[];
-  mode: FlashcardMode;
+  setup: FlashcardSetup;
+  round: number;
 }
 
 export function FlashcardsPage({ title, senses, pending, error, onRetry, onBack }: FlashcardsPageProps) {
@@ -29,10 +30,26 @@ export function FlashcardsPage({ title, senses, pending, error, onRetry, onBack 
     <div className="flex flex-col">
       {session ? (
         <FlashcardSession
+          key={session.round}
           cards={session.cards}
-          mode={session.mode}
+          mode={session.setup.mode}
           onBack={() => {
             setSession(null);
+          }}
+          onPracticeMissed={(missed) => {
+            setSession((current) => (current ? { cards: missed, setup: current.setup, round: current.round + 1 } : current));
+          }}
+          onNewDeck={() => {
+            setSession((current) => {
+              if (!current) {
+                return current;
+              }
+              const nextCards = buildDeck(senses, current.setup).cards;
+              if (nextCards.length === 0) {
+                return null;
+              }
+              return { cards: nextCards, setup: current.setup, round: current.round + 1 };
+            });
           }}
         />
       ) : null}
@@ -72,8 +89,8 @@ export function FlashcardsPage({ title, senses, pending, error, onRetry, onBack 
             title={title}
             cards={senses}
             onBack={onBack}
-            onStart={(nextCards, mode) => {
-              setSession({ cards: nextCards, mode });
+            onStart={(nextCards, setup) => {
+              setSession({ cards: nextCards, setup, round: 1 });
             }}
           />
         ) : null}

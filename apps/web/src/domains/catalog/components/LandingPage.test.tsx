@@ -266,8 +266,8 @@ describe("App navigation", () => {
     expect(screen.queryByRole("checkbox", { name: "Present" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: /Conjugate verbs/i }));
     expect(screen.getByRole("checkbox", { name: "Present" })).toBeChecked();
-    expect(screen.queryByRole("button", { name: "tú" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Cards use tú/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "tú" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "él / ella" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /On the back/i }));
     await user.click(screen.getByRole("button", { name: /Write/i }));
     await user.click(screen.getByRole("button", { name: "Start" }));
@@ -279,6 +279,6 @@ describe("App navigation", () => {
     await user.keyboard("{Enter}");
     expect(screen.getByText("mezclas")).toBeInTheDocument();
     expect(screen.getAllByText("to mix").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next card" })).toBeDisabled();
   });
 });

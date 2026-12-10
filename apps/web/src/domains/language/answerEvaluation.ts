@@ -4,14 +4,13 @@ const ANSWER_STOP_WORDS = new Set(["a", "an", "the", "to", "of", "el", "la", "lo
 
 export function answersMatch(given: string, expected: string): boolean {
   const typed = normalizeAnswer(given);
-  const wanted = normalizeAnswer(expected);
-  if (typed === wanted) {
-    return true;
-  }
   if (!typed) {
     return false;
   }
-  return answerChoices(expected).some((choice) => normalizeAnswer(choice) === typed);
+  if (choiceMatches(typed, normalizeAnswer(expected))) {
+    return true;
+  }
+  return answerChoices(expected).some((choice) => choiceMatches(typed, normalizeAnswer(choice)));
 }
 
 export function readAnswer(given: string, expected: string): AnswerReading {
@@ -61,6 +60,17 @@ const READING_RANK: Record<AnswerReading, number> = { match: 0, accent: 1, typo:
 
 function bestReading(readings: readonly AnswerReading[]): AnswerReading {
   return readings.reduce((best, reading) => (READING_RANK[reading] < READING_RANK[best] ? reading : best));
+}
+
+function choiceMatches(typed: string, wanted: string): boolean {
+  if (!wanted) {
+    return false;
+  }
+  if (typed === wanted) {
+    return true;
+  }
+  const bare = wanted.match(/^(?:to|a|an|the) (.+)$/)?.[1];
+  return bare !== undefined && typed === bare;
 }
 
 function answerChoices(expected: string): string[] {
@@ -126,5 +136,11 @@ function sameWordList(left: readonly string[], right: readonly string[]): boolea
 }
 
 function normalizeAnswer(value: string): string {
-  return value.trim().toLocaleLowerCase("es").normalize("NFC").replace(/\s+/g, " ");
+  return value
+    .trim()
+    .replace(/[.,!?;:"“”„«»‘’'¿¡…()[\]{}]/g, " ")
+    .toLocaleLowerCase("es")
+    .normalize("NFC")
+    .replace(/\s+/g, " ")
+    .trim();
 }
