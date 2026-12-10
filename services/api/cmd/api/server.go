@@ -42,7 +42,11 @@ func (app *application) serve() error {
 		shutdown <- server.Shutdown(ctx)
 	}()
 
-	app.logger.Info("api listening", "addr", server.Addr, "firestore_mode", app.config.FirestoreMode())
+	app.logger.Info("api listening",
+		"addr", server.Addr,
+		"firestore_mode", app.config.FirestoreMode(),
+		"firestore_database", app.config.FirestoreDatabaseID,
+	)
 	err := server.ListenAndServe()
 	if !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("cmd/api: serve: %w", err)

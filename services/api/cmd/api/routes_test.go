@@ -61,3 +61,35 @@ func TestOpenAPIDocumentsCatalogRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenAPIListsLanguageQuery(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("../../openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec struct {
+		Paths map[string]struct {
+			Get struct {
+				Parameters []struct {
+					Name string `json:"name"`
+					In   string `json:"in"`
+				} `json:"parameters"`
+			} `json:"get"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(data, &spec); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/v1/modules", "/v1/resources"} {
+		found := false
+		for _, parameter := range spec.Paths[path].Get.Parameters {
+			if parameter.In == "query" && parameter.Name == "language" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("%s is missing the language query parameter", path)
+		}
+	}
+}

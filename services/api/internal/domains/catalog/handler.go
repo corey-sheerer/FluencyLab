@@ -31,11 +31,11 @@ func (h *Handler) Register(mux *http.ServeMux) {
 
 // ListModules handles GET /v1/modules.
 func (h *Handler) ListModules(w http.ResponseWriter, r *http.Request) {
-	visibility, ok := moduleFilters(w, r)
+	visibility, language, ok := moduleFilters(w, r)
 	if !ok {
 		return
 	}
-	modules, err := h.service.ListModules(r.Context(), visibility)
+	modules, err := h.service.ListModules(r.Context(), visibility, language)
 	if err != nil {
 		httperr.ServerError(w, r, err)
 		return
@@ -55,11 +55,11 @@ func (h *Handler) GetModule(w http.ResponseWriter, r *http.Request) {
 
 // ListResources handles GET /v1/resources.
 func (h *Handler) ListResources(w http.ResponseWriter, r *http.Request) {
-	visibility, resourceType, ok := resourceFilters(w, r)
+	visibility, resourceType, language, ok := resourceFilters(w, r)
 	if !ok {
 		return
 	}
-	resources, err := h.service.ListResources(r.Context(), visibility, resourceType)
+	resources, err := h.service.ListResources(r.Context(), visibility, resourceType, language)
 	if err != nil {
 		httperr.ServerError(w, r, err)
 		return
@@ -77,28 +77,33 @@ func (h *Handler) GetResource(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, http.StatusOK, resource)
 }
 
-func moduleFilters(w http.ResponseWriter, r *http.Request) (string, bool) {
-	if !knownQueryKeys(w, r, map[string]struct{}{"visibility": {}}) {
-		return "", false
+func moduleFilters(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+	if !knownQueryKeys(w, r, map[string]struct{}{"visibility": {}, "language": {}}) {
+		return "", "", false
 	}
 	visibility := r.URL.Query().Get("visibility")
+	language := r.URL.Query().Get("language")
 	v := validator.New()
 	if visibility != "" {
 		v.Check(Visibility(visibility).Valid(), "visibility", "must be global or personal")
 	}
+	if language != "" {
+		v.Check(ValidLanguage(language), "language", "must be a BCP-47 language code")
+	}
 	if !v.Valid() {
 		httperr.FailedValidation(w, v.Errors)
-		return "", false
+		return "", "", false
 	}
-	return visibility, true
+	return visibility, language, true
 }
 
-func resourceFilters(w http.ResponseWriter, r *http.Request) (string, string, bool) {
-	if !knownQueryKeys(w, r, map[string]struct{}{"visibility": {}, "resource_type": {}}) {
-		return "", "", false
+func resourceFilters(w http.ResponseWriter, r *http.Request) (string, string, string, bool) {
+	if !knownQueryKeys(w, r, map[string]struct{}{"visibility": {}, "resource_type": {}, "language": {}}) {
+		return "", "", "", false
 	}
 	visibility := r.URL.Query().Get("visibility")
 	resourceType := r.URL.Query().Get("resource_type")
+	language := r.URL.Query().Get("language")
 	v := validator.New()
 	if visibility != "" {
 		v.Check(Visibility(visibility).Valid(), "visibility", "must be global or personal")
@@ -106,11 +111,14 @@ func resourceFilters(w http.ResponseWriter, r *http.Request) (string, string, bo
 	if resourceType != "" {
 		v.Check(ResourceType(resourceType).Valid(), "resource_type", "must be a known resource type")
 	}
+	if language != "" {
+		v.Check(ValidLanguage(language), "language", "must be a BCP-47 language code")
+	}
 	if !v.Valid() {
 		httperr.FailedValidation(w, v.Errors)
-		return "", "", false
+		return "", "", "", false
 	}
-	return visibility, resourceType, true
+	return visibility, resourceType, language, true
 }
 
 func knownQueryKeys(w http.ResponseWriter, r *http.Request, allowed map[string]struct{}) bool {

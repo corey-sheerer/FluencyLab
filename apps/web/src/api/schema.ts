@@ -257,6 +257,8 @@ export interface operations {
         parameters: {
             query?: {
                 visibility?: components["schemas"]["Visibility"];
+                /** @description BCP-47 language code. Omit to list every language. */
+                language?: string;
             };
             header?: never;
             path?: never;
@@ -307,6 +309,8 @@ export interface operations {
             query?: {
                 visibility?: components["schemas"]["Visibility"];
                 resource_type?: components["schemas"]["ResourceType"];
+                /** @description BCP-47 language code. Omit to list every language. */
+                language?: string;
             };
             header?: never;
             path?: never;

@@ -175,6 +175,65 @@ func TestGetModuleNotFound(t *testing.T) {
 	assertProblem(t, response, http.StatusNotFound, "not_found")
 }
 
+func TestListModulesLanguageFilter(t *testing.T) {
+	t.Parallel()
+
+	handler := newTestHandler(t)
+	response := serve(handler, http.MethodGet, "/v1/modules?visibility=global&language=es")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+	var modules []Module
+	if err := json.Unmarshal(response.Body.Bytes(), &modules); err != nil {
+		t.Fatal(err)
+	}
+	if len(modules) != 1 {
+		t.Fatalf("modules = %#v", modules)
+	}
+
+	empty := serve(handler, http.MethodGet, "/v1/modules?language=fr")
+	if empty.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", empty.Code, empty.Body.String())
+	}
+	var none []Module
+	if err := json.Unmarshal(empty.Body.Bytes(), &none); err != nil {
+		t.Fatal(err)
+	}
+	if len(none) != 0 {
+		t.Fatalf("modules = %#v", none)
+	}
+}
+
+func TestListModulesRejectsInvalidLanguage(t *testing.T) {
+	t.Parallel()
+
+	response := serve(newTestHandler(t), http.MethodGet, "/v1/modules?language=ES")
+	assertProblem(t, response, http.StatusUnprocessableEntity, "validation_error")
+}
+
+func TestListResourcesRejectsInvalidLanguage(t *testing.T) {
+	t.Parallel()
+
+	response := serve(newTestHandler(t), http.MethodGet, "/v1/resources?language=e")
+	assertProblem(t, response, http.StatusUnprocessableEntity, "validation_error")
+}
+
+func TestListResourcesLanguageFilter(t *testing.T) {
+	t.Parallel()
+
+	response := serve(newTestHandler(t), http.MethodGet, "/v1/resources?language=es-419")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+	var resources []Resource
+	if err := json.Unmarshal(response.Body.Bytes(), &resources); err != nil {
+		t.Fatal(err)
+	}
+	if len(resources) != 0 {
+		t.Fatalf("len = %d", len(resources))
+	}
+}
+
 func TestListModulesUnknownQuery(t *testing.T) {
 	t.Parallel()
 

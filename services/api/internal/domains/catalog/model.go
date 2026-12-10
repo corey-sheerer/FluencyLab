@@ -149,6 +149,11 @@ var (
 	contextTagPattern     = regexp.MustCompile(`^[a-z]+(?:_[a-z]+)*$`)
 )
 
+// ValidLanguage reports whether code is a catalog BCP-47 language tag.
+func ValidLanguage(code string) bool {
+	return languagePattern.MatchString(code)
+}
+
 // ValidationError is a field map produced by domain validation.
 type ValidationError struct {
 	Fields map[string]string
@@ -262,7 +267,7 @@ type SeedExample struct {
 // Validate checks module invariants. Personal modules require an owner.
 func (m Module) Validate() error {
 	v := validator.New()
-	m.Envelope.validate(v, "must be provided for personal modules")
+	m.validate(v, "must be provided for personal modules")
 	v.Check(slugPattern.MatchString(m.Slug), "slug", "must be a lowercase slug")
 	v.Check(m.Description != "", "description", "must be provided")
 	if m.Resources == nil {
@@ -280,7 +285,7 @@ func (m Module) Validate() error {
 // Validate checks the resource envelope and the body selected by resource_type.
 func (r Resource) Validate() error {
 	v := validator.New()
-	r.Envelope.validate(v, "must be provided for personal resources")
+	r.validate(v, "must be provided for personal resources")
 	v.Check(r.ResourceType.Valid(), "resource_type", "must be a known resource type")
 	if !r.ResourceType.Valid() {
 		return validationResult(v)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"cloud.google.com/go/firestore"
@@ -15,6 +16,7 @@ import (
 const (
 	modulesCollection   = "modules"
 	resourcesCollection = "resources"
+	usersCollection     = "users"
 	queryTimeout        = 3 * time.Second
 )
 
@@ -35,8 +37,9 @@ type resourceRecord struct {
 	Body         map[string]any `firestore:"body"`
 }
 
-// ListModules returns modules filtered by visibility when that value is non-empty.
-func (r *FirestoreRepository) ListModules(ctx context.Context, visibility string) ([]Module, error) {
+// ListModules returns top-level modules filtered by the non-empty arguments.
+// Firestore orders by updated_at descending.
+func (r *FirestoreRepository) ListModules(ctx context.Context, visibility, language string) ([]Module, error) {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
@@ -44,6 +47,10 @@ func (r *FirestoreRepository) ListModules(ctx context.Context, visibility string
 	if visibility != "" {
 		query = query.Where("visibility", "==", visibility)
 	}
+	if language != "" {
+		query = query.Where("language", "==", language)
+	}
+	query = query.OrderBy("updated_at", firestore.Desc)
 	docs, err := query.Documents(ctx).GetAll()
 	if err != nil {
 		return nil, fmt.Errorf("catalog.FirestoreRepository.ListModules: %w", err)
@@ -56,7 +63,6 @@ func (r *FirestoreRepository) ListModules(ctx context.Context, visibility string
 		}
 		modules = append(modules, module)
 	}
-	sortModules(modules)
 	return modules, nil
 }
 
@@ -65,10 +71,10 @@ func (r *FirestoreRepository) GetModule(ctx context.Context, moduleID string) (M
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	if moduleID == "" {
+	if moduleID == "" || strings.Contains(moduleID, "/") {
 		return Module{}, ErrRecordNotFound
 	}
-	doc, err := r.client.Collection(modulesCollection).Doc(moduleID).Get(ctx)
+	doc, err := r.client.Doc(globalDocPath(modulesCollection, moduleID)).Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
 			return Module{}, ErrRecordNotFound
@@ -82,8 +88,9 @@ func (r *FirestoreRepository) GetModule(ctx context.Context, moduleID string) (M
 	return module, nil
 }
 
-// ListResources returns resources filtered by the non-empty arguments.
-func (r *FirestoreRepository) ListResources(ctx context.Context, visibility, resourceType string) ([]Resource, error) {
+// ListResources returns top-level resources filtered by the non-empty arguments.
+// Firestore orders by updated_at descending.
+func (r *FirestoreRepository) ListResources(ctx context.Context, visibility, resourceType, language string) ([]Resource, error) {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
@@ -94,6 +101,10 @@ func (r *FirestoreRepository) ListResources(ctx context.Context, visibility, res
 	if resourceType != "" {
 		query = query.Where("resource_type", "==", resourceType)
 	}
+	if language != "" {
+		query = query.Where("language", "==", language)
+	}
+	query = query.OrderBy("updated_at", firestore.Desc)
 	docs, err := query.Documents(ctx).GetAll()
 	if err != nil {
 		return nil, fmt.Errorf("catalog.FirestoreRepository.ListResources: %w", err)
@@ -110,7 +121,43 @@ func (r *FirestoreRepository) ListResources(ctx context.Context, visibility, res
 		}
 		resources = append(resources, resource)
 	}
-	sortResources(resources)
+	return resources, nil
+}
+
+// ListResourcesByOwner returns every resource owned by ownerUserID across the
+// global catalog and per-user workspaces. Firestore orders by updated_at descending.
+func (r *FirestoreRepository) ListResourcesByOwner(ctx context.Context, ownerUserID string, filter ResourceOwnerFilter) ([]Resource, error) {
+	if ownerUserID == "" {
+		return nil, fmt.Errorf("catalog.FirestoreRepository.ListResourcesByOwner: owner user id is required")
+	}
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+
+	query := r.client.CollectionGroup(resourcesCollection).Query
+	query = query.Where("owner_user_id", "==", ownerUserID)
+	if filter.Language != "" {
+		query = query.Where("language", "==", filter.Language)
+	}
+	if filter.ResourceType != "" {
+		query = query.Where("resource_type", "==", filter.ResourceType)
+	}
+	query = query.OrderBy("updated_at", firestore.Desc)
+	docs, err := query.Documents(ctx).GetAll()
+	if err != nil {
+		return nil, fmt.Errorf("catalog.FirestoreRepository.ListResourcesByOwner: %w", err)
+	}
+	resources := make([]Resource, 0, len(docs))
+	for _, doc := range docs {
+		var record resourceRecord
+		if err := doc.DataTo(&record); err != nil {
+			return nil, fmt.Errorf("catalog.FirestoreRepository.ListResourcesByOwner: %w", err)
+		}
+		resource, err := resourceFromRecord(record)
+		if err != nil {
+			return nil, fmt.Errorf("catalog.FirestoreRepository.ListResourcesByOwner: %w", err)
+		}
+		resources = append(resources, resource)
+	}
 	return resources, nil
 }
 
@@ -119,10 +166,10 @@ func (r *FirestoreRepository) GetResource(ctx context.Context, resourceID string
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	if resourceID == "" {
+	if resourceID == "" || strings.Contains(resourceID, "/") {
 		return Resource{}, ErrRecordNotFound
 	}
-	doc, err := r.client.Collection(resourcesCollection).Doc(resourceID).Get(ctx)
+	doc, err := r.client.Doc(globalDocPath(resourcesCollection, resourceID)).Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
 			return Resource{}, ErrRecordNotFound
@@ -145,7 +192,11 @@ func (r *FirestoreRepository) UpsertModule(ctx context.Context, module Module) e
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	_, err := r.client.Collection(modulesCollection).Doc(module.ID).Set(ctx, module)
+	path, err := moduleDocPath(module)
+	if err != nil {
+		return fmt.Errorf("catalog.FirestoreRepository.UpsertModule: %w", err)
+	}
+	_, err = r.client.Doc(path).Set(ctx, module)
 	if err != nil {
 		return fmt.Errorf("catalog.FirestoreRepository.UpsertModule: %w", err)
 	}
@@ -165,10 +216,10 @@ func (r *FirestoreRepository) DeleteResource(ctx context.Context, resourceID str
 func (r *FirestoreRepository) deleteDoc(ctx context.Context, collection, id, op string) error {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
-	if id == "" {
+	if id == "" || strings.Contains(id, "/") {
 		return ErrRecordNotFound
 	}
-	ref := r.client.Collection(collection).Doc(id)
+	ref := r.client.Doc(globalDocPath(collection, id))
 	_, err := ref.Get(ctx)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
@@ -191,7 +242,11 @@ func (r *FirestoreRepository) UpsertResource(ctx context.Context, resource Resou
 	if err != nil {
 		return fmt.Errorf("catalog.FirestoreRepository.UpsertResource: %w", err)
 	}
-	_, err = r.client.Collection(resourcesCollection).Doc(resource.ID).Set(ctx, record)
+	path, pathErr := resourceDocPath(resource)
+	if pathErr != nil {
+		return fmt.Errorf("catalog.FirestoreRepository.UpsertResource: %w", pathErr)
+	}
+	_, err = r.client.Doc(path).Set(ctx, record)
 	if err != nil {
 		return fmt.Errorf("catalog.FirestoreRepository.UpsertResource: %w", err)
 	}
@@ -238,6 +293,55 @@ func bodyToValue(raw json.RawMessage) (map[string]any, error) {
 		return nil, fmt.Errorf("body must be a JSON object: %w", err)
 	}
 	return body, nil
+}
+
+func userModulesPath(userID string) string {
+	return userCollectionPath(userID, modulesCollection)
+}
+
+func userResourcesPath(userID string) string {
+	return userCollectionPath(userID, resourcesCollection)
+}
+
+func userCollectionPath(userID, collection string) string {
+	return usersCollection + "/" + userID + "/" + collection
+}
+
+func globalDocPath(collection, id string) string {
+	return collection + "/" + id
+}
+
+func moduleDocPath(module Module) (string, error) {
+	return aggregateDocPath(modulesCollection, module.Visibility, module.OwnerUserID, module.ID)
+}
+
+func resourceDocPath(resource Resource) (string, error) {
+	return aggregateDocPath(resourcesCollection, resource.Visibility, resource.OwnerUserID, resource.ID)
+}
+
+func aggregateDocPath(collection string, visibility Visibility, owner *string, id string) (string, error) {
+	if id == "" || strings.Contains(id, "/") {
+		return "", fmt.Errorf("id is required")
+	}
+	if visibility == VisibilityPersonal {
+		if owner == nil || strings.TrimSpace(*owner) == "" {
+			return "", fmt.Errorf("personal documents require owner_user_id")
+		}
+		if strings.Contains(*owner, "/") {
+			return "", fmt.Errorf("owner_user_id must not contain '/'")
+		}
+		return userCollectionPath(*owner, collection) + "/" + id, nil
+	}
+	return globalDocPath(collection, id), nil
+}
+
+func isTopLevelDoc(collection, path string) bool {
+	prefix := collection + "/"
+	if !strings.HasPrefix(path, prefix) {
+		return false
+	}
+	rest := strings.TrimPrefix(path, prefix)
+	return rest != "" && !strings.Contains(rest, "/")
 }
 
 func sortModules(modules []Module) {
