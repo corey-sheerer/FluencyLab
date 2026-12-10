@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (gitignored) and replace project_id, region, and image_digest.
+# Named Firestore database ids must be 4-63 characters (e.g. "fluencylab-dev").
+project_id            = "your-gcp-project-id"
+region                = "us-central1"
+env                   = "dev"
+firestore_database_id = "fluencylab-dev"
+image_digest          = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+cors_origins          = ["http://localhost:5173"]
+min_instance_count    = 0
+max_instance_count    = 2
+delete_protection     = false

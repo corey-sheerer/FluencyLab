@@ -1,0 +1,84 @@
+variable "project_id" {
+  type        = string
+  description = "GCP project id. Set this in a gitignored terraform.tfvars file."
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.project_id))
+    error_message = "project_id must be a 6-30 character GCP project id."
+  }
+}
+
+variable "region" {
+  type        = string
+  description = "GCP region for Cloud Run, Artifact Registry, and Firestore."
+
+  validation {
+    condition     = can(regex("^[a-z]+-[a-z0-9]+[0-9]$", var.region))
+    error_message = "region must be a GCP region such as us-central1."
+  }
+}
+
+variable "env" {
+  type        = string
+  description = "Environment name suffixed onto resource ids."
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{0,11}$", var.env))
+    error_message = "env must be 1-12 lowercase characters."
+  }
+}
+
+variable "firestore_database_id" {
+  type        = string
+  description = "Firestore database id for this environment."
+
+  validation {
+    condition     = var.firestore_database_id == "(default)" || can(regex("^[a-z][a-z0-9-]{0,61}[a-z0-9]$", var.firestore_database_id))
+    error_message = "firestore_database_id must be (default) or a lowercase database id."
+  }
+}
+
+variable "image_digest" {
+  type        = string
+  description = "API image digest, sha256 and 64 lowercase hex characters."
+
+  validation {
+    condition     = can(regex("^sha256:[0-9a-f]{64}$", var.image_digest))
+    error_message = "image_digest must look like sha256:<64 hex>."
+  }
+}
+
+variable "cors_origins" {
+  type        = list(string)
+  description = "Extra browser origins allowed to call the API. The Firebase Hosting origin is added automatically."
+
+  validation {
+    condition     = length(var.cors_origins) > 0 && alltrue([for origin in var.cors_origins : can(regex("^https?://[^\\s,]+$", origin))])
+    error_message = "cors_origins must be a non-empty list of http(s) origins."
+  }
+}
+
+variable "min_instance_count" {
+  type        = number
+  description = "Minimum Cloud Run instances. Use 0 in dev so the service scales to zero."
+
+  validation {
+    condition     = var.min_instance_count >= 0
+    error_message = "min_instance_count must be zero or greater."
+  }
+}
+
+variable "max_instance_count" {
+  type        = number
+  description = "Maximum Cloud Run instances."
+
+  validation {
+    condition     = var.max_instance_count >= var.min_instance_count && var.max_instance_count > 0
+    error_message = "max_instance_count must be greater than zero and at least min_instance_count."
+  }
+}
+
+variable "delete_protection" {
+  type        = bool
+  description = "Protect Firestore and Cloud Run from Terraform destroy. Enable in prod."
+}
