@@ -4,7 +4,7 @@
 
 FluencyLab is a Spanish learning and study app built to be more useful than the study tools currently available. The product is a set of study experiences over modular content: lessons, vocabulary, songs, recipes, stories, exercises, and quizzes. AI supports that study by conjugating verbs, writing sentences, and parsing real material into structured resources.
 
-Development follows three tracks. Path 1 is the JSON learning resources stored in the database. Path 2 is the app functionality for what a learner can do with each resource. Path 3 is overarching services that many resource types share. A resource type is defined and stored before its features are built. Songs, recipes, stories, and lessons are later resource types on the same API, the same Firestore collections, and the same module relationship. A new type is an additional document shape and handler path. Each type then gets its own set of features. A shared service is built once and called by every type that needs it.
+Development follows three tracks. Path 1 is the JSON learning resources stored in the database. Path 2 is the app functionality for what a learner can do with each resource. Path 3 is overarching services that many resource types share. A resource type is defined and stored before its features are built. Songs, recipes, stories, and lessons are later resource types on the same API, the same Firestore collections, and the same module relationship. A new type is an additional document shape and handler path. Each type then declares which shared study tools it can launch, plus any feature that only that document needs. A study tool is built once and reused by every type that can feed it. A shared service is built once and called by every type that needs it.
 
 ---
 
@@ -22,28 +22,40 @@ Later types on this same path are `song`, `recipe`, `story`, `lesson`, and `exer
 
 Every resource carries `visibility`, `owner_user_id`, and `curation_status` from the start, so a later personal library and a curated global catalog use the same documents. Progress tracking is a later feature. Resource ids and sense ids stay stable so progress can attach to them without rewriting the resource.
 
-### Path 2 — App functionality per resource
+### Path 2 — App functionality
 
-This path is what the app can do with a resource that already exists. Features read the resource. They are added per resource type, and one type can have several features.
+This path is what the learner can do with a resource that already exists. A feature is a study tool with a clear input. The tool has one implementation. Each resource type declares which tools it can launch and how its document maps onto that input. One type can launch several tools. Two types that practice the same kind of item call the same tool.
 
-For a **vocabulary** resource, the first features are:
+**Flashcards** are the first shared tool. They need a set of senses: a term, a translation, and the fields a variation uses, such as part of speech, an example, or a verb that can be conjugated. Any resource that can produce that set opens the same flashcard session:
 
-- **Flashcards**, with many variations: normal (term, sense, and translation), speaking (say the word), and typing (type the word or a sentence). AI can conjugate a verb on the card or write a sentence for the active sense.
-- **AI short stories** that use the vocabulary in the resource, so the learner meets those words inside a narrative.
+- a vocabulary list passes its senses directly
+- a song passes the words in the lyric, with the line still available as context
+- a recipe passes the words in the ingredients and steps, with the step still available as context
+- a story passes the words in the prose, with the sentence still available as context
 
-A song, recipe, or story resource gets its own features once that document type exists. One of them is source study: practice the verbs, nouns, and other vocabulary extracted from that source, with the original line or step still attached. Exercises and quizzes are further features, attached to the resource types they apply to.
+The variations live inside that one tool: normal reveal, speaking, typing, which language is on the front, verb filters, and conjugation. AI conjugation and example sentences are tasks the tool calls. They stay the same task whether the senses came from a word list, a lyric, or a recipe.
+
+**AI short stories** are another shared tool. They need a vocabulary set and a CEFR band. A vocabulary resource launches them from its list. A song, recipe, or story launches the same tool from the words extracted from that source.
+
+A resource can also have a feature that only its document needs, such as reading a lyric, following recipe steps, or a guided lesson. Those stay specific to the type. Exercises and quizzes are shared tools too: a resource launches them when it can supply the prompt, and the drill implementation stays one.
+
+A new resource type adds a mapping into the tools it can feed. Vocabulary is the first caller because its senses are already the flashcard input. Songs, recipes, and stories reuse those tools once their documents exist.
 
 ```text
-Path 1 — documents                         Path 2 — features of that document
-─────────────────────                      ──────────────────────────────────
+Path 1 — documents                         Path 2 — tools that document can launch
+─────────────────────                      ──────────────────────────────────────
 module                                     groups resources; no study mode of its own
-vocabulary                                 flashcards (many variations)
-                                           AI short stories from that vocabulary
-song                                       read the lyric; study its vocabulary
-recipe                                     follow the steps; study its vocabulary
-story                                      read the story; study its vocabulary
+vocabulary                                 flashcards, AI short stories
+song                                       read the lyric
+                                           flashcards and short stories from its words
+recipe                                     follow the steps
+                                           flashcards and short stories from its words
+story                                      read the story
+                                           flashcards and short stories from its words
 lesson                                     guided explanation
-exercise_set                               drills and quizzes
+                                           the same tools where the lesson has vocabulary
+exercise_set                               drills and quizzes, shared with any resource
+                                           that can supply the prompt
 ```
 
 ### Path 3 — Overarching services
@@ -60,7 +72,7 @@ Later services are added on this same path when more than one resource type need
 
 Content is stored in Cloud Firestore as JSON documents. New kinds of content are new resource types, not new tables or new app shells.
 
-**Learning resources** are the core objects. Each document has a shared envelope (`schema_version`, `id`, `language`, `resource_type`, `visibility`, `owner_user_id`, `curation_status`, `cefr_level`, `title`, `visual_icon`, `updated_at`) and a typed body. Vocabulary is implemented first. The other types use the same envelope when they are added:
+**Learning resources** are the core objects. Each document has a shared envelope (`schema_version`, `id`, `language`, `resource_type`, `visibility`, `owner_user_id`, `curation_status`, `cefr_level`, `title`, `visual_icon`, `updated_at`) and a `body` object selected by `resource_type`. Vocabulary is implemented. Its body is `{ "items": [ ... ] }`. The other names are reserved on the enum so a module can point at them, and each one joins the OpenAPI `oneOf` when its body schema exists:
 
 | Resource type | What it holds |
 | :--- | :--- |
@@ -80,10 +92,12 @@ A vocabulary resource uses the same schema in every topic. A component or agent 
 **Modules** are the parent that groups related resources into a category. A module does not copy the resources. It relates them. Cooking can contain a lesson, a vocabulary list, and several recipes. Travel can later contain its own lesson, vocabulary, and dialogues. Adding a resource to a module, or adding a new resource type, does not require a schema rewrite.
 
 ```text
-Module "Cooking"                          features, once each resource exists
+Module "Cooking"                          tools each resource can launch
  ├── lesson        Cooking essentials     guided reading
  ├── vocabulary    Cooking & Kitchen      flashcards, AI short stories
- └── recipe[]      Parsed recipes         step reading, vocabulary from the recipe
+ └── recipe[]      Parsed recipes         step reading
+                                          the same flashcards and short stories,
+                                          fed by the words in that recipe
 ```
 
 Learner progress stays on stable sense ids, so the same meaning can be reviewed from a vocabulary list and from a recipe without becoming two unrelated cards.
@@ -150,10 +164,10 @@ Local development loads sample resources from `services/api/fixtures/` into the 
 Path 1 and Path 2 alternate. A resource type lands in the database before the app grows features for it. Path 3 services are built when more than one resource type needs the same behavior.
 
 - **Phase 1 — Path 1, modules and vocabulary:** Firestore-backed Go API for module and vocabulary documents, with the cooking vocabulary sample. List, fetch, validate, and relate a vocabulary resource to a module.
-- **Phase 2 — Path 2, vocabulary features:** flashcards with their variations, and AI short stories generated from that vocabulary.
+- **Phase 2 — Path 2, shared study tools:** flashcards with their variations, and AI short stories. Vocabulary is the first caller. Later resource types launch these same tools.
 - **Phase 3 — Path 1, more resource types:** song, recipe, story, and lesson documents on the same catalog, attached to modules.
 - **Phase 4 — Path 3, Spanish text service:** one service that accepts Spanish text, extracts the verbs, nouns, and other vocabulary, and creates the source resource plus a vocabulary resource. Songs, short stories, and recipes call it. A learner's parse is stored as a personal resource. Global documents stay on the curated path.
-- **Phase 5 — Path 2, features for those types:** source study, exercises, quizzes, and the grammar coach. The same features run on global resources and on that learner's personal resources.
+- **Phase 5 — Path 2, more callers of those tools:** songs, recipes, and stories launch the same flashcards and short stories from their words, and add reading the source, exercises, quizzes, and the grammar coach. Those tools run on global resources and on that learner's personal resources.
 - **Phase 6 — Progress tracking:** per-user progress keyed by resource id and sense id, kept apart from the resource documents. Designs in earlier phases keep those ids stable so this can attach later.
 - **Phase 7 — Subscriptions:** flat Stripe and Google Pay subscription, entitlements, and a per-user cost ledger for every agent call.
 - **Phase 8 — Mobile packaging:** responsive study surfaces packaged for iOS and Android, with store billing mapped onto the same entitlement.

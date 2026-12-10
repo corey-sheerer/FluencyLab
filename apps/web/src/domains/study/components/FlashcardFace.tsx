@@ -1,0 +1,147 @@
+import type { KeyboardEvent, ReactNode } from "react";
+
+import { AppIcon } from "@/components/ui/AppIcon";
+import { Button } from "@/components/ui/button";
+import { resolvePermissiveIcon, type PermissiveIconName } from "@/components/ui/icon-allowlist";
+import type { SessionCard } from "@/domains/study/deckBuilder";
+import type { SessionGrade } from "@/domains/study/flashcardSessionReducer";
+import { cn } from "@/lib/utils";
+
+const cardShell =
+  "mx-auto w-full max-w-xl rounded-3xl border border-border bg-card shadow-[0_16px_40px_-12px_color-mix(in_oklch,var(--foreground)_18%,transparent)]";
+
+const faceLayout =
+  "flex min-h-0 w-full flex-col items-center gap-3 px-4 py-4 sm:h-full sm:flex-row sm:gap-6 sm:overflow-hidden sm:px-8";
+
+export function FlashcardFace({
+  card,
+  shown,
+  reference,
+  note,
+  showDetails,
+  showTranslation,
+  grade,
+  onGrade,
+  onFlip,
+  onKeyDown,
+  turnedKey,
+}: {
+  card: SessionCard;
+  shown: string;
+  reference: string | null;
+  note: ReactNode;
+  showDetails: boolean;
+  showTranslation: boolean;
+  grade: SessionGrade | undefined;
+  onGrade: (grade: SessionGrade) => void;
+  onFlip?: () => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
+  turnedKey?: string;
+}) {
+  const icon = resolvePermissiveIcon(card.icon);
+  const prompt = reference && reference !== shown ? reference : null;
+  const body = (
+    <>
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-accent text-primary sm:size-20">
+        <AppIcon icon={icon} size={28} className="sm:hidden" />
+        <AppIcon icon={icon} size={40} className="hidden sm:inline-flex" />
+      </span>
+      <span className="flex min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-2 py-1 text-center sm:max-h-full sm:overflow-y-auto">
+        <span className="text-sm font-medium tracking-widest text-muted-foreground uppercase">{card.partOfSpeech}</span>
+        {prompt ? <span className="text-sm text-muted-foreground">{prompt}</span> : null}
+        <h2 className="w-full max-w-full font-display text-3xl leading-tight wrap-break-word text-foreground sm:text-5xl">{shown}</h2>
+        {card.detail ? <span className="text-base text-muted-foreground">{card.detail}</span> : null}
+        {note}
+        {showDetails ? <CardAnswerDetails card={card} showTranslation={showTranslation} /> : null}
+        {onFlip && !showDetails ? <span className="text-sm text-muted-foreground">Tap to flip</span> : null}
+      </span>
+    </>
+  );
+
+  return (
+    <div className={cn(cardShell, "flex min-h-[22rem] flex-col sm:h-[22rem] sm:overflow-hidden", onFlip && "[perspective:900px]")}>
+      {onFlip ? (
+        <button
+          type="button"
+          className={cn(faceLayout, "min-h-11 flex-1 cursor-pointer text-left whitespace-normal focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none")}
+          onClick={onFlip}
+          onKeyDown={onKeyDown}
+        >
+          <span key={turnedKey} className={cn(faceLayout, "px-0 py-0 motion-safe:[animation:card-turn_420ms_ease-out] sm:h-full sm:px-0")}>
+            {body}
+          </span>
+        </button>
+      ) : (
+        <div className={cn(faceLayout, "min-h-0 flex-1")}>{body}</div>
+      )}
+      {grade || onFlip ? (
+        onFlip && !showDetails ? null : (
+          <div className="flex items-center justify-center gap-4 px-6 pb-6">
+            <GradeThumb label="Thumbs up" icon="lucide:thumbs-up" tone="success" pressed={grade === "correct"} onClick={() => onGrade("correct")} />
+            <GradeThumb label="Thumbs down" icon="lucide:thumbs-down" tone="missed" pressed={grade === "missed"} onClick={() => onGrade("missed")} />
+          </div>
+        )
+      ) : null}
+    </div>
+  );
+}
+
+export function ListeningBars() {
+  return (
+    <span className="flex h-4 items-center gap-1" aria-hidden="true">
+      {[0, 150, 300].map((delay) => (
+        <span
+          key={delay}
+          className="h-4 w-1 origin-center rounded-full bg-current motion-safe:[animation:listen-level_900ms_ease-in-out_infinite]"
+          style={{ animationDelay: `${delay}ms` }}
+        />
+      ))}
+    </span>
+  );
+}
+
+function GradeThumb({
+  label,
+  icon,
+  tone,
+  pressed,
+  onClick,
+}: {
+  label: string;
+  icon: PermissiveIconName;
+  tone: "success" | "missed";
+  pressed: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      className={cn(
+        "size-14 min-h-11 min-w-11 rounded-full border-border bg-card p-0 shadow-sm",
+        pressed && tone === "success" && "border-success bg-success text-success-foreground hover:bg-success hover:text-success-foreground",
+        pressed && tone === "missed" && "border-missed bg-missed text-missed-foreground hover:bg-missed hover:text-missed-foreground",
+      )}
+      aria-pressed={pressed}
+      onClick={onClick}
+    >
+      <AppIcon icon={icon} size={26} />
+      <span className="sr-only">{label}</span>
+    </Button>
+  );
+}
+
+function CardAnswerDetails({ card, showTranslation }: { card: SessionCard; showTranslation: boolean }) {
+  return (
+    <span className="flex w-full flex-col gap-2 text-base text-muted-foreground">
+      {showTranslation ? <span>{card.translation}</span> : null}
+      <span>{card.definition}</span>
+      {card.exampleTarget ? (
+        <span className="text-foreground">
+          {card.exampleTarget}
+          {card.exampleEnglish ? <span className="text-muted-foreground"> — {card.exampleEnglish}</span> : null}
+        </span>
+      ) : null}
+    </span>
+  );
+}

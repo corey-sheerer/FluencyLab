@@ -27,7 +27,7 @@ func (r *MemoryRepository) ListModules(_ context.Context, visibility string) ([]
 
 	modules := make([]Module, 0, len(r.modules))
 	for _, module := range r.modules {
-		if visibility != "" && module.Visibility != visibility {
+		if visibility != "" && module.Visibility != Visibility(visibility) {
 			continue
 		}
 		modules = append(modules, cloneModule(module))
@@ -55,10 +55,10 @@ func (r *MemoryRepository) ListResources(_ context.Context, visibility, resource
 
 	resources := make([]Resource, 0, len(r.resources))
 	for _, resource := range r.resources {
-		if visibility != "" && resource.Visibility != visibility {
+		if visibility != "" && resource.Visibility != Visibility(visibility) {
 			continue
 		}
-		if resourceType != "" && resource.ResourceType != resourceType {
+		if resourceType != "" && resource.ResourceType != ResourceType(resourceType) {
 			continue
 		}
 		resources = append(resources, cloneResource(resource))
@@ -131,7 +131,7 @@ func cloneModule(module Module) Module {
 }
 
 func cloneResource(resource Resource) Resource {
-	resource.Items = append([]byte(nil), resource.Items...)
+	resource.Body = append([]byte(nil), resource.Body...)
 	if resource.OwnerUserID != nil {
 		owner := *resource.OwnerUserID
 		resource.OwnerUserID = &owner

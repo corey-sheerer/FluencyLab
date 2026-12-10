@@ -37,13 +37,13 @@ func TestVocabularyResourceValidate(t *testing.T) {
 		t.Fatalf("Validate() error = %v", err)
 	}
 
-	resource.Items = []byte(`[]`)
+	resource.Body = []byte(`{"items":[]}`)
 	err := resource.Validate()
 	var validation *ValidationError
 	if !errors.As(err, &validation) {
 		t.Fatalf("Validate() error = %v, want ValidationError", err)
 	}
-	if validation.Fields["items"] == "" {
+	if validation.Fields["body.items"] == "" {
 		t.Fatalf("fields = %#v", validation.Fields)
 	}
 }
@@ -62,10 +62,11 @@ func TestCookingVocabularyFixture(t *testing.T) {
 	if err := resource.Validate(); err != nil {
 		t.Fatalf("Validate() error = %v", err)
 	}
-	var items []VocabularyItem
-	if err := json.Unmarshal(resource.Items, &items); err != nil {
+	var body VocabularyBody
+	if err := json.Unmarshal(resource.Body, &body); err != nil {
 		t.Fatal(err)
 	}
+	items := body.Items
 	if resource.ID != "VOCAB-8DFE31A04C92B7E1" || len(items) != 44 {
 		t.Fatalf("id = %s, items = %d", resource.ID, len(items))
 	}
@@ -92,14 +93,14 @@ func TestResourceEnvelopeAndVaryingItems(t *testing.T) {
 	for _, key := range []string{
 		"schema_version", "id", "language", "resource_type", "visibility",
 		"owner_user_id", "curation_status", "cefr_level", "title", "visual_icon",
-		"items", "updated_at",
+		"body", "updated_at",
 	} {
 		if _, ok := body[key]; !ok {
 			t.Fatalf("missing %s in %s", key, encoded)
 		}
 	}
-	if _, ok := body["payload"]; ok {
-		t.Fatalf("payload should not be on the learning resource: %s", encoded)
+	if _, ok := body["items"]; ok {
+		t.Fatalf("items belong inside body: %s", encoded)
 	}
 	if body["owner_user_id"] != nil || body["cefr_level"] != nil {
 		t.Fatalf("null fields = %#v", body)
@@ -107,11 +108,16 @@ func TestResourceEnvelopeAndVaryingItems(t *testing.T) {
 
 	song := sampleResource()
 	song.ID = "SONG-8DFE31A04C92B7E1"
-	song.ResourceType = ResourceTypeSongLyrics
+	song.ResourceType = ResourceTypeSong
 	song.Title = "A song"
-	song.Items = []byte(`[{"text":"Voy a bailar"}]`)
-	if err := song.Validate(); err != nil {
-		t.Fatalf("song Validate() error = %v", err)
+	song.Body = []byte(`{"lines":["Voy a bailar"]}`)
+	err = song.Validate()
+	var validation *ValidationError
+	if !errors.As(err, &validation) {
+		t.Fatalf("song Validate() error = %v, want ValidationError", err)
+	}
+	if validation.Fields["resource_type"] == "" {
+		t.Fatalf("fields = %#v", validation.Fields)
 	}
 }
 
@@ -203,7 +209,7 @@ func TestGetResource(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &resource); err != nil {
 		t.Fatal(err)
 	}
-	if resource.ResourceType != ResourceTypeVocabulary || len(resource.Items) == 0 {
+	if resource.ResourceType != ResourceTypeVocabulary || len(resource.Body) == 0 {
 		t.Fatalf("resource = %#v", resource)
 	}
 }
@@ -267,36 +273,40 @@ func assertProblem(t *testing.T, response *httptest.ResponseRecorder, status int
 
 func sampleModule() Module {
 	return Module{
-		SchemaVersion:  SchemaVersionV1,
-		ID:             "MOD-A17C4E90B2D86F31",
-		Slug:           "spanish-cooking",
-		Language:       "es",
-		Visibility:     VisibilityGlobal,
-		CurationStatus: CurationApproved,
-		Title:          "Cooking & Kitchen",
-		Description:    "Kitchen Spanish: the vocabulary list now, and recipes or lessons for the same topic later.",
-		VisualIcon:     "fluent-emoji-flat:shallow-pan-of-food",
+		Envelope: Envelope{
+			SchemaVersion:  SchemaVersionV1,
+			ID:             "MOD-A17C4E90B2D86F31",
+			Language:       "es",
+			Visibility:     VisibilityGlobal,
+			CurationStatus: CurationApproved,
+			Title:          "Cooking & Kitchen",
+			VisualIcon:     "fluent-emoji-flat:shallow-pan-of-food",
+			UpdatedAt:      time.Date(2026, 11, 28, 17, 41, 0, 0, time.UTC),
+		},
+		Slug:        "spanish-cooking",
+		Description: "Kitchen Spanish: the vocabulary list now, and recipes or lessons for the same topic later.",
 		Resources: []ResourceRef{{
 			ID:           "VOCAB-8DFE31A04C92B7E1",
 			ResourceType: ResourceTypeVocabulary,
 			Title:        "Cooking & Kitchen Vocabulary",
 		}},
-		UpdatedAt: time.Date(2026, 11, 28, 17, 41, 0, 0, time.UTC),
 	}
 }
 
 func sampleResource() Resource {
 	return Resource{
-		SchemaVersion:  SchemaVersionV1,
-		ID:             "VOCAB-8DFE31A04C92B7E1",
-		Language:       "es",
-		ResourceType:   ResourceTypeVocabulary,
-		Visibility:     VisibilityGlobal,
-		CurationStatus: CurationApproved,
-		Title:          "Cooking & Kitchen Vocabulary",
-		VisualIcon:     "tabler:vocabulary",
-		UpdatedAt:      time.Date(2026, 11, 28, 17, 41, 0, 0, time.UTC),
-		Items: []byte(`[{
+		Envelope: Envelope{
+			SchemaVersion:  SchemaVersionV1,
+			ID:             "VOCAB-8DFE31A04C92B7E1",
+			Language:       "es",
+			Visibility:     VisibilityGlobal,
+			CurationStatus: CurationApproved,
+			Title:          "Cooking & Kitchen Vocabulary",
+			VisualIcon:     "tabler:vocabulary",
+			UpdatedAt:      time.Date(2026, 11, 28, 17, 41, 0, 0, time.UTC),
+		},
+		ResourceType: ResourceTypeVocabulary,
+		Body: []byte(`{"items":[{
 			"lexeme_id": "LEX-4B81C902F3A188D0",
 			"term": "picar",
 			"part_of_speech": "verb",
@@ -309,6 +319,6 @@ func sampleResource() Resource {
 				"visual_icon": "fluent-emoji-flat:kitchen-knife",
 				"seed_examples": [{"target": "Pica la cebolla y el ajo en trozos finos.", "english": "Chop the onion and garlic into fine pieces."}]
 			}]
-		}]`),
+		}]}`),
 	}
 }

@@ -7,17 +7,19 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/validator"
 )
 
-func decodeJSONValue(fields map[string]string, field string, raw json.RawMessage, dst any) bool {
+func decodeJSONValue(v *validator.Validator, field string, raw json.RawMessage, dst any) bool {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(dst); err != nil {
-		check(fields, false, field, payloadDecodeMessage(err))
+		v.Check(false, field, payloadDecodeMessage(err))
 		return false
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		check(fields, false, field, "must contain a single JSON value")
+		v.Check(false, field, "must contain a single JSON value")
 		return false
 	}
 	return true

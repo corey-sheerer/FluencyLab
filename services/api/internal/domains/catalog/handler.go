@@ -84,7 +84,7 @@ func moduleFilters(w http.ResponseWriter, r *http.Request) (string, bool) {
 	visibility := r.URL.Query().Get("visibility")
 	v := validator.New()
 	if visibility != "" {
-		v.Check(visibility == VisibilityGlobal || visibility == VisibilityPersonal, "visibility", "must be global or personal")
+		v.Check(Visibility(visibility).Valid(), "visibility", "must be global or personal")
 	}
 	if !v.Valid() {
 		httperr.FailedValidation(w, v.Errors)
@@ -101,10 +101,10 @@ func resourceFilters(w http.ResponseWriter, r *http.Request) (string, string, bo
 	resourceType := r.URL.Query().Get("resource_type")
 	v := validator.New()
 	if visibility != "" {
-		v.Check(visibility == VisibilityGlobal || visibility == VisibilityPersonal, "visibility", "must be global or personal")
+		v.Check(Visibility(visibility).Valid(), "visibility", "must be global or personal")
 	}
 	if resourceType != "" {
-		v.Check(validResourceType(resourceType), "resource_type", "must be a known resource type")
+		v.Check(ResourceType(resourceType).Valid(), "resource_type", "must be a known resource type")
 	}
 	if !v.Valid() {
 		httperr.FailedValidation(w, v.Errors)

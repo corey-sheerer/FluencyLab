@@ -12,6 +12,9 @@ seed-local: services/api/.env
 openapi:
 	@test -f services/api/openapi.json && echo services/api/openapi.json
 
+web-api-types:
+	cd apps/web && npm run generate:api
+
 web:
 	cd apps/web && npm run dev
 

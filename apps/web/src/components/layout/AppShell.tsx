@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Toaster } from "sonner";
 
@@ -11,15 +12,14 @@ export type AppView = "home" | "catalog" | "services";
 
 interface AppShellProps {
   view: AppView;
-  onViewChange: (view: AppView) => void;
   headerTitle?: string | null;
   children: ReactNode;
 }
 
-const NAV_ITEMS: readonly { id: AppView; label: string; icon: PermissiveIconName }[] = [
-  { id: "home", label: "Home", icon: "lucide:house" },
-  { id: "catalog", label: "Catalog", icon: "lucide:layout-grid" },
-  { id: "services", label: "Services", icon: "lucide:sparkles" },
+const NAV_ITEMS: readonly { id: AppView; to: "/" | "/catalog" | "/services"; label: string; icon: PermissiveIconName }[] = [
+  { id: "home", to: "/", label: "Home", icon: "lucide:house" },
+  { id: "catalog", to: "/catalog", label: "Catalog", icon: "lucide:layout-grid" },
+  { id: "services", to: "/services", label: "Services", icon: "lucide:sparkles" },
 ];
 
 const HEADER_TITLE: Record<AppView, string> = {
@@ -28,7 +28,7 @@ const HEADER_TITLE: Record<AppView, string> = {
   services: "Services",
 };
 
-export function AppShell({ view, onViewChange, headerTitle, children }: AppShellProps) {
+export function AppShell({ view, headerTitle, children }: AppShellProps) {
   const theme = useThemeStore((state) => state.theme);
   const setTheme = useThemeStore((state) => state.setTheme);
   const nextTheme = theme === "dark" ? "light" : "dark";
@@ -42,20 +42,17 @@ export function AppShell({ view, onViewChange, headerTitle, children }: AppShell
             return (
               <Button
                 key={item.id}
-                type="button"
+                asChild
                 variant="ghost"
-                aria-current={selected ? "page" : undefined}
-                aria-label={item.label}
                 className={cn(
                   "h-auto min-h-11 w-14 min-w-11 flex-col gap-1 px-0.5",
                   selected && "bg-accent text-accent-foreground",
                 )}
-                onClick={() => {
-                  onViewChange(item.id);
-                }}
               >
-                <AppIcon icon={item.icon} />
-                <span className="text-[10px] leading-none font-medium whitespace-nowrap">{item.label}</span>
+                <Link to={item.to} aria-label={item.label} aria-current={selected ? "page" : undefined}>
+                  <AppIcon icon={item.icon} />
+                  <span className="text-[10px] leading-none font-medium whitespace-nowrap">{item.label}</span>
+                </Link>
               </Button>
             );
           })}

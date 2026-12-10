@@ -27,16 +27,3 @@ export const PARSING_SOURCES: readonly ParsingSource[] = [
     icon: "lucide:book-open",
   },
 ];
-
-const RESOURCE_LABELS: Record<string, string> = {
-  vocabulary: "Vocabulary",
-  recipe: "Recipe",
-  song_lyrics: "Lyrics",
-  exercise_set: "Exercises",
-  story: "Short story",
-  lesson: "Lesson",
-};
-
-export function resourceTypeLabel(resourceType: string): string {
-  return RESOURCE_LABELS[resourceType] ?? resourceType;
-}
