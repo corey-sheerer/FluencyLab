@@ -74,4 +74,4 @@ The same resource call is in `requests/get-learning-resource.http` for the REST 
 make web
 ```
 
-The Vite dev server is `http://localhost:5173`. `VITE_API_BASE_URL` defaults to `http://localhost:8000`.
+The Vite dev server is `http://localhost:5173`. `VITE_API_BASE_URL` defaults to `http://localhost:8000`. Leave `VITE_MEDIA_BASE_URL` empty in the repo-root `.env` for offline local study. Set it to the dev Terraform output of the same name when you want illustration URLs to resolve against the media bucket.

@@ -66,7 +66,7 @@ Copy the environment example and populate your real `project_id` and `region` (k
 cp "infra/envs/${ENV}/terraform.tfvars.example" "infra/envs/${ENV}/terraform.tfvars"
 ```
 
-Edit `infra/envs/${ENV}/terraform.tfvars` so `project_id`, `region`, `env`, and `firestore_database_id` match your environment.
+Edit `infra/envs/${ENV}/terraform.tfvars` so `project_id`, `region`, `env`, and `firestore_database_id` match your environment. Set `media_bucket_name` to a globally unique bucket name and `media_curator_principal` to the CI or curator member (`user:`, `group:`, or `serviceAccount:`) that may upload illustrations. That principal receives `roles/storage.objectAdmin` on the media bucket only. The Cloud Run runtime service account does not. Leave `enable_media_cdn` false until you are ready to pay for a prod load balancer. Dev always serves illustrations from `https://storage.googleapis.com/<media_bucket_name>`. When prod sets `enable_media_cdn` and `media_cdn_domain`, create an A record for that domain at `MEDIA_CDN_ADDRESS` before the managed certificate becomes active. `VITE_MEDIA_BASE_URL` is then `https://<media_cdn_domain>`.
 
 ### 3. Initialize Terraform and bootstrap APIs + Artifact Registry
 
@@ -135,6 +135,7 @@ Terraform creates an environment-scoped Firebase Hosting site (`${GCP_PROJECT_ID
 
 ```bash
 export VITE_API_BASE_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_API_BASE_URL)
+export VITE_MEDIA_BASE_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_MEDIA_BASE_URL)
 export WEB_APP_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw WEB_APP_URL)
 
 (cd apps/web && npm ci && npm run build)
@@ -222,9 +223,10 @@ After the first deploy, only redeploy the layer(s) you changed. For full-stack r
    (cd apps/web && npm run typecheck && npm run lint && npm run test)
    ```
 
-2. Build with the target environment's API URL and deploy to Firebase Hosting:
+2. Build with the target environment's API and media URLs and deploy to Firebase Hosting:
    ```bash
    export VITE_API_BASE_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_API_BASE_URL)
+   export VITE_MEDIA_BASE_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_MEDIA_BASE_URL)
 
    (cd apps/web && npm run build)
 

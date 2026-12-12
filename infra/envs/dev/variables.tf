@@ -82,3 +82,23 @@ variable "delete_protection" {
   type        = bool
   description = "Protect Firestore and Cloud Run from Terraform destroy. Enable in prod."
 }
+
+variable "media_bucket_name" {
+  type        = string
+  description = "Globally unique GCS bucket name for vocabulary illustrations."
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.media_bucket_name))
+    error_message = "media_bucket_name must be a 3-63 character lowercase DNS label."
+  }
+}
+
+variable "media_curator_principal" {
+  type        = string
+  description = "CI or curator member granted object admin on the media bucket only."
+
+  validation {
+    condition     = can(regex("^(user|group|serviceAccount):[^\\s]+$", var.media_curator_principal))
+    error_message = "media_curator_principal must be a user, group, or serviceAccount member."
+  }
+}

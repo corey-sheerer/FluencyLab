@@ -1,11 +1,16 @@
 # Copy to terraform.tfvars (gitignored) and replace project_id, region, and image_digest.
 # Prod uses the (default) database so it can use the Firestore free tier.
-project_id            = "your-gcp-project-id"
-region                = "us-central1"
-env                   = "prod"
-firestore_database_id = "(default)"
-image_digest          = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-cors_origins          = ["http://localhost:5173"]
-min_instance_count    = 0
-max_instance_count    = 2
-delete_protection     = true
+project_id              = "your-gcp-project-id"
+region                  = "us-central1"
+env                     = "prod"
+firestore_database_id   = "(default)"
+image_digest            = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+cors_origins            = ["http://localhost:5173"]
+min_instance_count      = 0
+max_instance_count      = 2
+delete_protection       = true
+media_bucket_name       = "fluencylab-media-prod"
+media_curator_principal = "user:curator@example.com"
+# Set enable_media_cdn = true and media_cdn_domain only when you want the paid CDN load balancer.
+enable_media_cdn = false
+media_cdn_domain = ""
