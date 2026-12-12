@@ -42,7 +42,7 @@ func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	client, err := firestore.NewClient(ctx, cfg.GCPProjectID)
+	client, err := firestore.NewClientWithDatabase(ctx, cfg.GCPProjectID, cfg.FirestoreDatabaseID)
 	if err != nil {
 		return fmt.Errorf("cmd/seed: firestore client: %w", err)
 	}

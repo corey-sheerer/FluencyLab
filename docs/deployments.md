@@ -1,0 +1,332 @@
+# Deployments
+
+Run all commands from the repository root. Never commit `infra/envs/*/terraform.tfvars` or hardcode GCP project IDs, Cloud Run URLs, or secrets in tracked files.
+
+## Prerequisites
+
+- A GCP project with billing enabled and set as the active `gcloud` project (`gcloud config set project <your-project-id>`).
+- Installed tools:
+  - `gcloud`
+  - `terraform` (`>= 1.6.0, < 2.0.0`)
+  - `podman` (or `docker`—commands below use `podman`; substitute `docker` if preferred)
+  - `firebase` CLI
+  - `go` (`1.25+`)
+  - `node` and `npm`
+
+### One-time authentication
+
+Run once per machine (interactive browser login):
+
+```bash
+export GCP_PROJECT_ID=$(gcloud config get-value project)
+
+gcloud auth login
+gcloud auth application-default login
+gcloud auth application-default set-quota-project "$GCP_PROJECT_ID"
+firebase login
+```
+
+## Environment Variables
+
+Set these in your shell before running deployment commands. For `dev`, use a named Firestore database (`fluencylab-dev`). For `prod`, use `(default)` so prod uses the Firestore free tier.
+
+```bash
+export ENV="dev"                                         # "dev" or "prod"
+export GCP_PROJECT_ID=$(gcloud config get-value project)
+export GCP_REGION="us-central1"
+export TF_STATE_BUCKET="${GCP_PROJECT_ID}-tfstate"
+export FIRESTORE_DATABASE_ID="fluencylab-dev"            # use "(default)" for prod
+export ARTIFACT_REGISTRY_URL="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/fluencylab-api-${ENV}"
+```
+
+---
+
+## First Deploy (One-Time Environment Bootstrap)
+
+Follow this sequence the first time you stand up `dev` (or a new `prod` project). Because Cloud Run pins the API image by immutable `sha256:` digest, Artifact Registry must be created and populated before the full Terraform stack can apply.
+
+### 1. Create the remote Terraform state bucket
+
+Only needed once per GCP project (shared by `env/dev` and `env/prod` state prefixes):
+
+```bash
+gcloud storage buckets create "gs://${TF_STATE_BUCKET}" \
+  --project="$GCP_PROJECT_ID" \
+  --location="$GCP_REGION" \
+  --uniform-bucket-level-access
+
+gcloud storage buckets update "gs://${TF_STATE_BUCKET}" --versioning
+```
+
+### 2. Create gitignored `terraform.tfvars`
+
+Copy the environment example and populate your real `project_id` and `region` (keep the placeholder `image_digest` until step 4):
+
+```bash
+cp "infra/envs/${ENV}/terraform.tfvars.example" "infra/envs/${ENV}/terraform.tfvars"
+```
+
+Edit `infra/envs/${ENV}/terraform.tfvars` so `project_id`, `region`, `env`, and `firestore_database_id` match your environment.
+
+### 3. Initialize Terraform and bootstrap APIs + Artifact Registry
+
+```bash
+terraform -chdir="infra/envs/${ENV}" init -backend-config="bucket=${TF_STATE_BUCKET}"
+
+terraform -chdir="infra/envs/${ENV}" apply \
+  -target=module.project_services \
+  -target=module.cloud_run.google_artifact_registry_repository.api
+```
+
+### 4. Build, push the initial API image, and pin its digest
+
+Cloud Run requires `linux/amd64` images:
+
+```bash
+gcloud auth print-access-token | podman login -u oauth2accesstoken --password-stdin "${GCP_REGION}-docker.pkg.dev"
+
+podman build --platform linux/amd64 \
+  -t "${ARTIFACT_REGISTRY_URL}/api:initial" \
+  -f services/api/Dockerfile \
+  services/api
+
+podman push "${ARTIFACT_REGISTRY_URL}/api:initial"
+
+IMAGE_DIGEST=$(gcloud artifacts docker images describe \
+  "${ARTIFACT_REGISTRY_URL}/api:initial" \
+  --format="value(image_summary.digest)")
+echo "$IMAGE_DIGEST"
+```
+
+Update `image_digest` in `infra/envs/${ENV}/terraform.tfvars` with the printed `sha256:<64 hex>` value.
+
+### 5. Apply the full Terraform stack
+
+```bash
+terraform -chdir="infra/envs/${ENV}" plan
+terraform -chdir="infra/envs/${ENV}" apply
+```
+
+> First apply typically takes 5–10 minutes while Cloud Firestore builds all 17 composite indexes.
+
+### 6. Publish the initial global catalog to Cloud Firestore
+
+See [Adding or Updating Objects in Cloud Firestore](#adding-or-updating-objects-in-cloud-firestore) for full details on `cmd/publish-catalog`.
+
+```bash
+unset FIRESTORE_EMULATOR_HOST
+
+(cd services/api && go run ./cmd/publish-catalog \
+  --project "$GCP_PROJECT_ID" \
+  --database "$FIRESTORE_DATABASE_ID" \
+  --dir ./fixtures/sample_cooking \
+  --dry-run)
+
+(cd services/api && go run ./cmd/publish-catalog \
+  --project "$GCP_PROJECT_ID" \
+  --database "$FIRESTORE_DATABASE_ID" \
+  --dir ./fixtures/sample_cooking \
+  --apply)
+```
+
+### 7. Build and deploy `apps/web` to Firebase Hosting
+
+Terraform creates an environment-scoped Firebase Hosting site (`${GCP_PROJECT_ID}-${ENV}`) and automatically adds its origin to Cloud Run `CORS_ORIGINS`. Generate a temporary hosting config pointing at that site so tracked `firebase.json` and `.firebaserc` stay free of real project IDs:
+
+```bash
+export VITE_API_BASE_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_API_BASE_URL)
+export WEB_APP_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw WEB_APP_URL)
+
+(cd apps/web && npm ci && npm run build)
+
+node -e '
+  const fs = require("fs");
+  const cfg = JSON.parse(fs.readFileSync("firebase.json", "utf8"));
+  cfg.hosting.site = process.env.GCP_PROJECT_ID + "-" + process.env.ENV;
+  cfg.hosting.public = process.cwd() + "/apps/web/dist";
+  fs.writeFileSync("/tmp/firebase-deploy.json", JSON.stringify(cfg, null, 2));
+'
+
+firebase deploy --only hosting \
+  --project "$GCP_PROJECT_ID" \
+  --config /tmp/firebase-deploy.json
+```
+
+### 8. Smoke test
+
+```bash
+curl -fsS "${VITE_API_BASE_URL}/health"
+# Expect: {"firestore_mode":"cloud","status":"ok"}
+
+curl -fsSi -H "Origin: ${WEB_APP_URL}" \
+  "${VITE_API_BASE_URL}/v1/modules?visibility=global&language=es"
+# Expect: HTTP 200, access-control-allow-origin matching $WEB_APP_URL, and the Cooking module
+
+curl -fsSI "${WEB_APP_URL}"
+# Expect: HTTP 200
+```
+
+Open `$WEB_APP_URL` in a browser (desktop and mobile `375px` viewport) and verify **Cooking & Kitchen → Flashcards** works end-to-end.
+
+> **Note on `prod` in the same GCP project:** If `prod` shares the same GCP project as `dev`, `google_firebase_project.this` in `infra/modules/web_hosting` is a singleton per project. Before running `apply` in `infra/envs/prod`, import it into `prod` state (`terraform -chdir=infra/envs/prod import module.web_hosting.google_firebase_project.this "projects/${GCP_PROJECT_ID}"`) or use a separate GCP project for `prod`.
+
+---
+
+## Continuous Deployment (Routine Updates)
+
+After the first deploy, only redeploy the layer(s) you changed. For full-stack releases that touch all layers, deploy in this order: **Infrastructure → API → Catalog data → Web**.
+
+### Deploying API changes (`services/api`)
+
+1. Run backend verification checks:
+   ```bash
+   (cd services/api && gofmt -s -l . && go vet ./... && golangci-lint run ./... && go test -race -v ./...)
+   ```
+   *(If `services/api/openapi.json` changed, also run `make web-api-types` and redeploy the web app.)*
+
+2. Build and push a new image tagged with the current git SHA:
+   ```bash
+   export TAG=$(git rev-parse --short HEAD)
+
+   gcloud auth print-access-token | podman login -u oauth2accesstoken --password-stdin "${GCP_REGION}-docker.pkg.dev"
+
+   podman build --platform linux/amd64 \
+     -t "${ARTIFACT_REGISTRY_URL}/api:${TAG}" \
+     -f services/api/Dockerfile \
+     services/api
+
+   podman push "${ARTIFACT_REGISTRY_URL}/api:${TAG}"
+
+   IMAGE_DIGEST=$(gcloud artifacts docker images describe \
+     "${ARTIFACT_REGISTRY_URL}/api:${TAG}" \
+     --format="value(image_summary.digest)")
+   echo "$IMAGE_DIGEST"
+   ```
+
+3. Update `image_digest` in `infra/envs/${ENV}/terraform.tfvars` with the new `sha256:...` digest and roll out Cloud Run via Terraform:
+   ```bash
+   terraform -chdir="infra/envs/${ENV}" plan
+   terraform -chdir="infra/envs/${ENV}" apply
+   ```
+
+4. Verify health:
+   ```bash
+   VITE_API_BASE_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_API_BASE_URL)
+   curl -fsS "${VITE_API_BASE_URL}/health"
+   ```
+
+### Deploying web app changes (`apps/web`)
+
+1. Run frontend verification checks:
+   ```bash
+   (cd apps/web && npm run typecheck && npm run lint && npm run test)
+   ```
+
+2. Build with the target environment's API URL and deploy to Firebase Hosting:
+   ```bash
+   export VITE_API_BASE_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_API_BASE_URL)
+
+   (cd apps/web && npm run build)
+
+   node -e '
+     const fs = require("fs");
+     const cfg = JSON.parse(fs.readFileSync("firebase.json", "utf8"));
+     cfg.hosting.site = process.env.GCP_PROJECT_ID + "-" + process.env.ENV;
+     cfg.hosting.public = process.cwd() + "/apps/web/dist";
+     fs.writeFileSync("/tmp/firebase-deploy.json", JSON.stringify(cfg, null, 2));
+   '
+
+   firebase deploy --only hosting \
+     --project "$GCP_PROJECT_ID" \
+     --config /tmp/firebase-deploy.json
+   ```
+
+### Deploying Terraform / Firestore index / security rule changes (`infra/`)
+
+1. Run Terraform verification checks:
+   ```bash
+   (cd infra && terraform fmt -check -recursive && tflint --recursive)
+   terraform -chdir=infra/envs/dev init -backend=false && terraform -chdir=infra/envs/dev validate
+   terraform -chdir=infra/envs/prod init -backend=false && terraform -chdir=infra/envs/prod validate
+   ```
+
+2. Re-initialize with the remote backend (if you ran `-backend=false` above) and apply:
+   ```bash
+   terraform -chdir="infra/envs/${ENV}" init -reconfigure -backend-config="bucket=${TF_STATE_BUCKET}"
+   terraform -chdir="infra/envs/${ENV}" plan
+   terraform -chdir="infra/envs/${ENV}" apply
+   ```
+
+---
+
+## Adding or Updating Objects in Cloud Firestore
+
+Direct client writes to Cloud Firestore are blocked by `infra/firestore.rules`, and `services/api/cmd/seed` is strictly emulator-only. To publish new global modules or learning resources to Cloud Firestore (or update existing ones), use `services/api/cmd/publish-catalog`.
+
+### Document structure & validation rules
+
+Global catalog documents live in two top-level collections:
+- `modules/{moduleId}` — small thematic containers pointing to resources via `resources[]`
+- `resources/{resourceId}` — full content bodies (`vocabulary` is currently the only validated `resource_type` body schema; `song`, `recipe`, `story`, `lesson`, and `exercise_set` are reserved)
+
+Every `.json` file in the directory passed to `--dir` must decode as **either** one `Module` **or** one `Resource` (dotfiles such as `.gitkeep` are skipped; non-`.json` files fail the run) and must satisfy:
+
+- `schema_version`: `"1.0"`
+- `id`: opaque identifier matching `PREFIX-XXXXXXXXXXXXXXXX` (16 uppercase hex characters), e.g.:
+  - Module: `MOD-<16 HEX>`
+  - Vocabulary resource: `VOCAB-<16 HEX>`
+  - Lexeme: `LEX-<16 HEX>`
+  - Sense: `SENSE-<16 HEX>`
+- `language`: valid BCP-47 tag (e.g. `es`, `es-419`, `fr`)
+- `visibility`: `"global"`
+- `curation_status`: `"approved"`
+- `owner_user_id`: `null`
+- `updated_at`: RFC 3339 UTC timestamp (e.g. `"2026-12-12T18:00:00Z"`)
+- `visual_icon`: valid Iconify slug (e.g. `lucide:cooking-pot`, `tabler:vocabulary`, `fluent-emoji-flat:cooking-pot`)
+
+Helper to generate opaque IDs:
+
+```bash
+python3 -c 'import secrets; print("MOD-" + secrets.token_hex(8).upper())'
+python3 -c 'import secrets; print("VOCAB-" + secrets.token_hex(8).upper())'
+```
+
+Use `services/api/fixtures/sample_cooking/mod_spanish_cooking.json` and `services/api/fixtures/sample_cooking/res_cooking_vocab_01.json` as templates.
+
+### Publishing workflow
+
+1. Place the new or updated `.json` files in a fixture directory (for example `services/api/fixtures/<topic_name>/`).
+2. Validate locally with `--dry-run` (default behavior—writes nothing to Firestore):
+   ```bash
+   unset FIRESTORE_EMULATOR_HOST
+
+   (cd services/api && go run ./cmd/publish-catalog \
+     --project "$GCP_PROJECT_ID" \
+     --database "$FIRESTORE_DATABASE_ID" \
+     --dir ./fixtures/<topic_name> \
+     --dry-run)
+   ```
+   `publish-catalog` does not read `services/api/.env`. It requires `GCP_PROJECT_ID` in your shell environment to exactly match `--project` (and if `FIRESTORE_DATABASE_ID` is set, it must match `--database`).
+
+3. Write the validated documents to Cloud Firestore:
+   ```bash
+   (cd services/api && go run ./cmd/publish-catalog \
+     --project "$GCP_PROJECT_ID" \
+     --database "$FIRESTORE_DATABASE_ID" \
+     --dir ./fixtures/<topic_name> \
+     --apply)
+   ```
+   - Writes are **upserts by document `id`** (safe to re-run when updating an existing module or resource).
+   - `publish-catalog` never deletes documents; removing an obsolete document must be done explicitly in Cloud Console or via `gcloud firestore`.
+
+4. Verify the new object through the live API:
+   ```bash
+   VITE_API_BASE_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_API_BASE_URL)
+
+   curl -fsS "${VITE_API_BASE_URL}/v1/modules?visibility=global&language=es"
+   curl -fsS "${VITE_API_BASE_URL}/v1/resources/<RESOURCE-ID>"
+   ```
+
+### Adding new query filters (composite indexes)
+
+The local Firestore emulator runs multi-field queries without indexes, but Cloud Firestore rejects them with `FAILED_PRECONDITION`. Whenever a new API query combines `Where` filters with `OrderBy`, add the matching index to `infra/modules/firestore/indexes.tf` and apply Terraform **before** deploying the API change.

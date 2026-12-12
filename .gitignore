@@ -50,8 +50,11 @@ go.work.sum
 
 # Terraform
 .terraform/
+.tflint.d/
 *.tfstate
 *.tfstate.*
+*.tfvars
+!*.tfvars.example
 crash.log
 crash.*.log
 override.tf

@@ -1,0 +1,8 @@
+.env
+.env.*
+fixtures
+**/*_test.go
+*.log
+coverage.out
+bin
+tmp

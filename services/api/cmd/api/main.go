@@ -31,7 +31,7 @@ func run(logger *slog.Logger) error {
 	}
 
 	ctx := context.Background()
-	client, err := firestore.NewClient(ctx, cfg.GCPProjectID)
+	client, err := firestore.NewClientWithDatabase(ctx, cfg.GCPProjectID, cfg.FirestoreDatabaseID)
 	if err != nil {
 		return fmt.Errorf("cmd/api: firestore client: %w", err)
 	}

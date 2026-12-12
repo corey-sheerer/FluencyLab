@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"fmt"
 	"sync"
 )
 
@@ -20,14 +21,20 @@ func NewMemoryRepository() *MemoryRepository {
 	}
 }
 
-// ListModules returns stored modules filtered by visibility.
-func (r *MemoryRepository) ListModules(_ context.Context, visibility string) ([]Module, error) {
+// ListModules returns top-level modules filtered by the non-empty arguments.
+func (r *MemoryRepository) ListModules(_ context.Context, visibility, language string) ([]Module, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	modules := make([]Module, 0, len(r.modules))
-	for _, module := range r.modules {
+	for path, module := range r.modules {
+		if !isTopLevelDoc(modulesCollection, path) {
+			continue
+		}
 		if visibility != "" && module.Visibility != Visibility(visibility) {
+			continue
+		}
+		if language != "" && module.Language != language {
 			continue
 		}
 		modules = append(modules, cloneModule(module))
@@ -41,24 +48,55 @@ func (r *MemoryRepository) GetModule(_ context.Context, moduleID string) (Module
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	module, ok := r.modules[moduleID]
+	module, ok := r.modules[globalDocPath(modulesCollection, moduleID)]
 	if !ok {
 		return Module{}, ErrRecordNotFound
 	}
 	return cloneModule(module), nil
 }
 
-// ListResources returns stored resources filtered by the non-empty arguments.
-func (r *MemoryRepository) ListResources(_ context.Context, visibility, resourceType string) ([]Resource, error) {
+// ListResources returns top-level resources filtered by the non-empty arguments.
+func (r *MemoryRepository) ListResources(_ context.Context, visibility, resourceType, language string) ([]Resource, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	resources := make([]Resource, 0, len(r.resources))
+	for path, resource := range r.resources {
+		if !isTopLevelDoc(resourcesCollection, path) {
+			continue
+		}
+		if visibility != "" && resource.Visibility != Visibility(visibility) {
+			continue
+		}
+		if resourceType != "" && resource.ResourceType != ResourceType(resourceType) {
+			continue
+		}
+		if language != "" && resource.Language != language {
+			continue
+		}
+		resources = append(resources, cloneResource(resource))
+	}
+	sortResources(resources)
+	return resources, nil
+}
+
+// ListResourcesByOwner returns personal and global resources with the given owner.
+func (r *MemoryRepository) ListResourcesByOwner(_ context.Context, ownerUserID string, filter ResourceOwnerFilter) ([]Resource, error) {
+	if ownerUserID == "" {
+		return nil, fmt.Errorf("catalog.MemoryRepository.ListResourcesByOwner: owner user id is required")
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	resources := make([]Resource, 0, len(r.resources))
 	for _, resource := range r.resources {
-		if visibility != "" && resource.Visibility != Visibility(visibility) {
+		if resource.OwnerUserID == nil || *resource.OwnerUserID != ownerUserID {
 			continue
 		}
-		if resourceType != "" && resource.ResourceType != ResourceType(resourceType) {
+		if filter.Language != "" && resource.Language != filter.Language {
+			continue
+		}
+		if filter.ResourceType != "" && resource.ResourceType != ResourceType(filter.ResourceType) {
 			continue
 		}
 		resources = append(resources, cloneResource(resource))
@@ -72,7 +110,7 @@ func (r *MemoryRepository) GetResource(_ context.Context, resourceID string) (Re
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	resource, ok := r.resources[resourceID]
+	resource, ok := r.resources[globalDocPath(resourcesCollection, resourceID)]
 	if !ok {
 		return Resource{}, ErrRecordNotFound
 	}
@@ -81,17 +119,25 @@ func (r *MemoryRepository) GetResource(_ context.Context, resourceID string) (Re
 
 // UpsertModule stores module by id.
 func (r *MemoryRepository) UpsertModule(_ context.Context, module Module) error {
+	path, err := moduleDocPath(module)
+	if err != nil {
+		return fmt.Errorf("catalog.MemoryRepository.UpsertModule: %w", err)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.modules[module.ID] = cloneModule(module)
+	r.modules[path] = cloneModule(module)
 	return nil
 }
 
 // UpsertResource stores resource by id.
 func (r *MemoryRepository) UpsertResource(_ context.Context, resource Resource) error {
+	path, err := resourceDocPath(resource)
+	if err != nil {
+		return fmt.Errorf("catalog.MemoryRepository.UpsertResource: %w", err)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.resources[resource.ID] = cloneResource(resource)
+	r.resources[path] = cloneResource(resource)
 	return nil
 }
 
@@ -99,10 +145,11 @@ func (r *MemoryRepository) UpsertResource(_ context.Context, resource Resource) 
 func (r *MemoryRepository) DeleteModule(_ context.Context, moduleID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, ok := r.modules[moduleID]; !ok {
+	path := globalDocPath(modulesCollection, moduleID)
+	if _, ok := r.modules[path]; !ok {
 		return ErrRecordNotFound
 	}
-	delete(r.modules, moduleID)
+	delete(r.modules, path)
 	return nil
 }
 
@@ -110,10 +157,11 @@ func (r *MemoryRepository) DeleteModule(_ context.Context, moduleID string) erro
 func (r *MemoryRepository) DeleteResource(_ context.Context, resourceID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, ok := r.resources[resourceID]; !ok {
+	path := globalDocPath(resourcesCollection, resourceID)
+	if _, ok := r.resources[path]; !ok {
 		return ErrRecordNotFound
 	}
-	delete(r.resources, resourceID)
+	delete(r.resources, path)
 	return nil
 }
 

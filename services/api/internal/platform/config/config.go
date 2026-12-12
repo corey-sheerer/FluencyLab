@@ -12,6 +12,11 @@ const (
 	defaultPort       = "8000"
 	defaultCORSOrigin = "http://localhost:5173"
 	envFile           = ".env"
+
+	// DefaultFirestoreDatabaseID is the always-present Firestore database.
+	// Local emulator and prod use it. Named databases such as "dev" are set
+	// with FIRESTORE_DATABASE_ID.
+	DefaultFirestoreDatabaseID = "(default)"
 )
 
 // Config is the runtime configuration for the API process.
@@ -19,6 +24,7 @@ type Config struct {
 	AppEnv                string
 	Port                  string
 	GCPProjectID          string
+	FirestoreDatabaseID   string
 	FirestoreEmulatorHost string
 	CORSOrigins           []string
 }
@@ -39,10 +45,16 @@ func Load() (Config, error) {
 		origins = []string{defaultCORSOrigin}
 	}
 
+	databaseID := os.Getenv("FIRESTORE_DATABASE_ID")
+	if databaseID == "" {
+		databaseID = DefaultFirestoreDatabaseID
+	}
+
 	cfg := Config{
 		AppEnv:                os.Getenv("APP_ENV"),
 		Port:                  port,
 		GCPProjectID:          os.Getenv("GCP_PROJECT_ID"),
+		FirestoreDatabaseID:   databaseID,
 		FirestoreEmulatorHost: os.Getenv("FIRESTORE_EMULATOR_HOST"),
 		CORSOrigins:           origins,
 	}

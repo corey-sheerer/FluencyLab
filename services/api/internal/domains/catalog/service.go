@@ -5,18 +5,26 @@ import (
 	"fmt"
 )
 
+// ResourceOwnerFilter narrows a collection-group listing of one owner's resources.
+// Empty fields are unrestricted.
+type ResourceOwnerFilter struct {
+	Language     string
+	ResourceType string
+}
+
 // Repository is the persistence port owned by the catalog service.
 // Reads serve GET. Upsert serves future create and update of the same document.
-// Delete serves future removal by id.
+// Delete serves future removal of a top-level catalog id.
 type Repository interface {
-	ListModules(ctx context.Context, visibility string) ([]Module, error)
+	ListModules(ctx context.Context, visibility, language string) ([]Module, error)
 	GetModule(ctx context.Context, moduleID string) (Module, error)
 	UpsertModule(ctx context.Context, module Module) error
 	DeleteModule(ctx context.Context, moduleID string) error
-	ListResources(ctx context.Context, visibility, resourceType string) ([]Resource, error)
+	ListResources(ctx context.Context, visibility, resourceType, language string) ([]Resource, error)
 	GetResource(ctx context.Context, resourceID string) (Resource, error)
 	UpsertResource(ctx context.Context, resource Resource) error
 	DeleteResource(ctx context.Context, resourceID string) error
+	ListResourcesByOwner(ctx context.Context, ownerUserID string, filter ResourceOwnerFilter) ([]Resource, error)
 }
 
 // Service applies catalog rules and delegates persistence.
@@ -29,9 +37,9 @@ func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
 }
 
-// ListModules returns modules, optionally filtered by visibility.
-func (s *Service) ListModules(ctx context.Context, visibility string) ([]Module, error) {
-	modules, err := s.repo.ListModules(ctx, visibility)
+// ListModules returns top-level modules, optionally filtered by visibility and language.
+func (s *Service) ListModules(ctx context.Context, visibility, language string) ([]Module, error) {
+	modules, err := s.repo.ListModules(ctx, visibility, language)
 	if err != nil {
 		return nil, fmt.Errorf("catalog.Service.ListModules: %w", err)
 	}
@@ -50,12 +58,24 @@ func (s *Service) GetModule(ctx context.Context, moduleID string) (Module, error
 	return module, nil
 }
 
-// ListResources returns resources filtered by visibility and resource type.
+// ListResources returns top-level resources filtered by visibility, type, and language.
 // Empty filters are unrestricted.
-func (s *Service) ListResources(ctx context.Context, visibility, resourceType string) ([]Resource, error) {
-	resources, err := s.repo.ListResources(ctx, visibility, resourceType)
+func (s *Service) ListResources(ctx context.Context, visibility, resourceType, language string) ([]Resource, error) {
+	resources, err := s.repo.ListResources(ctx, visibility, resourceType, language)
 	if err != nil {
 		return nil, fmt.Errorf("catalog.Service.ListResources: %w", err)
+	}
+	if resources == nil {
+		resources = []Resource{}
+	}
+	return resources, nil
+}
+
+// ListResourcesByOwner returns personal and global resources created by ownerUserID.
+func (s *Service) ListResourcesByOwner(ctx context.Context, ownerUserID string, filter ResourceOwnerFilter) ([]Resource, error) {
+	resources, err := s.repo.ListResourcesByOwner(ctx, ownerUserID, filter)
+	if err != nil {
+		return nil, fmt.Errorf("catalog.Service.ListResourcesByOwner: %w", err)
 	}
 	if resources == nil {
 		resources = []Resource{}
