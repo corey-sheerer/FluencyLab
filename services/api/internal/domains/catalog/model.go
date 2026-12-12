@@ -6,7 +6,9 @@ import (
 	"errors"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/validator"
 )
@@ -142,12 +144,17 @@ var (
 	// ErrRecordNotFound is returned when a module or resource id is absent.
 	ErrRecordNotFound = errors.New("record not found")
 
-	permissiveIconPattern = regexp.MustCompile(`^(lucide|tabler|fluent-emoji-flat|noto|phosphor):[a-z0-9-]+$`)
-	slugPattern           = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
-	catalogIDPattern      = regexp.MustCompile(`^[A-Z]+-[0-9A-F]{16}$`)
-	languagePattern       = regexp.MustCompile(`^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$`)
-	contextTagPattern     = regexp.MustCompile(`^[a-z]+(?:_[a-z]+)*$`)
+	permissiveIconPattern  = regexp.MustCompile(`^(lucide|tabler|fluent-emoji-flat|noto|phosphor):[a-z0-9-]+$`)
+	slugPattern            = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	catalogIDPattern       = regexp.MustCompile(`^[A-Z]+-[0-9A-F]{16}$`)
+	languagePattern        = regexp.MustCompile(`^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$`)
+	contextTagPattern      = regexp.MustCompile(`^[a-z]+(?:_[a-z]+)*$`)
+	visualAssetPathPattern = regexp.MustCompile(`^senses/[a-z0-9-]+/[a-z0-9-]+-[0-9a-f]{8}\.webp$`)
+	conceptKeyPattern      = regexp.MustCompile(`^(noun|verb|adjective|adverb|other):[a-z0-9]+(?:_[a-z0-9]+)*$`)
+	styleVersionPattern    = regexp.MustCompile(`^[a-z0-9-]+$`)
 )
+
+const visualAssetAltMaxRunes = 140
 
 // ValidLanguage reports whether code is a catalog BCP-47 language tag.
 func ValidLanguage(code string) bool {
@@ -255,7 +262,45 @@ type VocabularySense struct {
 	Definition   string        `json:"definition"`
 	Frequency    Frequency     `json:"frequency"`
 	VisualIcon   IconSlug      `json:"visual_icon"`
+	VisualAsset  *VisualAsset  `json:"visual_asset,omitempty" firestore:"visual_asset,omitempty"`
 	SeedExamples []SeedExample `json:"seed_examples"`
+}
+
+// VisualAsset is a portable illustration for one sense.
+// Path is a relative WebP location, never a cloud URL.
+type VisualAsset struct {
+	Path         string `json:"path" firestore:"path"`
+	ConceptKey   string `json:"concept_key" firestore:"concept_key"`
+	Alt          string `json:"alt" firestore:"alt"`
+	StyleVersion string `json:"style_version" firestore:"style_version"`
+}
+
+// Validate checks the portable path, concept key, English alt text, and style version.
+func (a VisualAsset) Validate() error {
+	v := validator.New()
+	a.validate(v, "")
+	return validationResult(v)
+}
+
+func (a VisualAsset) validate(v *validator.Validator, prefix string) {
+	v.Check(validVisualAssetPath(a.Path), fieldName(prefix, "path"), "must be a portable relative WebP path")
+	v.Check(conceptKeyPattern.MatchString(a.ConceptKey), fieldName(prefix, "concept_key"), "must be a pos:concept_slug key")
+	trimmedAlt := strings.TrimSpace(a.Alt)
+	v.Check(trimmedAlt != "" && trimmedAlt == a.Alt, fieldName(prefix, "alt"), "must be a trimmed non-empty description")
+	if trimmedAlt != "" && trimmedAlt == a.Alt {
+		v.Check(utf8.RuneCountInString(a.Alt) <= visualAssetAltMaxRunes, fieldName(prefix, "alt"), "must be at most 140 characters")
+	}
+	v.Check(styleVersionPattern.MatchString(a.StyleVersion), fieldName(prefix, "style_version"), "must be a lowercase style version")
+	if styleVersionPattern.MatchString(a.StyleVersion) && visualAssetPathPattern.MatchString(a.Path) {
+		v.Check(strings.HasPrefix(a.Path, "senses/"+a.StyleVersion+"/"), fieldName(prefix, "style_version"), "must match the style directory in path")
+	}
+}
+
+func validVisualAssetPath(path string) bool {
+	if path == "" || strings.HasPrefix(path, "/") || strings.Contains(path, "..") || strings.Contains(path, `\`) || strings.Contains(path, "://") {
+		return false
+	}
+	return visualAssetPathPattern.MatchString(path)
 }
 
 // SeedExample is a ready-to-study sentence pair stored with a sense.
@@ -314,21 +359,41 @@ func validateVocabulary(v *validator.Validator, items []VocabularyItem) {
 		v.Check(item.PartOfSpeech.Valid(), prefix+".part_of_speech", "must be noun, verb, adjective, adverb, or other")
 		v.Check(len(item.Senses) > 0, prefix+".senses", "must include at least one sense")
 		for j, sense := range item.Senses {
-			sensePrefix := indexed(prefix+".senses", j)
-			v.Check(catalogIDPattern.MatchString(sense.SenseID), sensePrefix+".sense_id", "must match PREFIX-XXXXXXXXXXXXXXXX")
-			v.Check(contextTagPattern.MatchString(sense.ContextTag), sensePrefix+".context_tag", "must be a lowercase tag")
-			v.Check(sense.Translation != "", sensePrefix+".translation", "must be provided")
-			v.Check(sense.Definition != "", sensePrefix+".definition", "must be provided")
-			v.Check(sense.Frequency.Valid(), sensePrefix+".frequency", "must be common, standard, or rare")
-			v.Check(sense.VisualIcon.Valid(), sensePrefix+".visual_icon", "must be a permissive Iconify slug")
-			v.Check(len(sense.SeedExamples) > 0, sensePrefix+".seed_examples", "must include at least one example")
-			for k, example := range sense.SeedExamples {
-				examplePrefix := indexed(sensePrefix+".seed_examples", k)
-				v.Check(example.Target != "", examplePrefix+".target", "must be provided")
-				v.Check(example.English != "", examplePrefix+".english", "must be provided")
-			}
+			sense.validate(v, indexed(prefix+".senses", j))
 		}
 	}
+}
+
+// Validate checks one sense.
+func (s VocabularySense) Validate() error {
+	v := validator.New()
+	s.validate(v, "")
+	return validationResult(v)
+}
+
+func (s VocabularySense) validate(v *validator.Validator, prefix string) {
+	v.Check(catalogIDPattern.MatchString(s.SenseID), fieldName(prefix, "sense_id"), "must match PREFIX-XXXXXXXXXXXXXXXX")
+	v.Check(contextTagPattern.MatchString(s.ContextTag), fieldName(prefix, "context_tag"), "must be a lowercase tag")
+	v.Check(s.Translation != "", fieldName(prefix, "translation"), "must be provided")
+	v.Check(s.Definition != "", fieldName(prefix, "definition"), "must be provided")
+	v.Check(s.Frequency.Valid(), fieldName(prefix, "frequency"), "must be common, standard, or rare")
+	v.Check(s.VisualIcon.Valid(), fieldName(prefix, "visual_icon"), "must be a permissive Iconify slug")
+	if s.VisualAsset != nil {
+		s.VisualAsset.validate(v, fieldName(prefix, "visual_asset"))
+	}
+	v.Check(len(s.SeedExamples) > 0, fieldName(prefix, "seed_examples"), "must include at least one example")
+	for k, example := range s.SeedExamples {
+		examplePrefix := indexed(fieldName(prefix, "seed_examples"), k)
+		v.Check(example.Target != "", examplePrefix+".target", "must be provided")
+		v.Check(example.English != "", examplePrefix+".english", "must be provided")
+	}
+}
+
+func fieldName(prefix, name string) string {
+	if prefix == "" {
+		return name
+	}
+	return prefix + "." + name
 }
 
 func validationResult(v *validator.Validator) error {

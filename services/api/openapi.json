@@ -302,6 +302,18 @@
         },
         "additionalProperties": false
       },
+      "VisualAsset": {
+        "type": "object",
+        "description": "Portable relative illustration for a vocabulary sense. Never a cloud URL.",
+        "required": ["path", "concept_key", "alt", "style_version"],
+        "properties": {
+          "path": { "type": "string" },
+          "concept_key": { "type": "string" },
+          "alt": { "type": "string" },
+          "style_version": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
       "VocabularySense": {
         "type": "object",
         "required": ["sense_id", "context_tag", "translation", "definition", "frequency", "visual_icon", "seed_examples"],
@@ -312,6 +324,12 @@
           "definition": { "type": "string" },
           "frequency": { "type": "string", "enum": ["common", "standard", "rare"] },
           "visual_icon": { "type": "string" },
+          "visual_asset": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/VisualAsset" },
+              { "type": "null" }
+            ]
+          },
           "seed_examples": {
             "type": "array",
             "items": { "$ref": "#/components/schemas/SeedExample" }

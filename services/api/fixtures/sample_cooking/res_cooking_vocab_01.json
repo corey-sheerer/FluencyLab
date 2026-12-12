@@ -22,7 +22,7 @@
             "translation": "pot",
             "definition": "A deep pot used to boil, simmer, or stew food.",
             "frequency": "common",
-            "visual_icon": "fluent-emoji-flat:cooking-pot",
+            "visual_icon": "lucide:cooking-pot",
             "seed_examples": [
               {
                 "target": "Pon las papas en la olla con agua.",
@@ -127,7 +127,7 @@
             "translation": "bowl",
             "definition": "A deep bowl used for mixing or serving food.",
             "frequency": "common",
-            "visual_icon": "lucide:bowl",
+            "visual_icon": "lucide:soup",
             "seed_examples": [
               {
                 "target": "Sirve el caldo en un tazón.",
@@ -211,7 +211,7 @@
             "translation": "pepper",
             "definition": "A ground spice used to add heat and aroma.",
             "frequency": "common",
-            "visual_icon": "lucide:pepper",
+            "visual_icon": "fluent-emoji-flat:hot-pepper",
             "seed_examples": [
               {
                 "target": "Sazona con sal y pimienta.",
@@ -568,7 +568,7 @@
             "translation": "cutting board",
             "definition": "A board used to protect the counter while cutting food.",
             "frequency": "common",
-            "visual_icon": "lucide:square",
+            "visual_icon": "lucide:rectangle-horizontal",
             "seed_examples": [
               {
                 "target": "Corta la cebolla en la tabla de cortar.",
@@ -778,7 +778,7 @@
             "translation": "plate",
             "definition": "A plate used to serve food.",
             "frequency": "common",
-            "visual_icon": "fluent-emoji-flat:plate-with-cutlery",
+            "visual_icon": "fluent-emoji-flat:fork-and-knife-with-plate",
             "seed_examples": [
               {
                 "target": "Sirve la comida en el plato.",
@@ -799,7 +799,7 @@
             "translation": "oven",
             "definition": "An oven used to bake or roast food.",
             "frequency": "common",
-            "visual_icon": "tabler:oven",
+            "visual_icon": "tabler:cooker",
             "seed_examples": [
               {
                 "target": "Precalienta el horno a ciento ochenta grados.",
@@ -883,7 +883,7 @@
             "translation": "to cover",
             "definition": "To cover a pot or pan with a lid.",
             "frequency": "common",
-            "visual_icon": "lucide:circle-dot",
+            "visual_icon": "lucide:square-dashed-top-solid",
             "seed_examples": [
               {
                 "target": "Tapa la olla y deja cocinar diez minutos.",
@@ -925,7 +925,7 @@
             "translation": "to grate",
             "definition": "To grate food into small shreds.",
             "frequency": "standard",
-            "visual_icon": "lucide:grip",
+            "visual_icon": "lucide:cheese",
             "seed_examples": [
               {
                 "target": "Ralla un poco de queso sobre el plato.",

@@ -18,6 +18,7 @@ function card(id: string, prompt: string, answer: string, answerLanguage: "es" |
     exampleTarget: null,
     exampleEnglish: null,
     icon: "lucide:cooking-pot",
+    visualAsset: null,
     partOfSpeech: "noun",
     answerLanguage,
     frequency: "common",

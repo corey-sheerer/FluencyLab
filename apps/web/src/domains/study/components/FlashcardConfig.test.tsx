@@ -14,6 +14,7 @@ const olla: StudySense = {
   exampleTarget: null,
   exampleEnglish: null,
   icon: "lucide:cooking-pot",
+  visualAsset: null,
   frequency: "common",
 };
 

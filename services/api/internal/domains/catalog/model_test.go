@@ -1,0 +1,198 @@
+package catalog
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestVisualAssetValidate(t *testing.T) {
+	t.Parallel()
+
+	asset := sampleVisualAsset()
+	if err := asset.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+
+	sense := sampleSense()
+	sense.VisualAsset = &asset
+	if err := sense.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+
+	resource := withVisualAsset(t, sampleResource(), &asset)
+	if err := resource.Validate(); err != nil {
+		t.Fatalf("resource Validate() error = %v", err)
+	}
+}
+
+func TestVisualAssetRejectsUnsafePaths(t *testing.T) {
+	t.Parallel()
+
+	cases := []string{
+		"../senses/editorial-v1/noun-fork-9c41e8a2.webp",
+		"senses/../editorial-v1/noun-fork-9c41e8a2.webp",
+		"/senses/editorial-v1/noun-fork-9c41e8a2.webp",
+		"https://storage.googleapis.com/bucket/senses/editorial-v1/noun-fork-9c41e8a2.webp",
+		`senses\editorial-v1\noun-fork-9c41e8a2.webp`,
+		"senses/editorial-v1/noun-fork-9c41e8a2.png",
+	}
+	for _, path := range cases {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			asset := sampleVisualAsset()
+			asset.Path = path
+			assertField(t, asset.Validate(), "path")
+
+			resource := withVisualAsset(t, sampleResource(), &asset)
+			err := resource.Validate()
+			assertField(t, err, "body.items[0].senses[0].visual_asset.path")
+		})
+	}
+}
+
+func TestVisualAssetRejectsInvalidConceptKeyAndAlt(t *testing.T) {
+	t.Parallel()
+
+	invalidKey := sampleVisualAsset()
+	invalidKey.ConceptKey = "food:fork"
+	assertField(t, invalidKey.Validate(), "concept_key")
+
+	missingAlt := sampleVisualAsset()
+	missingAlt.Alt = "  "
+	assertField(t, missingAlt.Validate(), "alt")
+
+	longAlt := sampleVisualAsset()
+	longAlt.Alt = strings.Repeat("a", 141)
+	assertField(t, longAlt.Validate(), "alt")
+
+	mismatchedStyle := sampleVisualAsset()
+	mismatchedStyle.Path = "senses/editorial-v2/noun-fork-9c41e8a2.webp"
+	mismatchedStyle.StyleVersion = "editorial-v1"
+	assertField(t, mismatchedStyle.Validate(), "style_version")
+
+	cognate := sampleVisualAsset()
+	cognate.ConceptKey = "noun:chocolate"
+	cognate.Alt = "A bar of chocolate"
+	if err := cognate.Validate(); err != nil {
+		t.Fatalf("cognate alt error = %v", err)
+	}
+	homograph := sampleVisualAsset()
+	homograph.ConceptKey = "noun:bread"
+	homograph.Alt = "A loaf of bread in a baking pan"
+	if err := homograph.Validate(); err != nil {
+		t.Fatalf("homograph alt error = %v", err)
+	}
+}
+
+func TestVisualAssetJSONOmitempty(t *testing.T) {
+	t.Parallel()
+
+	encoded, err := json.Marshal(sampleSense())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(encoded, []byte(`"visual_asset"`)) {
+		t.Fatalf("nil visual asset was serialized: %s", encoded)
+	}
+
+	asset := sampleVisualAsset()
+	sense := sampleSense()
+	sense.VisualAsset = &asset
+	encoded, err = json.Marshal(sense)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded VocabularySense
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.VisualAsset == nil || *decoded.VisualAsset != asset {
+		t.Fatalf("decoded = %#v", decoded.VisualAsset)
+	}
+
+	field, ok := reflect.TypeOf(VocabularySense{}).FieldByName("VisualAsset")
+	if !ok {
+		t.Fatal("missing VisualAsset field")
+	}
+	if field.Tag.Get("json") != "visual_asset,omitempty" || field.Tag.Get("firestore") != "visual_asset,omitempty" {
+		t.Fatalf("tags = %s", field.Tag)
+	}
+}
+
+func TestAbsentVisualAssetStaysValid(t *testing.T) {
+	t.Parallel()
+
+	if err := sampleSense().Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+	var decoded VocabularySense
+	payload := []byte(`{
+		"sense_id": "SENSE-7E12D4F910B8C3E5",
+		"context_tag": "food_prep",
+		"translation": "to chop / to mince",
+		"definition": "To cut food into very small pieces.",
+		"frequency": "common",
+		"visual_icon": "fluent-emoji-flat:kitchen-knife",
+		"seed_examples": [{"target": "Pica la cebolla.", "english": "Chop the onion."}]
+	}`)
+	if err := json.Unmarshal(payload, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.VisualAsset != nil {
+		t.Fatalf("visual asset = %#v", decoded.VisualAsset)
+	}
+	if err := decoded.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+}
+
+func sampleSense() VocabularySense {
+	return VocabularySense{
+		SenseID:      "SENSE-7E12D4F910B8C3E5",
+		ContextTag:   "food_prep",
+		Translation:  "to chop / to mince",
+		Definition:   "To cut food into very small pieces.",
+		Frequency:    FrequencyCommon,
+		VisualIcon:   "fluent-emoji-flat:kitchen-knife",
+		SeedExamples: []SeedExample{{Target: "Pica la cebolla.", English: "Chop the onion."}},
+	}
+}
+
+func sampleVisualAsset() VisualAsset {
+	return VisualAsset{
+		Path:         "senses/editorial-v1/noun-fork-9c41e8a2.webp",
+		ConceptKey:   "noun:fork",
+		Alt:          "A single silver metal fork",
+		StyleVersion: "editorial-v1",
+	}
+}
+
+func withVisualAsset(t *testing.T, resource Resource, asset *VisualAsset) Resource {
+	t.Helper()
+	var body VocabularyBody
+	if err := json.Unmarshal(resource.Body, &body); err != nil {
+		t.Fatal(err)
+	}
+	body.Items[0].Senses[0].VisualAsset = asset
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resource.Body = encoded
+	return resource
+}
+
+func assertField(t *testing.T, err error, field string) {
+	t.Helper()
+	var validation *ValidationError
+	if !errors.As(err, &validation) {
+		t.Fatalf("error = %v, want ValidationError", err)
+	}
+	if validation.Fields[field] == "" {
+		t.Fatalf("fields = %#v, missing %s", validation.Fields, field)
+	}
+}

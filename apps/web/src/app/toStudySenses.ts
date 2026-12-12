@@ -1,5 +1,5 @@
 import type { VocabularyResource } from "@/domains/catalog/schemas";
-import type { StudySense } from "@/domains/study/studySense";
+import type { StudySense, StudyVisualAsset } from "@/domains/study/studySense";
 
 export function studySensesFromVocabulary(resource: VocabularyResource): StudySense[] {
   return resource.body.items.flatMap((item) =>
@@ -14,8 +14,23 @@ export function studySensesFromVocabulary(resource: VocabularyResource): StudySe
         exampleTarget: example?.target ?? null,
         exampleEnglish: example?.english ?? null,
         icon: sense.visual_icon,
+        visualAsset: studyVisualAsset(sense.visual_asset),
         frequency: sense.frequency,
       };
     }),
   );
+}
+
+function studyVisualAsset(
+  asset: { path: string; concept_key: string; alt: string; style_version: string } | null | undefined,
+): StudyVisualAsset | null {
+  if (!asset) {
+    return null;
+  }
+  return {
+    path: asset.path,
+    conceptKey: asset.concept_key,
+    alt: asset.alt,
+    styleVersion: asset.style_version,
+  };
 }
