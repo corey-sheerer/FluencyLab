@@ -20,6 +20,9 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# Generated flashcard art, contact sheets, and staged publish records
+agents/staging/
+
 # Python / uv
 .venv/
 venv/
