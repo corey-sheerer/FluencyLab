@@ -18,6 +18,8 @@ import {
 import { browserSpeech, type SpeechListener } from "@/domains/study/speech";
 import { browserTimer, type Timer } from "@/domains/study/timer";
 import { useSpeakRecognition } from "@/domains/study/useSpeakRecognition";
+import { env } from "@/config/env";
+import { browserMediaPreloader, preloadNextVisual, type MediaPreloader } from "@/lib/media/mediaPreloader";
 
 interface FlashcardSessionProps {
   cards: readonly SessionCard[];
@@ -28,6 +30,8 @@ interface FlashcardSessionProps {
   speech?: SpeechListener;
   speechLocale?: string;
   timer?: Timer;
+  mediaBaseUrl?: string;
+  mediaPreloader?: MediaPreloader;
 }
 
 const ALT_ACCENTS: Readonly<Record<string, string>> = {
@@ -48,6 +52,8 @@ export function FlashcardSession({
   speech = browserSpeech,
   speechLocale,
   timer = browserTimer,
+  mediaBaseUrl = env.VITE_MEDIA_BASE_URL,
+  mediaPreloader = browserMediaPreloader,
 }: FlashcardSessionProps) {
   const [session, dispatch] = useReducer(flashcardSessionReducer, initialFlashcardSession);
   const { index, grades, attempts, flipped, revealed, finished } = session;
@@ -80,6 +86,13 @@ export function FlashcardSession({
     }
     answerRef.current?.focus();
   }, [mode, index, finished]);
+
+  useEffect(() => {
+    const current = cards[index];
+    const revealedNow = mode === "normal" ? flipped : revealed;
+    const hidden = current !== undefined && current.answerLanguage === "en" && !revealedNow;
+    preloadNextVisual(cards, index, mediaPreloader, mediaBaseUrl, hidden);
+  }, [cards, index, mediaBaseUrl, mediaPreloader, mode, flipped, revealed]);
 
   useEffect(() => {
     continueRef.current = (fromIndex) => {
@@ -228,6 +241,8 @@ export function FlashcardSession({
   }
 
   const showTranslation = card.answer !== card.translation && card.prompt !== card.translation;
+  const detailsVisible = mode === "normal" ? flipped : revealed;
+  const showVisual = card.answerLanguage === "es" || detailsVisible;
   const gradeForCard = grades[card.id];
   const attempt = attempts[card.id];
   const showTyped = mode === "write" && revealed && typeof attempt === "string" && !answersMatch(attempt, card.answer);
@@ -250,7 +265,9 @@ export function FlashcardSession({
           shown={flipped ? card.answer : card.prompt}
           reference={flipped ? card.prompt : null}
           note={null}
-          showDetails={flipped}
+          showDetails={detailsVisible}
+          showVisual={showVisual}
+          mediaBaseUrl={mediaBaseUrl}
           showTranslation={showTranslation}
           grade={gradeForCard}
           onGrade={grade}
@@ -270,7 +287,9 @@ export function FlashcardSession({
               <span className="text-base text-muted-foreground">You said {attempt}</span>
             ) : null
           }
-          showDetails={revealed}
+          showDetails={detailsVisible}
+          showVisual={showVisual}
+          mediaBaseUrl={mediaBaseUrl}
           showTranslation={showTranslation}
           grade={gradeForCard}
           onGrade={(next) => {

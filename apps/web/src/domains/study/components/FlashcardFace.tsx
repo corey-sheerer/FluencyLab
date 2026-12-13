@@ -2,8 +2,9 @@ import type { KeyboardEvent, ReactNode } from "react";
 
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/button";
-import { resolvePermissiveIcon, type PermissiveIconName } from "@/components/ui/icon-allowlist";
+import type { PermissiveIconName } from "@/components/ui/icon-allowlist";
 import type { SessionCard } from "@/domains/study/deckBuilder";
+import { SenseVisual } from "@/domains/study/components/SenseVisual";
 import type { SessionGrade } from "@/domains/study/flashcardSessionReducer";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +20,8 @@ export function FlashcardFace({
   reference,
   note,
   showDetails,
+  showVisual,
+  mediaBaseUrl,
   showTranslation,
   grade,
   onGrade,
@@ -31,6 +34,8 @@ export function FlashcardFace({
   reference: string | null;
   note: ReactNode;
   showDetails: boolean;
+  showVisual: boolean;
+  mediaBaseUrl?: string;
   showTranslation: boolean;
   grade: SessionGrade | undefined;
   onGrade: (grade: SessionGrade) => void;
@@ -38,14 +43,10 @@ export function FlashcardFace({
   onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
   turnedKey?: string;
 }) {
-  const icon = resolvePermissiveIcon(card.icon);
   const prompt = reference && reference !== shown ? reference : null;
   const body = (
     <>
-      <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-accent text-primary sm:size-20">
-        <AppIcon icon={icon} size={28} className="sm:hidden" />
-        <AppIcon icon={icon} size={40} className="hidden sm:inline-flex" />
-      </span>
+      <CardVisual card={card} showVisual={showVisual} mediaBaseUrl={mediaBaseUrl} />
       <span className="flex min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-2 py-1 text-center sm:max-h-full sm:overflow-y-auto">
         <span className="text-sm font-medium tracking-widest text-muted-foreground uppercase">{card.partOfSpeech}</span>
         {prompt ? <span className="text-sm text-muted-foreground">{prompt}</span> : null}
@@ -98,6 +99,21 @@ export function ListeningBars() {
       ))}
     </span>
   );
+}
+
+function CardVisual({
+  card,
+  showVisual,
+  mediaBaseUrl,
+}: {
+  card: SessionCard;
+  showVisual: boolean;
+  mediaBaseUrl?: string;
+}) {
+  if (!showVisual) {
+    return null;
+  }
+  return <SenseVisual asset={card.visualAsset} icon={card.icon} mediaBaseUrl={mediaBaseUrl} />;
 }
 
 function GradeThumb({
