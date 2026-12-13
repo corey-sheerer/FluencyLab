@@ -94,7 +94,7 @@ A pool smaller than the count returns every card. A larger pool is cut to exactl
 
 Normal is the flip-and-grade path. Write and Speak still use their own answer controls. All three share the same deck and the same prompt/answer pair from setup.
 
-The card is a paper surface: `bg-card`, a border, a soft shadow, and padding. Its outer size stays fixed at `h-[22rem]` and `max-w-xl`, so extra answer text scrolls inside the face instead of resizing the card. On a wide screen that box is a landscape card. The icon sits on the left of the face and the prompt sits beside it. The part of speech stays secondary. A conjugated card still shows its `tú · Tense` detail.
+The card is a paper surface: `bg-card`, a border, a soft shadow, and padding. Its baseline size is `min-h-[22rem] sm:min-h-[24rem]` and `max-w-2xl`, expanding gently if extra text needs room instead of showing an inner scrollbar. When a sense has a `visual_asset` and `VITE_MEDIA_BASE_URL` is configured, `SenseVisual` renders the editorial WebP illustration inside a warm-paper frame (`size-24 sm:size-36`) and falls back to `AppIcon` on load failure or missing config. In Spanish-on-front sessions, the visual is omitted on the unrevealed prompt so it does not spoil the English translation, then revealed with the answer; in Spanish-on-back sessions, the visual and English prompt sit centered together on the front and expand into a left-aligned two-column layout beside the definition and example on reveal. The part of speech stays secondary, and a conjugated card still shows its `tú` or `él / ella · Tense` detail.
 
 The front face is the prompt. The answer is not on the page until the card is flipped. Click, tap, Enter, or Space flips it when the card has focus. Clicking the back face returns to the prompt and does not grade the card. When the learner prefers reduced motion, the faces swap with no rotation.
 
@@ -106,7 +106,7 @@ The summary counts how many cards are correct and how many are missed, and offer
 
 ## Write session
 
-Write uses the same deck, prompt, and answer as Normal, and the same landscape card. The face shows the prompt until the learner checks. Under the card, one row holds Previous, the text field, the accent button, and Next. Enter checks the field. The card does not flip.
+Write uses the same deck and landscape card, with Spanish locked to the back (**On the front** is disabled in setup) so learners always see the English prompt and illustration and practice typing Spanish. The face shows the prompt until the learner checks. Under the card, one row holds Previous, the text field, the accent button, and Next. Enter checks the field. The card does not flip.
 
 Enter compares the field with `answersMatch`: trim, collapse internal spaces, Unicode NFC, and case-insensitive. Accents and ñ stay significant, so `cafe` does not match `café`, and `Mezclas` does match `mezclas`.
 
