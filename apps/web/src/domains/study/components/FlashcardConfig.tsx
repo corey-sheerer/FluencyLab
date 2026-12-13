@@ -30,7 +30,7 @@ const sectionClass = "flex flex-col gap-2 rounded-xl border border-border px-3 p
 const MODES: readonly { id: FlashcardMode; label: string; detail: string }[] = [
   { id: "normal", label: "Normal", detail: "Look, then reveal the other side." },
   { id: "speak", label: "Speak", detail: "Say the hidden side out loud." },
-  { id: "write", label: "Write", detail: "Type the hidden side." },
+  { id: "write", label: "Write", detail: "Type the Spanish word." },
 ];
 
 const SPANISH_SIDES: readonly { id: SpanishSide; label: string; detail: string }[] = [
@@ -47,9 +47,12 @@ export function FlashcardConfig({ title, cards, onBack, onStart }: FlashcardConf
   const [tenses, setTenses] = useState<readonly FlashcardTense[]>([]);
   const [person, setPerson] = useState<FlashcardPerson>("tu");
 
+  const writeForcesBack = mode === "write";
+  const effectiveSpanishSide: SpanishSide = writeForcesBack ? "back" : spanishSide;
+
   const setup = useMemo(
-    () => ({ mode, count, verbsOnly, conjugate, tenses, person, spanishSide }),
-    [mode, count, verbsOnly, conjugate, tenses, person, spanishSide],
+    () => ({ mode, count, verbsOnly, conjugate, tenses, person, spanishSide: effectiveSpanishSide }),
+    [mode, count, verbsOnly, conjugate, tenses, person, effectiveSpanishSide],
   );
   const deck = useMemo(() => buildDeck(cards, setup, () => 0.999), [cards, setup]);
 
@@ -104,25 +107,34 @@ export function FlashcardConfig({ title, cards, onBack, onStart }: FlashcardConf
       <fieldset className={sectionClass}>
         <legend className="bg-background px-1 text-sm font-medium text-foreground">Spanish</legend>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {SPANISH_SIDES.map((item) => (
-            <Button
-              key={item.id}
-              type="button"
-              variant="outline"
-              aria-pressed={spanishSide === item.id}
-              className={cn(
-                "h-auto min-h-11 min-w-11 flex-col items-start gap-1 px-3 py-3 text-left whitespace-normal",
-                spanishSide === item.id && "border-primary bg-accent",
-              )}
-              onClick={() => {
-                setSpanishSide(item.id);
-              }}
-            >
-              <span className="text-base font-medium">{item.label}</span>
-              <span className="text-sm font-normal text-muted-foreground">{item.detail}</span>
-            </Button>
-          ))}
+          {SPANISH_SIDES.map((item) => {
+            const disabled = writeForcesBack && item.id === "front";
+            const selected = effectiveSpanishSide === item.id;
+            return (
+              <Button
+                key={item.id}
+                type="button"
+                variant="outline"
+                disabled={disabled}
+                aria-pressed={selected}
+                className={cn(
+                  "h-auto min-h-11 min-w-11 flex-col items-start gap-1 px-3 py-3 text-left whitespace-normal",
+                  selected && "border-primary bg-accent",
+                  disabled && "bg-muted/60 text-muted-foreground opacity-50",
+                )}
+                onClick={() => {
+                  setSpanishSide(item.id);
+                }}
+              >
+                <span className="text-base font-medium">{item.label}</span>
+                <span className="text-sm font-normal text-muted-foreground">{item.detail}</span>
+              </Button>
+            );
+          })}
         </div>
+        {writeForcesBack ? (
+          <p className="text-sm text-muted-foreground">Write sessions always prompt in English so you practice typing Spanish.</p>
+        ) : null}
       </fieldset>
 
       <fieldset className={sectionClass}>

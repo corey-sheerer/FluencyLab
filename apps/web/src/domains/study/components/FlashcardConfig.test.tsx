@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { StudySense } from "@/domains/study/studySense";
 import { FlashcardConfig } from "@/domains/study/components/FlashcardConfig";
@@ -48,5 +48,34 @@ describe("flashcard setup screen", () => {
     expect(screen.getByText("0 cards ready")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
     expect(screen.getByText("Choose a tense to build cards.")).toBeInTheDocument();
+  });
+
+  it("locks Spanish to the back when Write mode is selected", async () => {
+    const user = userEvent.setup();
+    const onStart = vi.fn();
+    render(<FlashcardConfig title="Cooking & Kitchen" cards={[olla]} onBack={() => undefined} onStart={onStart} />);
+
+    const front = screen.getByRole("button", { name: /On the front/i });
+    const back = screen.getByRole("button", { name: /On the back/i });
+    expect(front).toBeEnabled();
+    expect(front).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: /Write/i }));
+    expect(front).toBeDisabled();
+    expect(front).toHaveAttribute("aria-pressed", "false");
+    expect(back).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/Write sessions always prompt in English/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(onStart).toHaveBeenCalledTimes(1);
+    const [cards, setup] = onStart.mock.calls[0] ?? [];
+    expect(setup?.spanishSide).toBe("back");
+    expect(cards?.[0]?.answerLanguage).toBe("es");
+    expect(cards?.[0]?.prompt).toBe("pot");
+    expect(cards?.[0]?.answer).toBe("olla");
+
+    await user.click(screen.getByRole("button", { name: /Normal/i }));
+    expect(front).toBeEnabled();
+    expect(front).toHaveAttribute("aria-pressed", "true");
   });
 });
