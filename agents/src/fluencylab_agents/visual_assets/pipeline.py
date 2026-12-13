@@ -28,7 +28,9 @@ from fluencylab_agents.visual_assets.models import (
 )
 from fluencylab_agents.visual_assets.processor import ImageProcessingError, process_webp
 from fluencylab_agents.visual_assets.publisher import (
+    STAGED_NAME,
     ObjectStorage,
+    load_staged,
     publish_approved,
     save_staged,
 )
@@ -76,17 +78,30 @@ def generate_assets(config: GenerateConfig, clients: PipelineClients) -> list[Se
         ]
 
     manifest = load_manifest(config.manifest_path)
+    prior_staged = _load_resumable_stage(config)
     ledger = CostLedger(config.max_cost_usd)
     outcomes: list[SenseOutcome] = []
     fresh: dict[str, SenseOutcome] = {}
+    for outcome in prior_staged.values():
+        if outcome.status is OutcomeStatus.GENERATED and outcome.concept_key:
+            fresh[outcome.concept_key] = outcome
     try:
         for sense in senses:
+            resumed = _resumable_outcome(prior_staged.get(sense.sense_id), config)
+            if resumed is not None:
+                outcomes.append(resumed)
+                continue
             outcome = _one_sense(config, clients, manifest, ledger, sense, fresh)
             outcomes.append(outcome)
             if outcome.status is OutcomeStatus.GENERATED and outcome.concept_key:
                 fresh[outcome.concept_key] = outcome
+            _flush_stage(config, _merge_stage(outcomes, prior_staged))
     except CostCapExceeded:
-        _flush_stage(config, outcomes)
+        _flush_stage(config, _merge_stage(outcomes, prior_staged))
+        raise
+    except Exception:
+        if outcomes:
+            _flush_stage(config, _merge_stage(outcomes, prior_staged))
         raise
     _flush_stage(config, outcomes)
     if config.publish:
@@ -98,6 +113,29 @@ def generate_assets(config: GenerateConfig, clients: PipelineClients) -> list[Se
             storage=clients.storage,
         )
     return outcomes
+
+
+def _load_resumable_stage(config: GenerateConfig) -> dict[str, SenseOutcome]:
+    staged_file = config.staging_dir / STAGED_NAME
+    if config.only_sense_id or not staged_file.exists():
+        return {}
+    return {outcome.sense_id: outcome for outcome in load_staged(config.staging_dir)}
+
+
+def _resumable_outcome(
+    existing: SenseOutcome | None,
+    config: GenerateConfig,
+) -> SenseOutcome | None:
+    if existing is None:
+        return None
+    if config.regenerate_concept_key and existing.concept_key == config.regenerate_concept_key:
+        return None
+    if existing.status is OutcomeStatus.SKIPPED_ABSTRACT:
+        return existing
+    if existing.status in {OutcomeStatus.GENERATED, OutcomeStatus.REUSED} and existing.asset:
+        if existing.local_webp is None or Path(existing.local_webp).exists():
+            return existing
+    return None
 
 
 def _one_sense(
@@ -201,6 +239,15 @@ def _one_sense(
 class Rendered:
     path: str
     report: VisionReport
+
+
+def _merge_stage(
+    outcomes: list[SenseOutcome],
+    prior_staged: dict[str, SenseOutcome],
+) -> list[SenseOutcome]:
+    seen = {outcome.sense_id for outcome in outcomes}
+    tail = [outcome for sense_id, outcome in prior_staged.items() if sense_id not in seen]
+    return [*outcomes, *tail]
 
 
 def _flush_stage(config: GenerateConfig, outcomes: list[SenseOutcome]) -> None:

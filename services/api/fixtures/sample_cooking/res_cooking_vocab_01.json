@@ -23,6 +23,12 @@
             "definition": "A deep pot used to boil, simmer, or stew food.",
             "frequency": "common",
             "visual_icon": "lucide:cooking-pot",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-pot-8fef9e50.webp",
+              "concept_key": "noun:pot",
+              "alt": "A deep stainless steel cooking pot with two side handles and a matching lid.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Pon las papas en la olla con agua.",
@@ -44,6 +50,12 @@
             "definition": "Oil pressed from olives, used for cooking and dressing food.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:olive",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-olive-oil-b23b089d.webp",
+              "concept_key": "noun:olive_oil",
+              "alt": "A clear glass bottle filled with golden-green olive oil on a plain neutral surface.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Agrega un chorrito de aceite de oliva a la sartén.",
@@ -65,6 +77,12 @@
             "definition": "To combine ingredients until they are evenly distributed.",
             "frequency": "common",
             "visual_icon": "lucide:blend",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-mix-8fa5f314.webp",
+              "concept_key": "verb:mix",
+              "alt": "A hand uses a wooden spoon to blend raw egg and flour together inside a ceramic mixing bowl.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Mezcla la harina con el huevo.",
@@ -86,6 +104,12 @@
             "definition": "A mineral used to season food.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:salt",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-salt-36dccedd.webp",
+              "concept_key": "noun:salt",
+              "alt": "A neat mound of coarse white salt crystals resting on a dark surface.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "La sopa necesita un poco de sal.",
@@ -107,6 +131,12 @@
             "definition": "To cut food into very small, fine pieces using a knife.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:kitchen-knife",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-chop-food-2847de0e.webp",
+              "concept_key": "verb:chop_food",
+              "alt": "A sharp knife chopping an onion and garlic into fine pieces on a wooden cutting board.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Pica la cebolla y el ajo en trozos finos.",
@@ -128,6 +158,12 @@
             "definition": "A deep bowl used for mixing or serving food.",
             "frequency": "common",
             "visual_icon": "lucide:soup",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-tazon-61c56116.webp",
+              "concept_key": "noun:tazon",
+              "alt": "An empty deep ceramic bowl sitting on a smooth wooden surface under soft lighting.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Sirve el caldo en un tazón.",
@@ -149,6 +185,12 @@
             "definition": "A pungent bulb used to flavor savory dishes.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:garlic",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-garlic-5c04ea08.webp",
+              "concept_key": "noun:garlic",
+              "alt": "A whole garlic bulb with papery white skin and natural roots on a neutral background.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Pela dos dientes de ajo.",
@@ -170,6 +212,12 @@
             "definition": "A powder milled from grain, used to thicken or bake.",
             "frequency": "common",
             "visual_icon": "lucide:wheat",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-flour-8f9eeda1.webp",
+              "concept_key": "noun:flour",
+              "alt": "A small mound of soft white flour resting on a plain, dark surface.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Añade la harina poco a poco.",
@@ -191,6 +239,12 @@
             "definition": "A savory liquid made by simmering meat, bones, or vegetables.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:steaming-bowl",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-broth-1acd8b09.webp",
+              "concept_key": "noun:broth",
+              "alt": "A plain white ceramic bowl filled with warm, clear golden broth.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Vierte el caldo caliente en la olla.",
@@ -212,6 +266,12 @@
             "definition": "A ground spice used to add heat and aroma.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:hot-pepper",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-pepper-5d1206ff.webp",
+              "concept_key": "noun:pepper",
+              "alt": "A small mound of coarsely ground black pepper resting on a neutral white surface.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Sazona con sal y pimienta.",
@@ -233,6 +293,12 @@
             "definition": "To make food or a pan hotter.",
             "frequency": "common",
             "visual_icon": "lucide:flame",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-heat-up-a934a5c8.webp",
+              "concept_key": "verb:heat_up",
+              "alt": "An empty frying pan heating up directly over bright blue gas flames on a kitchen stove.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Calienta la sartén antes de freír.",
@@ -254,6 +320,12 @@
             "definition": "Cooked briefly over high heat so the outside browns and seals.",
             "frequency": "standard",
             "visual_icon": "lucide:beef",
+            "visual_asset": {
+              "path": "senses/editorial-v1/adjective-seared-77b59701.webp",
+              "concept_key": "adjective:seared",
+              "alt": "A thick cut of meat with a deeply browned, caramelized seared crust on its exterior.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "El pollo queda sellado por fuera.",
@@ -275,6 +347,12 @@
             "definition": "An egg, used whole, beaten, or fried in cooking.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:egg",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-egg-7a6b50fb.webp",
+              "concept_key": "noun:egg",
+              "alt": "A single whole brown chicken egg resting on a plain, neutral surface.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Rompe el huevo en el tazón.",
@@ -296,6 +374,12 @@
             "definition": "A starchy tuber, called papa in Latin America.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:potato",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-potato-0a25bf45.webp",
+              "concept_key": "noun:potato",
+              "alt": "A single whole raw potato resting on a plain neutral surface.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Pela la papa y córtala en cubos.",
@@ -317,6 +401,12 @@
             "definition": "A bowl used for mixing or serving, often the same vessel as a tazón.",
             "frequency": "common",
             "visual_icon": "lucide:soup",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-bowl-02340ef1.webp",
+              "concept_key": "noun:bowl",
+              "alt": "A smooth ceramic mixing bowl resting empty on a neutral tabletop under soft light.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Batimos los huevos en un bol.",
@@ -338,6 +428,12 @@
             "definition": "To whisk or beat ingredients until they are light or combined.",
             "frequency": "common",
             "visual_icon": "lucide:utensils",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-whisk-5d11eb66.webp",
+              "concept_key": "verb:whisk",
+              "alt": "A wire whisk vigorously beating raw eggs into a frothy yellow mixture inside a ceramic bowl.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Bate los huevos hasta que estén espumosos.",
@@ -359,6 +455,12 @@
             "definition": "A knife used to cut food.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:kitchen-knife",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-knife-060bf318.webp",
+              "concept_key": "noun:knife",
+              "alt": "A stainless steel chef's knife with a dark wooden handle resting flat on a plain neutral surface.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "El cuchillo está sobre la tabla de cortar.",
@@ -380,6 +482,12 @@
             "definition": "To remove the skin or outer layer of a food.",
             "frequency": "common",
             "visual_icon": "lucide:apple",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-peel-0b0e6841.webp",
+              "concept_key": "verb:peel",
+              "alt": "Close-up of hands using a vegetable peeler to remove a strip of skin from a raw potato.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Pela la papa antes de hervirla.",
@@ -401,6 +509,12 @@
             "definition": "To sauté food gently in a little fat until it softens and smells fragrant.",
             "frequency": "standard",
             "visual_icon": "lucide:flame",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-saute-7dbcc0b5.webp",
+              "concept_key": "verb:saute",
+              "alt": "Finely chopped onions gently sautéing in shimmering olive oil inside a wide frying pan.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Sofríe la cebolla en aceite de oliva.",
@@ -422,6 +536,12 @@
             "definition": "A set of instructions for preparing a dish.",
             "frequency": "common",
             "visual_icon": "lucide:notebook-pen",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-recipe-fd6f513e.webp",
+              "concept_key": "noun:recipe",
+              "alt": "An open hardcover cookbook showing a steaming cooking pot on the left page and recipe layout bars on the right.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Sigue la receta paso a paso.",
@@ -443,6 +563,12 @@
             "definition": "A liquid fat used for frying, dressing, or greasing a pan.",
             "frequency": "common",
             "visual_icon": "lucide:droplets",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-oil-a06dd0dc.webp",
+              "concept_key": "noun:oil",
+              "alt": "A liquid fat used for frying, dressing, or greasing a pan.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Cubre el fondo de la sartén con aceite.",
@@ -464,6 +590,12 @@
             "definition": "To pour a liquid from one container into another.",
             "frequency": "standard",
             "visual_icon": "lucide:milk",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-pour-liquid-a183a9e2.webp",
+              "concept_key": "verb:pour_liquid",
+              "alt": "To pour a liquid from one container into another.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Vierte el caldo despacio.",
@@ -485,6 +617,12 @@
             "definition": "A very small amount of a dry ingredient, taken between the fingers.",
             "frequency": "standard",
             "visual_icon": "lucide:sparkle",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-pinch-6ee40fc5.webp",
+              "concept_key": "noun:pinch",
+              "alt": "A very small amount of a dry ingredient, taken between the fingers.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Agrega una pizca de sal.",
@@ -506,6 +644,12 @@
             "definition": "A sweet ingredient used to sweeten food and drinks.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:candy",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-sugar-6be264f2.webp",
+              "concept_key": "noun:sugar",
+              "alt": "A sweet ingredient used to sweeten food and drinks.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Esta salsa lleva una cucharada de azúcar.",
@@ -527,6 +671,12 @@
             "definition": "To season food with salt, spices, or other flavorings.",
             "frequency": "common",
             "visual_icon": "lucide:sparkles",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-season-food-fff4b87c.webp",
+              "concept_key": "verb:season_food",
+              "alt": "To season food with salt, spices, or other flavorings.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Sazona el pollo con sal y ajo.",
@@ -569,6 +719,12 @@
             "definition": "A board used to protect the counter while cutting food.",
             "frequency": "common",
             "visual_icon": "lucide:rectangle-horizontal",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-cutting-board-63d2b3e7.webp",
+              "concept_key": "noun:cutting_board",
+              "alt": "A board used to protect the counter while cutting food.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Corta la cebolla en la tabla de cortar.",
@@ -590,6 +746,12 @@
             "definition": "To cut food into pieces with a knife.",
             "frequency": "common",
             "visual_icon": "lucide:scissors",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-cut-food-725a31aa.webp",
+              "concept_key": "verb:cut_food",
+              "alt": "To cut food into pieces with a knife.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Corta el ajo en láminas.",
@@ -611,6 +773,12 @@
             "definition": "A spoon used to stir, serve, or eat.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:spoon",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-spoon-17a8aa1a.webp",
+              "concept_key": "noun:spoon",
+              "alt": "A spoon used to stir, serve, or eat.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Revuelve el caldo con la cuchara.",
@@ -632,6 +800,12 @@
             "definition": "An onion, used raw or cooked to flavor dishes.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:onion",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-onion-d61d3e8f.webp",
+              "concept_key": "noun:onion",
+              "alt": "An onion, used raw or cooked to flavor dishes.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Pica la cebolla en trozos pequeños.",
@@ -653,6 +827,12 @@
             "definition": "To bake food in an oven with dry heat.",
             "frequency": "common",
             "visual_icon": "lucide:cake",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-bake-1e2e2f74.webp",
+              "concept_key": "verb:bake",
+              "alt": "To bake food in an oven with dry heat.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Hornea el pastel por treinta minutos.",
@@ -674,6 +854,12 @@
             "definition": "A fork used to lift, turn, or eat food.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:fork-and-knife",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-fork-52908445.webp",
+              "concept_key": "noun:fork",
+              "alt": "A fork used to lift, turn, or eat food.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Voltea el huevo con el tenedor.",
@@ -695,6 +881,12 @@
             "definition": "A shallow frying pan used on the stovetop.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:shallow-pan-of-food",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-frying-pan-1b4542f6.webp",
+              "concept_key": "noun:frying_pan",
+              "alt": "A shallow frying pan used on the stovetop.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Calienta la sartén a fuego medio.",
@@ -716,6 +908,12 @@
             "definition": "To take food out of a pan, pot, or oven.",
             "frequency": "common",
             "visual_icon": "lucide:undo-2",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-remove-food-23d09a4e.webp",
+              "concept_key": "verb:remove_food",
+              "alt": "To take food out of a pan, pot, or oven.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Retira la papa cuando esté suave.",
@@ -737,6 +935,12 @@
             "definition": "To boil a liquid or cook food in boiling water.",
             "frequency": "common",
             "visual_icon": "lucide:waves",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-boil-d3000c1f.webp",
+              "concept_key": "verb:boil",
+              "alt": "To boil a liquid or cook food in boiling water.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Hierve el agua antes de añadir la papa.",
@@ -758,6 +962,12 @@
             "definition": "To add an ingredient to a dish.",
             "frequency": "common",
             "visual_icon": "lucide:plus",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-add-ingredient-357510b5.webp",
+              "concept_key": "verb:add_ingredient",
+              "alt": "To add an ingredient to a dish.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Añade el ajo a la sartén.",
@@ -779,6 +989,12 @@
             "definition": "A plate used to serve food.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:fork-and-knife-with-plate",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-plate-3d907c9a.webp",
+              "concept_key": "noun:plate",
+              "alt": "A plate used to serve food.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Sirve la comida en el plato.",
@@ -800,6 +1016,12 @@
             "definition": "An oven used to bake or roast food.",
             "frequency": "common",
             "visual_icon": "tabler:cooker",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-oven-4ae91596.webp",
+              "concept_key": "noun:oven",
+              "alt": "An oven used to bake or roast food.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Precalienta el horno a ciento ochenta grados.",
@@ -821,6 +1043,12 @@
             "definition": "To cook food by applying heat.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:cooking",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-cook-c4ce2894.webp",
+              "concept_key": "verb:cook",
+              "alt": "To cook food by applying heat.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Voy a cocinar pollo esta noche.",
@@ -842,6 +1070,12 @@
             "definition": "Butter, used for frying, baking, and finishing dishes.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:butter",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-butter-883f2245.webp",
+              "concept_key": "noun:butter",
+              "alt": "Butter, used for frying, baking, and finishing dishes.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Derrite la mantequilla en la sartén.",
@@ -863,6 +1097,12 @@
             "definition": "A cup used for drinking or for measuring ingredients.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:teacup-without-handle",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-cup-dbac9e27.webp",
+              "concept_key": "noun:cup",
+              "alt": "A cup used for drinking or for measuring ingredients.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Necesitas una taza de caldo.",
@@ -884,6 +1124,12 @@
             "definition": "To cover a pot or pan with a lid.",
             "frequency": "common",
             "visual_icon": "lucide:square-dashed-top-solid",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-cover-pot-1f229224.webp",
+              "concept_key": "verb:cover_pot",
+              "alt": "To cover a pot or pan with a lid.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Tapa la olla y deja cocinar diez minutos.",
@@ -905,6 +1151,12 @@
             "definition": "To fry food in hot oil or butter.",
             "frequency": "common",
             "visual_icon": "fluent-emoji-flat:shallow-pan-of-food",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-fry-f83d3bc1.webp",
+              "concept_key": "verb:fry",
+              "alt": "To fry food in hot oil or butter.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Fríe el huevo en un poco de aceite.",
@@ -926,6 +1178,12 @@
             "definition": "To grate food into small shreds.",
             "frequency": "standard",
             "visual_icon": "lucide:cheese",
+            "visual_asset": {
+              "path": "senses/editorial-v1/verb-grate-food-663b7deb.webp",
+              "concept_key": "verb:grate_food",
+              "alt": "To grate food into small shreds.",
+              "style_version": "editorial-v1"
+            },
             "seed_examples": [
               {
                 "target": "Ralla un poco de queso sobre el plato.",

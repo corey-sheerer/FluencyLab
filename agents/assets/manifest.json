@@ -1,3 +1,305 @@
 {
-  "assets": []
+  "assets": [
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "adjective:seared",
+      "path": "senses/editorial-v1/adjective-seared-77b59701.webp",
+      "alt": "A thick cut of meat with a deeply browned, caramelized seared crust on its exterior.",
+      "content_hash": "77b59701"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:bowl",
+      "path": "senses/editorial-v1/noun-bowl-02340ef1.webp",
+      "alt": "A smooth ceramic mixing bowl resting empty on a neutral tabletop under soft light.",
+      "content_hash": "02340ef1"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:broth",
+      "path": "senses/editorial-v1/noun-broth-1acd8b09.webp",
+      "alt": "A plain white ceramic bowl filled with warm, clear golden broth.",
+      "content_hash": "1acd8b09"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:butter",
+      "path": "senses/editorial-v1/noun-butter-883f2245.webp",
+      "alt": "Butter, used for frying, baking, and finishing dishes.",
+      "content_hash": "883f2245"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:cup",
+      "path": "senses/editorial-v1/noun-cup-dbac9e27.webp",
+      "alt": "A cup used for drinking or for measuring ingredients.",
+      "content_hash": "dbac9e27"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:cutting_board",
+      "path": "senses/editorial-v1/noun-cutting-board-63d2b3e7.webp",
+      "alt": "A board used to protect the counter while cutting food.",
+      "content_hash": "63d2b3e7"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:egg",
+      "path": "senses/editorial-v1/noun-egg-7a6b50fb.webp",
+      "alt": "A single whole brown chicken egg resting on a plain, neutral surface.",
+      "content_hash": "7a6b50fb"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:flour",
+      "path": "senses/editorial-v1/noun-flour-8f9eeda1.webp",
+      "alt": "A small mound of soft white flour resting on a plain, dark surface.",
+      "content_hash": "8f9eeda1"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:fork",
+      "path": "senses/editorial-v1/noun-fork-52908445.webp",
+      "alt": "A fork used to lift, turn, or eat food.",
+      "content_hash": "52908445"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:frying_pan",
+      "path": "senses/editorial-v1/noun-frying-pan-1b4542f6.webp",
+      "alt": "A shallow frying pan used on the stovetop.",
+      "content_hash": "1b4542f6"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:garlic",
+      "path": "senses/editorial-v1/noun-garlic-5c04ea08.webp",
+      "alt": "A whole garlic bulb with papery white skin and natural roots on a neutral background.",
+      "content_hash": "5c04ea08"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:knife",
+      "path": "senses/editorial-v1/noun-knife-060bf318.webp",
+      "alt": "A stainless steel chef's knife with a dark wooden handle resting flat on a plain neutral surface.",
+      "content_hash": "060bf318"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:oil",
+      "path": "senses/editorial-v1/noun-oil-a06dd0dc.webp",
+      "alt": "A liquid fat used for frying, dressing, or greasing a pan.",
+      "content_hash": "a06dd0dc"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:olive_oil",
+      "path": "senses/editorial-v1/noun-olive-oil-b23b089d.webp",
+      "alt": "A clear glass bottle filled with golden-green olive oil on a plain neutral surface.",
+      "content_hash": "b23b089d"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:onion",
+      "path": "senses/editorial-v1/noun-onion-d61d3e8f.webp",
+      "alt": "An onion, used raw or cooked to flavor dishes.",
+      "content_hash": "d61d3e8f"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:oven",
+      "path": "senses/editorial-v1/noun-oven-4ae91596.webp",
+      "alt": "An oven used to bake or roast food.",
+      "content_hash": "4ae91596"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:pepper",
+      "path": "senses/editorial-v1/noun-pepper-5d1206ff.webp",
+      "alt": "A small mound of coarsely ground black pepper resting on a neutral white surface.",
+      "content_hash": "5d1206ff"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:pinch",
+      "path": "senses/editorial-v1/noun-pinch-6ee40fc5.webp",
+      "alt": "A very small amount of a dry ingredient, taken between the fingers.",
+      "content_hash": "6ee40fc5"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:plate",
+      "path": "senses/editorial-v1/noun-plate-3d907c9a.webp",
+      "alt": "A plate used to serve food.",
+      "content_hash": "3d907c9a"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:pot",
+      "path": "senses/editorial-v1/noun-pot-8fef9e50.webp",
+      "alt": "A deep stainless steel cooking pot with two side handles and a matching lid.",
+      "content_hash": "8fef9e50"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:potato",
+      "path": "senses/editorial-v1/noun-potato-0a25bf45.webp",
+      "alt": "A single whole raw potato resting on a plain neutral surface.",
+      "content_hash": "0a25bf45"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:recipe",
+      "path": "senses/editorial-v1/noun-recipe-fd6f513e.webp",
+      "alt": "An open hardcover cookbook showing a steaming cooking pot on the left page and recipe layout bars on the right.",
+      "content_hash": "fd6f513e"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:salt",
+      "path": "senses/editorial-v1/noun-salt-36dccedd.webp",
+      "alt": "A neat mound of coarse white salt crystals resting on a dark surface.",
+      "content_hash": "36dccedd"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:spoon",
+      "path": "senses/editorial-v1/noun-spoon-17a8aa1a.webp",
+      "alt": "A spoon used to stir, serve, or eat.",
+      "content_hash": "17a8aa1a"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:sugar",
+      "path": "senses/editorial-v1/noun-sugar-6be264f2.webp",
+      "alt": "A sweet ingredient used to sweeten food and drinks.",
+      "content_hash": "6be264f2"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:tazon",
+      "path": "senses/editorial-v1/noun-tazon-61c56116.webp",
+      "alt": "An empty deep ceramic bowl sitting on a smooth wooden surface under soft lighting.",
+      "content_hash": "61c56116"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:add_ingredient",
+      "path": "senses/editorial-v1/verb-add-ingredient-357510b5.webp",
+      "alt": "To add an ingredient to a dish.",
+      "content_hash": "357510b5"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:bake",
+      "path": "senses/editorial-v1/verb-bake-1e2e2f74.webp",
+      "alt": "To bake food in an oven with dry heat.",
+      "content_hash": "1e2e2f74"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:boil",
+      "path": "senses/editorial-v1/verb-boil-d3000c1f.webp",
+      "alt": "To boil a liquid or cook food in boiling water.",
+      "content_hash": "d3000c1f"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:chop_food",
+      "path": "senses/editorial-v1/verb-chop-food-2847de0e.webp",
+      "alt": "A sharp knife chopping an onion and garlic into fine pieces on a wooden cutting board.",
+      "content_hash": "2847de0e"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:cook",
+      "path": "senses/editorial-v1/verb-cook-c4ce2894.webp",
+      "alt": "To cook food by applying heat.",
+      "content_hash": "c4ce2894"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:cover_pot",
+      "path": "senses/editorial-v1/verb-cover-pot-1f229224.webp",
+      "alt": "To cover a pot or pan with a lid.",
+      "content_hash": "1f229224"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:cut_food",
+      "path": "senses/editorial-v1/verb-cut-food-725a31aa.webp",
+      "alt": "To cut food into pieces with a knife.",
+      "content_hash": "725a31aa"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:fry",
+      "path": "senses/editorial-v1/verb-fry-f83d3bc1.webp",
+      "alt": "To fry food in hot oil or butter.",
+      "content_hash": "f83d3bc1"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:grate_food",
+      "path": "senses/editorial-v1/verb-grate-food-663b7deb.webp",
+      "alt": "To grate food into small shreds.",
+      "content_hash": "663b7deb"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:heat_up",
+      "path": "senses/editorial-v1/verb-heat-up-a934a5c8.webp",
+      "alt": "An empty frying pan heating up directly over bright blue gas flames on a kitchen stove.",
+      "content_hash": "a934a5c8"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:mix",
+      "path": "senses/editorial-v1/verb-mix-8fa5f314.webp",
+      "alt": "A hand uses a wooden spoon to blend raw egg and flour together inside a ceramic mixing bowl.",
+      "content_hash": "8fa5f314"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:peel",
+      "path": "senses/editorial-v1/verb-peel-0b0e6841.webp",
+      "alt": "Close-up of hands using a vegetable peeler to remove a strip of skin from a raw potato.",
+      "content_hash": "0b0e6841"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:pour_liquid",
+      "path": "senses/editorial-v1/verb-pour-liquid-a183a9e2.webp",
+      "alt": "To pour a liquid from one container into another.",
+      "content_hash": "a183a9e2"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:remove_food",
+      "path": "senses/editorial-v1/verb-remove-food-23d09a4e.webp",
+      "alt": "To take food out of a pan, pot, or oven.",
+      "content_hash": "23d09a4e"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:saute",
+      "path": "senses/editorial-v1/verb-saute-7dbcc0b5.webp",
+      "alt": "Finely chopped onions gently sautéing in shimmering olive oil inside a wide frying pan.",
+      "content_hash": "7dbcc0b5"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:season_food",
+      "path": "senses/editorial-v1/verb-season-food-fff4b87c.webp",
+      "alt": "To season food with salt, spices, or other flavorings.",
+      "content_hash": "fff4b87c"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "verb:whisk",
+      "path": "senses/editorial-v1/verb-whisk-5d11eb66.webp",
+      "alt": "A wire whisk vigorously beating raw eggs into a frothy yellow mixture inside a ceramic bowl.",
+      "content_hash": "5d11eb66"
+    }
+  ]
 }

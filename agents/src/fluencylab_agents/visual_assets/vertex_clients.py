@@ -1,17 +1,23 @@
 from __future__ import annotations
 
 import os
-from typing import Protocol, cast
+import time
+from collections.abc import Callable
+from typing import Protocol, TypeVar, cast
 
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
 
 from fluencylab_agents.visual_assets.brief_generator import brief_prompt
 from fluencylab_agents.visual_assets.models import SenseInput, VisionReport, VisualBrief
 from fluencylab_agents.visual_assets.review import qa_prompt
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
-DEFAULT_IMAGEN_MODEL = "imagen-3.0-generate-002"
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_IMAGEN_MODEL = "gemini-3.1-flash-image"
+DEFAULT_VERTEX_LOCATION = "global"
+_RETRY_DELAYS_SECONDS = (10.0, 20.0, 35.0, 50.0, 65.0)
+_T = TypeVar("_T")
 
 
 class VertexClients:
@@ -35,6 +41,17 @@ class VertexClients:
         return VisualBrief.model_validate_json(text)
 
     def generate_image(self, prompt: str) -> bytes:
+        if self._imagen.startswith("gemini-"):
+            response = _generate_content(
+                self._client,
+                model=self._imagen,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_modalities=["IMAGE"],
+                    image_config=types.ImageConfig(aspect_ratio="1:1"),
+                ),
+            )
+            return _inline_image_bytes(response)
         response = _generate_images(
             self._client,
             model=self._imagen,
@@ -73,9 +90,11 @@ class VertexImageAdapter:
 
 def clients_from_env() -> VertexClients:
     project_id = os.environ["GCP_PROJECT_ID"]
-    region = os.environ["GCP_REGION"]
+    region = os.environ.get("VERTEX_LOCATION") or DEFAULT_VERTEX_LOCATION
     gemini_model = os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
-    imagen_model = os.environ.get("IMAGEN_MODEL", DEFAULT_IMAGEN_MODEL)
+    imagen_model = os.environ.get(
+        "IMAGE_MODEL", os.environ.get("IMAGEN_MODEL", DEFAULT_IMAGEN_MODEL)
+    )
     return VertexClients(project_id, region, gemini_model, imagen_model)
 
 
@@ -91,11 +110,23 @@ def _models(client: object) -> _ModelApi:
 
 
 def _generate_content(client: object, **kwargs: object) -> object:
-    return _models(client).generate_content(**kwargs)
+    return _with_backoff(lambda: _models(client).generate_content(**kwargs))
 
 
 def _generate_images(client: object, **kwargs: object) -> object:
-    return _models(client).generate_images(**kwargs)
+    return _with_backoff(lambda: _models(client).generate_images(**kwargs))
+
+
+def _with_backoff(call: Callable[[], _T]) -> _T:
+    for delay in (*_RETRY_DELAYS_SECONDS, None):
+        try:
+            return call()
+        except genai_errors.APIError as exc:
+            code = getattr(exc, "code", None)
+            if code not in {429, 503} or delay is None:
+                raise
+            time.sleep(delay)
+    raise RuntimeError("unreachable retry state")
 
 
 def _response_text(response: object) -> str:
@@ -103,6 +134,17 @@ def _response_text(response: object) -> str:
     if not isinstance(text, str) or not text.strip():
         raise RuntimeError("Gemini returned an empty structured response")
     return text
+
+
+def _inline_image_bytes(response: object) -> bytes:
+    parts = getattr(response, "parts", None)
+    if isinstance(parts, list):
+        for part in parts:
+            inline = getattr(part, "inline_data", None)
+            payload = getattr(inline, "data", None)
+            if isinstance(payload, bytes) and payload:
+                return payload
+    raise RuntimeError("Gemini image model returned no image bytes")
 
 
 def _image_bytes(response: object) -> bytes:
