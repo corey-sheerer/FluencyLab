@@ -72,6 +72,9 @@ firestore-debug.log
 ui-debug.log
 pubsub-debug.log
 
+# Local feature planning specs (living reference docs stay under docs/)
+docs/features/
+
 # OS / editor
 .DS_Store
 .idea/

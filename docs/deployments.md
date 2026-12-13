@@ -12,6 +12,7 @@ Run all commands from the repository root. Never commit `infra/envs/*/terraform.
   - `firebase` CLI
   - `go` (`1.25+`)
   - `node` and `npm`
+  - `uv` (Python `3.11+`, required when running the offline `agents/` visual-asset batch pipeline)
 
 ### One-time authentication
 
@@ -165,6 +166,9 @@ curl -fsSi -H "Origin: ${WEB_APP_URL}" \
 
 curl -fsSI "${WEB_APP_URL}"
 # Expect: HTTP 200
+
+curl -fsSI "${VITE_MEDIA_BASE_URL}/senses/editorial-v1/noun-spoon-17a8aa1a.webp" | grep -iE "HTTP/|content-type|cache-control"
+# Expect: HTTP 200, content-type: image/webp, cache-control: public, max-age=31536000, immutable
 ```
 
 Open `$WEB_APP_URL` in a browser (desktop and mobile `375px` viewport) and verify **Cooking & Kitchen → Flashcards** works end-to-end.
@@ -284,7 +288,8 @@ Every `.json` file in the directory passed to `--dir` must decode as **either** 
 - `curation_status`: `"approved"`
 - `owner_user_id`: `null`
 - `updated_at`: RFC 3339 UTC timestamp (e.g. `"2026-12-12T18:00:00Z"`)
-- `visual_icon`: valid Iconify slug (e.g. `lucide:cooking-pot`, `tabler:vocabulary`, `fluent-emoji-flat:cooking-pot`)
+- `visual_icon`: valid, existing Iconify slug in an allowlisted collection (e.g. `lucide:cooking-pot`, `tabler:vocabulary`, `fluent-emoji-flat:spoon`), locked by `apps/web/src/domains/catalog/fixtureIcons.test.ts`
+- `visual_asset` *(optional on vocabulary senses)*: portable relative WebP descriptor (`path`, `concept_key`, `alt`, `style_version`), never a full cloud URL
 
 Helper to generate opaque IDs:
 
@@ -332,3 +337,54 @@ Use `services/api/fixtures/sample_cooking/mod_spanish_cooking.json` and `service
 ### Adding new query filters (composite indexes)
 
 The local Firestore emulator runs multi-field queries without indexes, but Cloud Firestore rejects them with `FAILED_PRECONDITION`. Whenever a new API query combines `Where` filters with `OrderBy`, add the matching index to `infra/modules/firestore/indexes.tf` and apply Terraform **before** deploying the API change.
+
+---
+
+## Generating & Publishing Vocabulary Illustrations (`agents/`)
+
+Curated concrete nouns, verbs, and visual adjectives use bespoke `512×512` WebP illustrations in the locked `editorial-v1` (Modern Clean Editorial Vector) style stored in the environment's GCS media bucket. Generated binaries stay in gitignored `agents/staging/` and GCS—never commit `.webp` files to git.
+
+### 1. One-time Vertex AI API enablement
+
+```bash
+gcloud services enable aiplatform.googleapis.com --project="$GCP_PROJECT_ID"
+```
+
+### 2. Generate and review locally (no GCS upload yet)
+
+`fluencylab-visuals generate` uses Vertex AI on the `global` endpoint (`gemini-3.8-flash` for structured scene briefs + Vision QA, `gemini-3.1-flash-image` for `1:1` image generation), checkpoints progress after every sense into `agents/staging/staged.json` (auto-resuming on rerun), handles `429`/`503` backoff, and writes `agents/staging/contact-sheet.html`:
+
+```bash
+# Optional free dry-run to count senses
+(cd agents && uv run fluencylab-visuals generate \
+  --fixture ../services/api/fixtures/<topic_name>/<vocab_file>.json \
+  --dry-run)
+
+# Live generation (default $5.00 safety cap; writes only to agents/staging/)
+(cd agents && GCP_PROJECT_ID="$GCP_PROJECT_ID" GCP_REGION="$GCP_REGION" \
+  uv run fluencylab-visuals generate \
+  --fixture ../services/api/fixtures/<topic_name>/<vocab_file>.json)
+```
+
+Open `agents/staging/contact-sheet.html` in a browser to inspect every card at `144px` and `96px`. To retry any individual concept without re-running the whole fixture:
+
+```bash
+(cd agents && GCP_PROJECT_ID="$GCP_PROJECT_ID" GCP_REGION="$GCP_REGION" \
+  uv run fluencylab-visuals generate \
+  --fixture ../services/api/fixtures/<topic_name>/<vocab_file>.json \
+  --regenerate <pos:concept_slug>)
+```
+
+### 3. Publish WebPs to GCS and patch the fixture
+
+`fluencylab-visuals publish` reads `agents/staging/staged.json`, uploads approved WebPs to `gs://$MEDIA_BUCKET_NAME/senses/editorial-v1/...` with `Cache-Control: public, max-age=31536000, immutable`, updates `agents/assets/manifest.json` (for $0 concept reuse across future modules), and patches the fixture JSON with zero additional model calls:
+
+```bash
+export MEDIA_BUCKET_NAME=$(terraform -chdir="infra/envs/${ENV}" output -raw MEDIA_BUCKET_NAME)
+
+(cd agents && GCP_PROJECT_ID="$GCP_PROJECT_ID" MEDIA_BUCKET_NAME="$MEDIA_BUCKET_NAME" \
+  uv run fluencylab-visuals publish \
+  --fixture ../services/api/fixtures/<topic_name>/<vocab_file>.json)
+```
+
+Finally, run the Go and web checks (`TestCookingVocabularyFixture` + `fixtureIcons.test.ts`), then publish the patched fixture to Cloud Firestore using `cmd/publish-catalog --dry-run` and `--apply` above.
