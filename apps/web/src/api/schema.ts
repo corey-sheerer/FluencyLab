@@ -131,6 +131,13 @@ export interface components {
             target: string;
             english: string;
         };
+        /** @description Portable relative illustration for a vocabulary sense. Never a cloud URL. */
+        VisualAsset: {
+            path: string;
+            concept_key: string;
+            alt: string;
+            style_version: string;
+        };
         VocabularySense: {
             sense_id: string;
             context_tag: string;
@@ -139,6 +146,7 @@ export interface components {
             /** @enum {string} */
             frequency: "common" | "standard" | "rare";
             visual_icon: string;
+            visual_asset?: components["schemas"]["VisualAsset"] | null;
             seed_examples: components["schemas"]["SeedExample"][];
         };
         VocabularyItem: {

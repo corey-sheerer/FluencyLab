@@ -18,6 +18,7 @@ function card(id: string, prompt: string, answer: string, answerLanguage: "es" |
     exampleTarget: null,
     exampleEnglish: null,
     icon: "lucide:cooking-pot",
+    visualAsset: null,
     partOfSpeech: "noun",
     answerLanguage,
     frequency: "common",
@@ -406,6 +407,123 @@ describe("speak flashcard session", () => {
     expect(await screen.findByText("The microphone is blocked. Allow using mic in the browser to try again.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Allow using mic" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show answer" })).toBeInTheDocument();
+  });
+});
+
+describe("flashcard illustrations", () => {
+  const base = "https://media.test";
+  const path = "senses/editorial-v1/noun-pot-9c41e8a2.webp";
+
+  function illustrated(
+    prompt: string,
+    answer: string,
+    answerLanguage: "es" | "en",
+    id = "pot",
+    assetPath = path,
+  ): SessionCard {
+    return {
+      ...card(id, prompt, answer, answerLanguage),
+      visualAsset: {
+        path: assetPath,
+        conceptKey: "noun:pot",
+        alt: answer,
+        styleVersion: "editorial-v1",
+      },
+    };
+  }
+
+  function image(container: HTMLElement): HTMLImageElement | null {
+    return container.querySelector("img");
+  }
+
+  it("hides the Spanish-to-English picture until the card is revealed", async () => {
+    const user = userEvent.setup();
+    const spanishFront = illustrated("olla", "pot", "en");
+    const normal = render(
+      <FlashcardSession cards={[spanishFront]} mode="normal" onBack={() => undefined} mediaBaseUrl={base} />,
+    );
+    expect(image(normal.container)).not.toBeInTheDocument();
+    expect(screen.queryByText("pot")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /olla/ }));
+    expect(image(normal.container)).toHaveAttribute("src", `${base}/${path}`);
+    expect(image(normal.container)).toHaveAttribute("alt", "");
+    normal.unmount();
+
+    const write = render(
+      <FlashcardSession cards={[spanishFront]} mode="write" onBack={() => undefined} mediaBaseUrl={base} />,
+    );
+    expect(image(write.container)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Answer"), "pot");
+    await user.keyboard("{Enter}");
+    expect(image(write.container)).toHaveAttribute("src", `${base}/${path}`);
+    write.unmount();
+
+    const speak = render(
+      <FlashcardSession
+        cards={[spanishFront]}
+        mode="speak"
+        onBack={() => undefined}
+        mediaBaseUrl={base}
+        speech={silentSpeech("unavailable")}
+      />,
+    );
+    expect(image(speak.container)).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Show answer" }));
+    expect(image(speak.container)).toHaveAttribute("src", `${base}/${path}`);
+  });
+
+  it("shows the English-to-Spanish picture on the prompt and after reveal", async () => {
+    const user = userEvent.setup();
+    const englishFront = illustrated("pot", "olla", "es");
+    const normal = render(
+      <FlashcardSession cards={[englishFront]} mode="normal" onBack={() => undefined} mediaBaseUrl={base} />,
+    );
+    expect(image(normal.container)).toHaveAttribute("src", `${base}/${path}`);
+    await user.click(screen.getByRole("button", { name: /pot/ }));
+    expect(image(normal.container)).toHaveAttribute("src", `${base}/${path}`);
+    normal.unmount();
+
+    const write = render(
+      <FlashcardSession cards={[englishFront]} mode="write" onBack={() => undefined} mediaBaseUrl={base} />,
+    );
+    expect(image(write.container)).toHaveAttribute("src", `${base}/${path}`);
+    await user.type(screen.getByLabelText("Answer"), "olla");
+    await user.keyboard("{Enter}");
+    expect(image(write.container)).toHaveAttribute("src", `${base}/${path}`);
+    write.unmount();
+
+    const speak = render(
+      <FlashcardSession
+        cards={[englishFront]}
+        mode="speak"
+        onBack={() => undefined}
+        mediaBaseUrl={base}
+        speech={silentSpeech("unavailable")}
+      />,
+    );
+    expect(image(speak.container)).toHaveAttribute("src", `${base}/${path}`);
+    await user.click(await screen.findByRole("button", { name: "Show answer" }));
+    expect(image(speak.container)).toHaveAttribute("src", `${base}/${path}`);
+  });
+
+  it("preloads the next card illustration", () => {
+    const seen: string[] = [];
+    const nextPath = "senses/editorial-v1/noun-fork-aabbccdd.webp";
+    const next = illustrated("tenedor", "fork", "en", "fork", nextPath);
+    render(
+      <FlashcardSession
+        cards={[illustrated("olla", "pot", "en"), next]}
+        mode="normal"
+        onBack={() => undefined}
+        mediaBaseUrl={base}
+        mediaPreloader={{
+          preload(url) {
+            seen.push(url);
+          },
+        }}
+      />,
+    );
+    expect(seen).toEqual([`${base}/${path}`, `${base}/${nextPath}`]);
   });
 });
 

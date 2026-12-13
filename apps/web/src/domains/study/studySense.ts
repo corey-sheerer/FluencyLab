@@ -1,5 +1,12 @@
 export type SenseFrequency = "common" | "standard" | "rare";
 
+export interface StudyVisualAsset {
+  path: string;
+  conceptKey: string;
+  alt: string;
+  styleVersion: string;
+}
+
 export interface StudySense {
   senseId: string;
   term: string;
@@ -9,6 +16,7 @@ export interface StudySense {
   exampleTarget: string | null;
   exampleEnglish: string | null;
   icon: string;
+  visualAsset: StudyVisualAsset | null;
   frequency: SenseFrequency | null;
 }
 

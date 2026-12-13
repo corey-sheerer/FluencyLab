@@ -1,6 +1,6 @@
 # Flashcards
 
-How the flashcard study tool works in `apps/web`. This is a reference for the running app. The feature spec stays in `docs/features/03-flashcard-sessions.md`.
+How the flashcard study tool works in `apps/web`. This is a reference for the running app.
 
 The deck is built in the browser from the vocabulary resource already loaded. The app does not send the word list back to the API to choose cards, and it does not store grades or progress.
 
@@ -8,8 +8,8 @@ The deck is built in the browser from the vocabulary resource already loaded. Th
 
 1. From a module, the learner opens Flashcards for a vocabulary resource.
 2. `FlashcardsPage` loads that resource with `useVocabularyResource`, which calls `GET /v1/resources/{id}` through `apps/web/src/lib/http/request.ts`.
-3. `flashcardsFromVocabulary` turns each sense into one `Flashcard`. The term and part of speech come from the lexeme. The translation, definition, icon, first seed example, and `frequency` come from the sense.
-4. Setup stays on screen while that list is in memory. It collects the session type (Normal, Write, or Speak), which side Spanish is on, how many cards (10, 20, 30, or 40), and verbs only. Conjugate is off until the learner turns it on. It then offers Present, Preterite, Imperfect, and Future. The screen always conjugates for tú. `conjugateRegular` can also form él/ella, but setup does not ask for that person. Under How many, the screen says "Common words are more likely to appear." There is no separate frequency control.
+3. `studySensesFromVocabulary` (`apps/web/src/app/toStudySenses.ts`) turns each sense into one `StudySense`. The term and part of speech come from the lexeme. The translation, definition, fallback icon, optional `visual_asset` illustration, first seed example, and `frequency` come from the sense.
+4. Setup stays on screen while that list is in memory. It collects the session type (Normal, Write, or Speak), which side Spanish is on (Write locks Spanish to the back), how many cards (10, 20, 30, or 40), and verbs only. Conjugate is off until the learner turns it on. It then offers Present, Preterite, Imperfect, and Future, plus `tú` or `él / ella` for the grammatical person. Under How many, the screen says "Common words are more likely to appear." There is no separate frequency control.
 5. The "cards ready" count is `buildDeck` with a fixed random source, `() => 0.999`, so the number does not jump around while the learner changes setup. Start calls `buildDeck` again with `Math.random` and hands those cards to `FlashcardSession`. Both calls use the same pool and the same limit, so the count matches the session length. The cards in the session are a new draw. Nothing about the draw is written to the API.
 6. The session runs that fixed deck. Previous and Next move between cards. Leaving the session, including from the summary, returns to setup. The next Start draws a new deck. Grades exist only while the session is open.
 
@@ -17,7 +17,7 @@ The deck is built in the browser from the vocabulary resource already loaded. Th
 vocabulary resource
         │
         ▼
-flashcardsFromVocabulary   one Flashcard per sense, frequency included
+studySensesFromVocabulary  one StudySense per sense (frequency, icon, visualAsset)
         │
         ▼
 buildDeck                  filter → conjugate regulars → weighted sample
@@ -26,16 +26,19 @@ buildDeck                  filter → conjugate regulars → weighted sample
 FlashcardSession           the same deck for Normal, Write, and Speak
 ```
 
-The code lives in `apps/web/src/domains/study/`:
+The code lives in `apps/web/src/domains/study/` (with the catalog adapter in `apps/web/src/app/` and media helpers in `apps/web/src/lib/media/`):
 
 | Piece | File |
 | :--- | :--- |
-| Sense to flashcard | `flashcards.ts` |
-| Setup, conjugation, deck | `flashcardSetup.ts` |
-| Setup screen | `components/FlashcardConfig.tsx` |
-| Page and fetch | `components/FlashcardsPage.tsx` |
-| Session screen | `components/FlashcardSession.tsx` |
-| Microphone and speech recognition | `speech.ts` |
+| Catalog to `StudySense` adapter | `app/toStudySenses.ts` |
+| Sense shape and part-of-speech summary | `domains/study/studySense.ts` |
+| Setup, conjugation, weighted deck | `domains/study/deckBuilder.ts` |
+| Setup screen | `domains/study/components/FlashcardConfig.tsx` |
+| Page and fetch | `domains/study/components/FlashcardsPage.tsx` |
+| Session screen & card face | `domains/study/components/FlashcardSession.tsx`, `FlashcardFace.tsx` |
+| Editorial illustration & icon fallback | `domains/study/components/SenseVisual.tsx` |
+| Portable media URL & preloader | `lib/media/resolveMediaUrl.ts`, `lib/media/mediaPreloader.ts` |
+| Microphone and speech recognition | `domains/study/speech.ts` |
 
 ## From a vocabulary word to a card
 
@@ -48,28 +51,37 @@ term              "picar"             context_tag
 part_of_speech    verb                translation
                                       definition
                                       frequency          common | standard | rare
-                                      visual_icon
+                                      visual_icon        allowlisted Iconify fallback
+                                      visual_asset?      path, concept_key, alt, style_version
                                       seed_examples[]    target + english
 ```
 
-`flashcardsFromVocabulary` makes one `Flashcard` per sense. The card id is `sense_id`. The term and part of speech come from the lexeme. The translation, definition, icon, frequency, and first seed example come from the sense. `lexeme_id`, `context_tag`, and any later examples are not copied onto the card. Two senses of the same word become two cards, each with its own frequency, so the weighted draw and a later progress record can treat them separately.
+`studySensesFromVocabulary` makes one `StudySense` per sense. The card id is `sense_id`. The term and part of speech come from the lexeme. The translation, definition, icon, optional `visualAsset`, frequency, and first seed example come from the sense. `lexeme_id`, `context_tag`, and any later examples are not copied onto the card. Two senses of the same word become two cards, each with its own frequency, so the weighted draw and a later progress record can treat them separately.
 
-The cooking list currently stores one sense on every lexeme. A second sense is the place for a different meaning, such as `picar` as "to itch," with its own definition, example, icon, and frequency.
+The cooking list currently stores one sense on every lexeme. A second sense is the place for a different meaning, such as `picar` as "to itch," with its own definition, example, icon, illustration, and frequency.
 
 Two English names for the same meaning stay on that one sense. `picar` is one kitchen meaning whose `translation` is the string `to chop / to mince`. `batir` is `to whisk / to beat`. The schema types `translation` as one string, so the fixture has no separate gloss list yet. Write and Speak accept either full gloss from that string. The card still shows the whole string, and the session still has one card for that sense.
 
 ## Building the deck
 
-`buildDeck` is a pure function of the flashcards, the setup, and a random source. Tests pass a seeded source. The session uses `Math.random`.
+`buildDeck` is a pure function of the study senses, the setup, and a random source. Tests pass a seeded source. The session uses `Math.random`.
 
 Order of work:
 
 1. If verbs only is on, drop every card whose part of speech is not `verb`.
 2. If conjugate is off, each remaining card becomes one study card. A verb stays in the infinitive.
-3. If conjugate is on, a non-verb is still one card. A verb becomes one card per selected tense, using `conjugateRegular` for tú. Verbs in `UNSTABLE_VERBS` return no form and are counted as skipped. That set is the irregular and stem-changing verbs the local conjugator does not form. The screen says how many were left out. The conjugator does not invent those forms.
+3. If conjugate is on, a non-verb is still one card. A verb becomes one card per selected tense, using `conjugateRegular` for the chosen person (`tú` or `él / ella`). Verbs in `UNSTABLE_VERBS` return no form and are counted as skipped. That set is the irregular and stem-changing verbs the local conjugator does not form. The screen says how many were left out. The conjugator does not invent those forms.
 4. Sample without replacement until the deck has the chosen count, or until the pool is empty. The count is applied after conjugation, so a verb expanded into two tenses is two cards.
 
-Spanish on the front prompts with the Spanish term or the conjugated form and expects the English translation. Spanish on the back prompts with the English and expects the Spanish. A conjugated card keeps a `tú · Tense` detail. Each study card also keeps the sense `frequency`, so the weight below still applies after a verb is expanded.
+Spanish on the front prompts with the Spanish term or the conjugated form and expects the English translation. Spanish on the back prompts with the English and expects the Spanish. A conjugated card keeps a `tú · Tense` or `él / ella · Tense` detail. Each study card also keeps the sense `frequency` and `visualAsset`, so weighting and illustrations still apply after a verb is expanded.
+
+## Illustrations and media fallback
+
+Curated concrete nouns, verbs, and visual adjectives carry a portable `visual_asset` (`path`, `concept_key`, `alt`, `style_version`) referencing a content-hashed `512×512` WebP in the environment's media bucket. `resolveMediaUrl` joins `asset.path` with `VITE_MEDIA_BASE_URL` at render time so Firestore documents never store environment-specific bucket URLs.
+
+- **Graceful fallback:** When `visual_asset` is absent (e.g. abstract words like `paso`), `VITE_MEDIA_BASE_URL` is unset (offline dev), or the image fires `onError`, `SenseVisual` falls back cleanly to the circular `AppIcon` (`visual_icon`).
+- **Anti-spoiler visibility:** On Spanish-on-front prompts (`answerLanguage === "en"`), `SenseVisual` is omitted from the DOM until the card is flipped or graded/revealed so the picture never gives away the English translation. On Spanish-on-back prompts (`answerLanguage === "es"`), it renders immediately alongside the English prompt. Rendered `<img>` tags use `alt=""` and `aria-hidden="true"` so screen readers do not duplicate or leak English glosses.
+- **Preloading:** An injected `MediaPreloader` adapter (`browserMediaPreloader`) preloads the hidden current card (in Spanish-on-front mode) and the next card (`cards[index + 1]`) so flips and card advances feel instant.
 
 ## Frequency weights
 
@@ -94,7 +106,7 @@ A pool smaller than the count returns every card. A larger pool is cut to exactl
 
 Normal is the flip-and-grade path. Write and Speak still use their own answer controls. All three share the same deck and the same prompt/answer pair from setup.
 
-The card is a paper surface: `bg-card`, a border, a soft shadow, and padding. Its outer size stays fixed at `h-[22rem]` and `max-w-xl`, so extra answer text scrolls inside the face instead of resizing the card. On a wide screen that box is a landscape card. The icon sits on the left of the face and the prompt sits beside it. The part of speech stays secondary. A conjugated card still shows its `tú · Tense` detail.
+The card is a paper surface: `bg-card`, a border, a soft shadow, and padding. Its baseline size is `min-h-[22rem] sm:min-h-[24rem]` and `max-w-2xl`, expanding gently if extra text needs room instead of showing an inner scrollbar. When a sense has a `visual_asset` and `VITE_MEDIA_BASE_URL` is configured, `SenseVisual` renders the editorial WebP illustration inside a warm-paper frame (`size-24 sm:size-36`) and falls back to `AppIcon` on load failure or missing config. In Spanish-on-front sessions, the visual is omitted on the unrevealed prompt so it does not spoil the English translation, then revealed with the answer; in Spanish-on-back sessions, the visual and English prompt sit centered together on the front and expand into a left-aligned two-column layout beside the definition and example on reveal. The part of speech stays secondary, and a conjugated card still shows its `tú` or `él / ella · Tense` detail.
 
 The front face is the prompt. The answer is not on the page until the card is flipped. Click, tap, Enter, or Space flips it when the card has focus. Clicking the back face returns to the prompt and does not grade the card. When the learner prefers reduced motion, the faces swap with no rotation.
 
@@ -106,7 +118,7 @@ The summary counts how many cards are correct and how many are missed, and offer
 
 ## Write session
 
-Write uses the same deck, prompt, and answer as Normal, and the same landscape card. The face shows the prompt until the learner checks. Under the card, one row holds Previous, the text field, the accent button, and Next. Enter checks the field. The card does not flip.
+Write uses the same deck and landscape card, with Spanish locked to the back (**On the front** is disabled in setup) so learners always see the English prompt and illustration and practice typing Spanish. The face shows the prompt until the learner checks. Under the card, one row holds Previous, the text field, the accent button, and Next. Enter checks the field. The card does not flip.
 
 Enter compares the field with `answersMatch`: trim, collapse internal spaces, Unicode NFC, and case-insensitive. Accents and ñ stay significant, so `cafe` does not match `café`, and `Mezclas` does match `mezclas`.
 

@@ -82,3 +82,45 @@ variable "delete_protection" {
   type        = bool
   description = "Protect Firestore and Cloud Run from Terraform destroy. Enable in prod."
 }
+
+variable "media_bucket_name" {
+  type        = string
+  description = "Globally unique GCS bucket name for vocabulary illustrations."
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.media_bucket_name))
+    error_message = "media_bucket_name must be a 3-63 character lowercase DNS label."
+  }
+}
+
+variable "media_curator_principal" {
+  type        = string
+  description = "CI or curator member granted object admin on the media bucket only."
+
+  validation {
+    condition     = can(regex("^(user|group|serviceAccount):[^\\s]+$", var.media_curator_principal))
+    error_message = "media_curator_principal must be a user, group, or serviceAccount member."
+  }
+}
+
+variable "enable_media_cdn" {
+  type        = bool
+  description = "Provision Cloud CDN for illustrations. Leave false until a DNS name is ready; the load balancer has an idle cost."
+  default     = false
+}
+
+variable "media_cdn_domain" {
+  type        = string
+  description = "DNS name served by the media CDN. Required when enable_media_cdn is true."
+  default     = ""
+
+  validation {
+    condition     = var.media_cdn_domain == "" || can(regex("^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$", var.media_cdn_domain))
+    error_message = "media_cdn_domain must be empty or a lowercase DNS name."
+  }
+
+  validation {
+    condition     = !var.enable_media_cdn || var.media_cdn_domain != ""
+    error_message = "media_cdn_domain is required when enable_media_cdn is true."
+  }
+}

@@ -33,6 +33,20 @@ module "web_hosting" {
   depends_on = [module.project_services]
 }
 
+module "media_assets" {
+  source = "../../modules/media_assets"
+
+  project_id        = var.project_id
+  region            = var.region
+  env               = var.env
+  bucket_name       = var.media_bucket_name
+  cors_origins      = distinct(concat(var.cors_origins, [module.web_hosting.web_origin]))
+  curator_principal = var.media_curator_principal
+  enable_cdn        = false
+
+  depends_on = [module.project_services]
+}
+
 module "cloud_run" {
   source = "../../modules/cloud_run"
 

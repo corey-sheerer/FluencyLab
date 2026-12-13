@@ -14,6 +14,7 @@ const olla: StudySense = {
   exampleTarget: null,
   exampleEnglish: null,
   icon: "lucide:cooking-pot",
+  visualAsset: null,
   frequency: "standard",
 };
 
@@ -26,6 +27,12 @@ const mezclar: StudySense = {
   exampleTarget: null,
   exampleEnglish: null,
   icon: "lucide:blend",
+  visualAsset: {
+    path: "senses/editorial-v1/verb-mix-9c41e8a2.webp",
+    conceptKey: "verb:mix",
+    alt: "A wooden spoon stirring flour and egg",
+    styleVersion: "editorial-v1",
+  },
   frequency: "common",
 };
 
@@ -57,6 +64,7 @@ describe("flashcard setup", () => {
     expect(deck.cards[0]?.prompt).toBe("to mix");
     expect(deck.cards[0]?.detail).toBe("tú · Present");
     expect(deck.cards[0]?.frequency).toBe("common");
+    expect(deck.cards[0]?.visualAsset).toEqual(mezclar.visualAsset);
   });
 
   it("caps the deck at the chosen count", () => {

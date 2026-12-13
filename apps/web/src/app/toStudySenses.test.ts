@@ -41,5 +41,42 @@ describe("flashcards from vocabulary", () => {
     expect(cards).toHaveLength(1);
     expect(cards[0]?.frequency).toBe("rare");
     expect(cards[0]?.senseId).toBe("sense-olla");
+    expect(cards[0]?.visualAsset).toBeNull();
+  });
+
+  it("copies a portable visual asset into the study sense", () => {
+    const item = resource.body.items[0];
+    const sense = item?.senses[0];
+    if (!item || !sense) {
+      throw new Error("expected a sample sense");
+    }
+    const withAsset = {
+      ...resource,
+      body: {
+        items: [
+          {
+            ...item,
+            senses: [
+              {
+                ...sense,
+                visual_asset: {
+                  path: "senses/editorial-v1/noun-pot-9c41e8a2.webp",
+                  concept_key: "noun:pot",
+                  alt: "A deep cooking pot",
+                  style_version: "editorial-v1",
+                },
+              },
+            ],
+          },
+        ],
+      },
+    } satisfies VocabularyResource;
+
+    expect(studySensesFromVocabulary(withAsset)[0]?.visualAsset).toEqual({
+      path: "senses/editorial-v1/noun-pot-9c41e8a2.webp",
+      conceptKey: "noun:pot",
+      alt: "A deep cooking pot",
+      styleVersion: "editorial-v1",
+    });
   });
 });

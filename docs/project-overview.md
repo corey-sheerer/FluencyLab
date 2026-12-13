@@ -16,7 +16,7 @@ This path is the catalog. Work here is schema, validation, fixtures, and Firesto
 
 **Modules** group related learning resources into a category. Cooking can contain a lesson, a vocabulary list, and, later, recipes. The module stores that relationship.
 
-**Vocabulary** is the first resource type on this path. A vocabulary document holds lexemes, senses, frequency, icons, and seed examples. The cooking vocabulary fixture is the sample used to prove the catalog: create, validate, store, list, and fetch.
+**Vocabulary** is the first resource type on this path. A vocabulary document holds lexemes, senses, frequency, fallback icons, optional editorial illustrations (`visual_asset`), and seed examples. The cooking vocabulary fixture is the sample used to prove the catalog: create, validate, store, list, and fetch.
 
 Later types on this same path are `song`, `recipe`, `story`, `lesson`, and `exercise_set`. Each one is another JSON document with the shared envelope and its own body. Adding one leaves vocabulary storage as it is.
 
@@ -76,7 +76,7 @@ Content is stored in Cloud Firestore as JSON documents. New kinds of content are
 
 | Resource type | What it holds |
 | :--- | :--- |
-| `vocabulary` | Lexemes, senses, frequency, icons, and seed example sentences |
+| `vocabulary` | Lexemes, senses, frequency, fallback icons, optional editorial illustrations, and seed example sentences |
 | `song` | Parsed lyrics, line translations, and the vocabulary found in the song |
 | `recipe` | Ingredients, steps, and the vocabulary found in the recipe |
 | `story` | A graded narrative and the vocabulary found in the story |
@@ -132,6 +132,7 @@ The Go API is the only caller. A feature asks for a task. It does not carry its 
 | Spanish text analysis | Pull verbs, nouns, and other vocabulary out of Spanish text | The text service, for songs, short stories, and recipes |
 | Answer coach | Explain why a typed answer is wrong | Exercises and quizzes |
 | Content quality gate | Check a personal resource before it is promoted to the global catalog | Catalog publishing |
+| Visual asset generator *(offline batch)* | Generate style-locked `editorial-v1` WebP illustrations + Vision QA for concrete vocabulary senses, reused across resources by `concept_key` | Offline curation CLI (`agents/`, published to GCS) |
 
 ---
 

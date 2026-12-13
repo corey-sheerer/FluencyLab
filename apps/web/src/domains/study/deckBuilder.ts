@@ -1,5 +1,5 @@
 import { conjugateRegular } from "@/domains/language/conjugation";
-import type { SenseFrequency, StudySense } from "@/domains/study/studySense";
+import type { SenseFrequency, StudySense, StudyVisualAsset } from "@/domains/study/studySense";
 
 export const FLASHCARD_COUNTS = [10, 20, 30, 40] as const;
 
@@ -42,6 +42,7 @@ export interface SessionCard {
   exampleTarget: string | null;
   exampleEnglish: string | null;
   icon: string;
+  visualAsset: StudyVisualAsset | null;
   partOfSpeech: string;
   answerLanguage: "es" | "en";
   frequency: SenseFrequency | null;
@@ -119,6 +120,7 @@ function sessionCard(
     exampleTarget: sense.exampleTarget,
     exampleEnglish: sense.exampleEnglish,
     icon: sense.icon,
+    visualAsset: sense.visualAsset,
     partOfSpeech: sense.partOfSpeech,
     answerLanguage: spanishOnFront ? "en" : "es",
     frequency: sense.frequency,

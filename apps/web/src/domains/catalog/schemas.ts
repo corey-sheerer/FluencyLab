@@ -33,6 +33,13 @@ const seedExampleSchema = z.object({
   english: z.string(),
 });
 
+const visualAssetSchema = z.object({
+  path: z.string(),
+  concept_key: z.string(),
+  alt: z.string(),
+  style_version: z.string(),
+});
+
 const vocabularySenseSchema = z.object({
   sense_id: z.string(),
   context_tag: z.string(),
@@ -40,6 +47,7 @@ const vocabularySenseSchema = z.object({
   definition: z.string(),
   frequency: z.enum(["common", "standard", "rare"]),
   visual_icon: z.string(),
+  visual_asset: visualAssetSchema.nullable().optional(),
   seed_examples: z.array(seedExampleSchema),
 });
 

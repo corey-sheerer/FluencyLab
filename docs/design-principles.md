@@ -14,7 +14,7 @@ This document defines the non-negotiable architectural invariants across `apps/w
   | `Resource` | Versioned learning document (`schema_version`, envelope metadata, and typed content body). |
   | `ResourceType` | Canonical enum: `vocabulary`, `song`, `recipe`, `story`, `lesson`, `exercise_set`. Only `vocabulary` has a modeled `body` today. |
   | `Lexeme` | One target-language headword/entry with inherent part of speech and morphology. |
-  | `Sense` | One disambiguated meaning of a lexeme with translation, definition, `frequency`, icon, and seed examples. |
+  | `Sense` | One disambiguated meaning of a lexeme with translation, definition, `frequency`, fallback icon, optional portable `visual_asset`, and seed examples. |
   | `StudySense` | Normalized study-domain input mapped from any `Resource` that can feed shared study tools. |
   | `SessionCard` | Concrete prompt/answer card materialized for an active study session configuration. |
 
@@ -36,7 +36,7 @@ This document defines the non-negotiable architectural invariants across `apps/w
 
 - **Module-Scoped Portability (No Monolithic Master Dictionary):** Modules group ordered `ResourceRef` entries into self-contained, portable units. Cross-module learner progress (SRS mastery) attaches to opaque, stable IDs (`PREFIX-XXXXXXXXXXXXXXXX`, e.g. `MOD-…`, `VOCAB-…`, `LEX-…`, `SENSE-…`), never array indexes or mutable slugs.
 
-- **Disambiguate Words by Sense & Weight by Frequency:** A single `Lexeme` can hold multiple `Sense` entries within a resource. Inherent grammatical traits live once on the lexeme; translations, icons, seed examples, and a 3-tier `frequency` tag (`common`, `standard`, `rare`) live on each sense so study sessions can weight high-utility meanings without hiding rare ones.
+- **Disambiguate Words by Sense & Weight by Frequency:** A single `Lexeme` can hold multiple `Sense` entries within a resource. Inherent grammatical traits live once on the lexeme; translations, fallback icons, optional editorial `visual_asset` illustrations, seed examples, and a 3-tier `frequency` tag (`common`, `standard`, `rare`) live on each sense so study sessions can weight high-utility meanings without hiding rare ones.
 
 - **Global vs. Personal Content Lifecycle:** Every `Module` and `Resource` declares `visibility` (`global` | `personal`), `owner_user_id`, and `curation_status` (`private` | `pending_review` | `approved`). Learners can parse and study personal resources immediately; promoting a resource to `global` requires an explicit curation step passing the Vertex AI **Content Quality Gate**.
 
@@ -56,7 +56,7 @@ This document defines the non-negotiable architectural invariants across `apps/w
 
 - **Value Objects, Shared Envelopes & Rich Domain Methods:**
   - Embed a shared `Envelope` struct for common `Module`/`Resource` metadata and validation rather than repeating envelope fields across structs and mappers.
-  - Represent bounded domain invariants (`Visibility`, `ResourceType`, `CurationStatus`, `CEFRLevel`, `IconSlug`) as named Go Value Object types with `.Valid()` methods reused across `model.go` and `handler.go`.
+  - Represent bounded domain invariants (`Visibility`, `ResourceType`, `CurationStatus`, `CEFRLevel`, `IconSlug`, `VisualAsset`) as named Go Value Object types with `.Valid()` / `.Validate()` methods reused across `model.go` and `handler.go`.
   - Model lifecycle transitions (e.g., curation approval, ownership checks, attaching resources) as explicit domain methods rather than mutating raw fields in handlers.
 
 - **Self-Registering Handlers & Uniform Errors:** Each domain handler exposes `Register(mux *http.ServeMux)` and `cmd/api/routes.go` mounts domains through `Register`. Every non-2xx response serializes as RFC 7807 `ProblemDetail` (`type`, `title`, `status`, `detail`, `error_code`, optional `errors`) via `internal/platform/httperr`.
@@ -92,8 +92,8 @@ This document defines the non-negotiable architectural invariants across `apps/w
 
 - **Semantic Theme & Permissive Icon Allowlist:**
   - UI colors use semantic CSS `@theme` OKLCH tokens in `src/index.css`—never hardcoded hex literals.
-  - Icons use Iconify `prefix:name` strings restricted strictly to zero-attribution permissive collections (`lucide:*` [ISC], `tabler:*` [MIT], `fluent-emoji-flat:*` [MIT], `noto:*` [Apache-2.0], `phosphor:*` [MIT]) enforced in both Go validation and `src/components/ui/icon-allowlist.ts`. Never use `CC BY` icon sets (`twemoji:*`, `game-icons:*`).
-  - Icons render via `@iconify/react`; reserve GCS + Cloud CDN for TTS audio and custom raster artwork.
+  - Icons use Iconify `prefix:name` strings restricted strictly to zero-attribution permissive collections (`lucide:*` [ISC], `tabler:*` [MIT], `fluent-emoji-flat:*` [MIT], `noto:*` [Apache-2.0], `phosphor:*` [MIT]) enforced in Go validation, `src/components/ui/icon-allowlist.ts`, and `src/domains/catalog/fixtureIcons.test.ts` (existence check against installed Iconify collections). Never use `CC BY` icon sets (`twemoji:*`, `game-icons:*`).
+  - Icons render via `@iconify/react` as UI primitives and vocabulary fallbacks; bespoke `editorial-v1` vocabulary illustrations (`visual_asset`) live as content-hashed WebPs in GCS (with optional Cloud CDN in `prod`), referenced by portable relative paths resolved against `VITE_MEDIA_BASE_URL` and never committed as binaries in git.
 
 ---
 

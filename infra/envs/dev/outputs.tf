@@ -27,3 +27,18 @@ output "ARTIFACT_REGISTRY_URL" {
   description = "Artifact Registry Docker repository for the API image."
   value       = module.cloud_run.artifact_registry_url
 }
+
+output "VITE_MEDIA_BASE_URL" {
+  description = "Public HTTPS origin for vocabulary illustrations."
+  value       = module.media_assets.media_base_url
+}
+
+output "MEDIA_BUCKET_NAME" {
+  description = "GCS bucket that stores vocabulary illustrations."
+  value       = module.media_assets.bucket_name
+}
+
+output "MEDIA_CDN_ADDRESS" {
+  description = "Anycast address for the media CDN. Empty while CDN is off."
+  value       = module.media_assets.cdn_ip_address
+}
