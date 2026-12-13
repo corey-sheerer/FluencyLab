@@ -23,7 +23,7 @@ export function SessionSummary({
   const accuracy = cards.length === 0 ? 0 : Math.round((correct / cards.length) * 100);
 
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 py-5">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-5">
       <h2 className="font-display text-xl text-foreground">Summary</h2>
       <p className="text-base text-foreground">{accuracy}% accuracy</p>
       <p className="flex items-center gap-2 text-base text-foreground">

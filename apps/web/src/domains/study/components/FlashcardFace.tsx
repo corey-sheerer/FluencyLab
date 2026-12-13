@@ -9,10 +9,10 @@ import type { SessionGrade } from "@/domains/study/flashcardSessionReducer";
 import { cn } from "@/lib/utils";
 
 const cardShell =
-  "mx-auto w-full max-w-xl rounded-3xl border border-border bg-card shadow-[0_16px_40px_-12px_color-mix(in_oklch,var(--foreground)_18%,transparent)]";
+  "mx-auto w-full max-w-2xl rounded-3xl border border-border bg-card shadow-[0_16px_40px_-12px_color-mix(in_oklch,var(--foreground)_18%,transparent)]";
 
 const faceLayout =
-  "flex min-h-0 w-full flex-col items-center gap-3 px-4 py-4 sm:h-full sm:flex-row sm:gap-6 sm:overflow-hidden sm:px-8";
+  "flex min-h-0 w-full flex-col items-center justify-center gap-4 px-5 py-5 sm:flex-row sm:gap-7 sm:px-8 sm:py-6";
 
 export function FlashcardFace({
   card,
@@ -47,11 +47,32 @@ export function FlashcardFace({
   const body = (
     <>
       <CardVisual card={card} showVisual={showVisual} mediaBaseUrl={mediaBaseUrl} />
-      <span className="flex min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-2 py-1 text-center sm:max-h-full sm:overflow-y-auto">
-        <span className="text-sm font-medium tracking-widest text-muted-foreground uppercase">{card.partOfSpeech}</span>
-        {prompt ? <span className="text-sm text-muted-foreground">{prompt}</span> : null}
-        <h2 className="w-full max-w-full font-display text-3xl leading-tight wrap-break-word text-foreground sm:text-5xl">{shown}</h2>
-        {card.detail ? <span className="text-base text-muted-foreground">{card.detail}</span> : null}
+      <span
+        className={cn(
+          "flex min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-2 py-1 text-center",
+          showVisual && "sm:items-start sm:text-left",
+        )}
+      >
+        <span className={cn("flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5", showVisual && "sm:justify-start")}>
+          <span className="text-xs font-medium tracking-widest text-muted-foreground uppercase">{card.partOfSpeech}</span>
+          {prompt ? (
+            <>
+              <span aria-hidden="true" className="text-muted-foreground/60">
+                ·
+              </span>
+              <span className="text-sm text-muted-foreground">{prompt}</span>
+            </>
+          ) : null}
+        </span>
+        <h2
+          className={cn(
+            "w-full max-w-full font-display leading-tight wrap-break-word text-foreground",
+            showDetails ? "text-2xl sm:text-4xl" : "text-3xl sm:text-5xl",
+          )}
+        >
+          {shown}
+        </h2>
+        {card.detail ? <span className="text-sm text-muted-foreground sm:text-base">{card.detail}</span> : null}
         {note}
         {showDetails ? <CardAnswerDetails card={card} showTranslation={showTranslation} /> : null}
         {onFlip && !showDetails ? <span className="text-sm text-muted-foreground">Tap to flip</span> : null}
@@ -60,7 +81,7 @@ export function FlashcardFace({
   );
 
   return (
-    <div className={cn(cardShell, "flex min-h-[22rem] flex-col sm:h-[22rem] sm:overflow-hidden", onFlip && "[perspective:900px]")}>
+    <div className={cn(cardShell, "flex min-h-[22rem] flex-col sm:min-h-[24rem]", onFlip && "[perspective:900px]")}>
       {onFlip ? (
         <button
           type="button"
@@ -68,7 +89,7 @@ export function FlashcardFace({
           onClick={onFlip}
           onKeyDown={onKeyDown}
         >
-          <span key={turnedKey} className={cn(faceLayout, "px-0 py-0 motion-safe:[animation:card-turn_420ms_ease-out] sm:h-full sm:px-0")}>
+          <span key={turnedKey} className={cn(faceLayout, "px-0 py-0 motion-safe:[animation:card-turn_420ms_ease-out] sm:px-0 sm:py-0")}>
             {body}
           </span>
         </button>
@@ -149,8 +170,8 @@ function GradeThumb({
 
 function CardAnswerDetails({ card, showTranslation }: { card: SessionCard; showTranslation: boolean }) {
   return (
-    <span className="flex w-full flex-col gap-2 text-base text-muted-foreground">
-      {showTranslation ? <span>{card.translation}</span> : null}
+    <span className="flex w-full flex-col gap-1.5 text-sm leading-snug text-muted-foreground sm:text-[0.95rem]">
+      {showTranslation ? <span className="font-medium text-foreground/90">{card.translation}</span> : null}
       <span>{card.definition}</span>
       {card.exampleTarget ? (
         <span className="text-foreground">

@@ -16,7 +16,7 @@ export function BrowseBar({
   onNext: () => void;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-wrap gap-2">
+    <div className="mx-auto flex w-full max-w-2xl flex-wrap gap-2">
       <Button type="button" variant="outline" className="min-h-11 min-w-11 px-4" disabled={index === 0} onClick={onPrevious}>
         Previous
       </Button>
@@ -45,7 +45,7 @@ export function SpeakBar({
   onListen: () => void;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-wrap gap-2">
+    <div className="mx-auto flex w-full max-w-2xl flex-wrap gap-2">
       <Button type="button" variant="outline" className="min-h-11 min-w-11 px-4" disabled={index === 0} onClick={onPrevious}>
         Previous
       </Button>

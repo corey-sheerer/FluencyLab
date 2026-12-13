@@ -253,7 +253,7 @@ export function FlashcardSession({
   const summaryAvailable = index === cards.length - 1 && !(mode === "write" && submitLabel === "Summary");
 
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 py-5">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-5">
       <Button type="button" variant="ghost" className="min-h-11 min-w-11 w-fit gap-2 px-2" onClick={onBack}>
         <AppIcon icon="lucide:arrow-left" />
         Back to setup
