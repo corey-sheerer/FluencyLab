@@ -44,16 +44,17 @@ export function FlashcardFace({
   turnedKey?: string;
 }) {
   const prompt = reference && reference !== shown ? reference : null;
+  const expandedLayout = showVisual && showDetails;
   const body = (
     <>
       <CardVisual card={card} showVisual={showVisual} mediaBaseUrl={mediaBaseUrl} />
       <span
         className={cn(
-          "flex min-h-0 w-full min-w-0 flex-1 flex-col items-center justify-center gap-2 py-1 text-center",
-          showVisual && "sm:items-start sm:text-left",
+          "flex min-h-0 min-w-0 flex-col items-center justify-center gap-2 py-1 text-center",
+          expandedLayout ? "w-full flex-1 sm:items-start sm:text-left" : showVisual ? "w-full sm:w-auto sm:max-w-sm sm:flex-initial" : "w-full flex-1",
         )}
       >
-        <span className={cn("flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5", showVisual && "sm:justify-start")}>
+        <span className={cn("flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5", expandedLayout && "sm:justify-start")}>
           <span className="text-xs font-medium tracking-widest text-muted-foreground uppercase">{card.partOfSpeech}</span>
           {prompt ? (
             <>
