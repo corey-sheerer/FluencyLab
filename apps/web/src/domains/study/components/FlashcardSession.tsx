@@ -15,6 +15,7 @@ import {
   type GradeMap,
   type SessionGrade,
 } from "@/domains/study/flashcardSessionReducer";
+import { sharedMicPreferences, type MicPreferenceStore } from "@/domains/study/micPreferences";
 import { browserSpeech, type SpeechListener } from "@/domains/study/speech";
 import { browserTimer, type Timer } from "@/domains/study/timer";
 import { useSpeakRecognition } from "@/domains/study/useSpeakRecognition";
@@ -29,6 +30,7 @@ interface FlashcardSessionProps {
   onNewDeck?: () => void;
   speech?: SpeechListener;
   speechLocale?: string;
+  micPreferences?: MicPreferenceStore;
   timer?: Timer;
   mediaBaseUrl?: string;
   mediaPreloader?: MediaPreloader;
@@ -51,6 +53,7 @@ export function FlashcardSession({
   onNewDeck,
   speech = browserSpeech,
   speechLocale,
+  micPreferences = sharedMicPreferences(),
   timer = browserTimer,
   mediaBaseUrl = env.VITE_MEDIA_BASE_URL,
   mediaPreloader = browserMediaPreloader,
@@ -75,6 +78,7 @@ export function FlashcardSession({
     speech,
     timer,
     locale: speechLocale,
+    preferences: micPreferences,
     onContinue: (fromIndex) => {
       continueRef.current(fromIndex);
     },
@@ -327,6 +331,21 @@ export function FlashcardSession({
           total={cards.length}
           mic={speaking.mic}
           listening={speaking.listening}
+          level={speaking.level}
+          micSettings={
+            speaking.mic === "granted"
+              ? {
+                  microphones: speaking.microphones,
+                  selectedDeviceId: speaking.selectedDeviceId,
+                  activeMicLabel: speaking.activeMicLabel,
+                  boost: speaking.boost,
+                  spanishLocale: speaking.spanishLocale,
+                  onDeviceId: speaking.setDeviceId,
+                  onBoost: speaking.setBoost,
+                  onSpanishLocale: speaking.setSpanishLocale,
+                }
+              : undefined
+          }
           onPrevious={() => {
             show(index - 1);
           }}

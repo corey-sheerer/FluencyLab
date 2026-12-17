@@ -1,10 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
+import { ListeningBars } from "@/domains/study/components/FlashcardFace";
 import { FlashcardSession } from "@/domains/study/components/FlashcardSession";
 import type { SessionCard } from "@/domains/study/deckBuilder";
-import type { SpeechListener } from "@/domains/study/speech";
+import type { MicPreferenceStore, MicPreferences } from "@/domains/study/micPreferences";
+import type { SpeechListenOptions, SpeechListener } from "@/domains/study/speech";
+import { SPEAK_ACTIVE_GRACE_MS, SPEAK_ADVANCE_MS, SPEAK_IDLE_MS, SPEAK_MAX_MS } from "@/domains/study/useSpeakRecognition";
 
 function card(id: string, prompt: string, answer: string, answerLanguage: "es" | "en" = "en"): SessionCard {
   return {
@@ -408,6 +411,322 @@ describe("speak flashcard session", () => {
     expect(screen.getByRole("button", { name: "Allow using mic" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show answer" })).toBeInTheDocument();
   });
+
+  it("stops each pass once and releases the microphone when the session finishes or unmounts", async () => {
+    const clock = manualTimer();
+    let stops = 0;
+    let releases = 0;
+    const pending = ["pot"];
+    const speech: SpeechListener = {
+      microphoneState: () => Promise.resolve("granted"),
+      requestMicrophone: () => Promise.resolve("granted"),
+      release() {
+        releases += 1;
+      },
+      listen(_language, handlers) {
+        const transcript = pending.shift();
+        const session = {
+          stop() {
+            stops += 1;
+          },
+        };
+        if (transcript) {
+          queueMicrotask(() => {
+            handlers.onResult(transcript);
+          });
+        }
+        return session;
+      },
+    };
+    const view = render(
+      <FlashcardSession cards={[pot, mix]} mode="speak" onBack={() => undefined} speech={speech} timer={clock.timer} />,
+    );
+
+    expect(await screen.findByRole("heading", { name: "pot" })).toBeInTheDocument();
+    expect(stops).toBe(1);
+    await act(async () => {
+      clock.fire(SPEAK_ADVANCE_MS);
+    });
+    expect(await screen.findByRole("heading", { name: "mezclar" })).toBeInTheDocument();
+    expect(stops).toBe(1);
+    view.unmount();
+    expect(releases).toBe(1);
+
+    pending.push("pot");
+    const finished = render(
+      <FlashcardSession cards={[pot]} mode="speak" onBack={() => undefined} speech={speech} timer={clock.timer} />,
+    );
+    expect(await screen.findByRole("heading", { name: "pot" })).toBeInTheDocument();
+    await act(async () => {
+      clock.fire(SPEAK_ADVANCE_MS);
+    });
+    expect(await screen.findByText("1 correct")).toBeInTheDocument();
+    expect(releases).toBe(2);
+    finished.unmount();
+    expect(releases).toBe(3);
+  });
+
+  it("grades a matching interim transcript without waiting for a final result", async () => {
+    const clock = manualTimer();
+    render(
+      <FlashcardSession cards={[pot]} mode="speak" onBack={() => undefined} speech={interimSpeech("pot")} timer={clock.timer} />,
+    );
+
+    expect(await screen.findByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText(/You said/)).not.toBeInTheDocument();
+    await act(async () => {
+      clock.fire(SPEAK_ADVANCE_MS);
+    });
+    expect(await screen.findByText("1 correct")).toBeInTheDocument();
+  });
+
+  it("extends the timeout while speech is arriving and grades the interim text when time runs out", async () => {
+    const clock = manualTimer();
+    render(
+      <FlashcardSession cards={[pot]} mode="speak" onBack={() => undefined} speech={interimSpeech("pan")} timer={clock.timer} />,
+    );
+
+    expect(await screen.findByText("Hearing “pan”")).toBeInTheDocument();
+    expect(clock.delays()).toContain(SPEAK_ACTIVE_GRACE_MS);
+    expect(clock.delays()).toContain(SPEAK_MAX_MS);
+    expect(clock.delays()).not.toContain(SPEAK_IDLE_MS);
+    await act(async () => {
+      clock.fire(SPEAK_IDLE_MS);
+    });
+    expect(screen.queryByText("You said pan")).not.toBeInTheDocument();
+    await act(async () => {
+      clock.fire(SPEAK_ACTIVE_GRACE_MS);
+    });
+    expect(screen.getByText("You said pan")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thumbs down" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps the recall window when the meter hears noise without words", async () => {
+    const clock = manualTimer();
+    render(
+      <FlashcardSession
+        cards={[pot]}
+        mode="speak"
+        onBack={() => undefined}
+        speech={levelSpeech(0.2)}
+        timer={clock.timer}
+      />,
+    );
+
+    expect(await screen.findByRole("button", { name: "Listening…" })).toBeInTheDocument();
+    expect(clock.delays()).toContain(SPEAK_IDLE_MS);
+    expect(clock.delays()).not.toContain(SPEAK_ACTIVE_GRACE_MS);
+    await act(async () => {
+      clock.fire(SPEAK_ACTIVE_GRACE_MS);
+    });
+    expect(screen.queryByText("I didn't hear any words. Try again.")).not.toBeInTheDocument();
+    await act(async () => {
+      clock.fire(SPEAK_IDLE_MS);
+    });
+    expect(screen.getByText("I didn't hear any words. Try again.")).toBeInTheDocument();
+  });
+
+  it("explains a quiet microphone when the pass ends without words", async () => {
+    const clock = manualTimer();
+    const timed = render(
+      <FlashcardSession
+        cards={[pot]}
+        mode="speak"
+        onBack={() => undefined}
+        speech={levelSpeech(0.01)}
+        timer={clock.timer}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: "Listening…" })).toBeInTheDocument();
+    await act(async () => {
+      clock.fire(SPEAK_IDLE_MS);
+    });
+    expect(screen.getByText("Your microphone was very quiet. Check which mic is selected or turn on Mic boost.")).toBeInTheDocument();
+    timed.unmount();
+
+    render(<FlashcardSession cards={[mix]} mode="speak" onBack={() => undefined} speech={quietEnd()} />);
+    expect(await screen.findByText("Your microphone was very quiet. Check which mic is selected or turn on Mic boost.")).toBeInTheDocument();
+  });
+
+  it("saves the microphone and boost, then restarts the pass with those settings", async () => {
+    const clock = manualTimer();
+    const store = memoryPreferences();
+    const seen: SpeechListenOptions[] = [];
+    const speech: SpeechListener = {
+      microphoneState: () => Promise.resolve("granted"),
+      requestMicrophone: () => Promise.resolve("granted"),
+      listMicrophones: () => Promise.resolve([{ deviceId: "headset", label: "Arctis Nova 7" }]),
+      listen(_language, handlers, options) {
+        seen.push(typeof options === "string" || options === undefined ? {} : options);
+        handlers.onReady?.();
+        handlers.onDeviceResolved?.("Arctis Nova 7", false);
+        return { stop() {} };
+      },
+    };
+    const first = render(
+      <FlashcardSession cards={[pot]} mode="speak" onBack={() => undefined} speech={speech} timer={clock.timer} micPreferences={store} />,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Mic settings" }));
+    expect(screen.getByText("Active mic: Arctis Nova 7")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Normal" })).toHaveAttribute("aria-pressed", "true");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Microphone" }), "headset");
+    expect(store.read()).toEqual({ deviceId: "headset", boost: "normal", spanishLocale: "es-419" });
+    expect(seen.at(-1)).toMatchObject({ deviceId: "headset", boost: "normal" });
+    await user.click(screen.getByRole("button", { name: "Boost" }));
+    expect(store.read()).toEqual({ deviceId: "headset", boost: "boost", spanishLocale: "es-419" });
+    expect(seen.at(-1)).toMatchObject({ deviceId: "headset", boost: "boost" });
+    first.unmount();
+
+    render(
+      <FlashcardSession cards={[pot]} mode="speak" onBack={() => undefined} speech={speech} timer={clock.timer} micPreferences={store} />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Mic settings" }));
+    expect(screen.getByRole("button", { name: "Boost" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("clears a saved microphone when capture falls back to the default device", async () => {
+    const store = memoryPreferences({ deviceId: "gone", boost: "high", spanishLocale: "es-419" });
+    const speech: SpeechListener = {
+      microphoneState: () => Promise.resolve("granted"),
+      requestMicrophone: () => Promise.resolve("granted"),
+      listMicrophones: () => Promise.resolve([{ deviceId: "built-in", label: "Built-in" }]),
+      listen(_language, handlers) {
+        handlers.onDeviceResolved?.("Built-in", true);
+        return { stop() {} };
+      },
+    };
+    render(<FlashcardSession cards={[pot]} mode="speak" onBack={() => undefined} speech={speech} micPreferences={store} />);
+    expect(await screen.findByRole("button", { name: "Mic settings" })).toBeInTheDocument();
+    expect(store.read().deviceId).toBeNull();
+    expect(store.read().boost).toBe("high");
+  });
+
+  it("releases the microphone when the learner pauses and keeps it warm while changing cards", async () => {
+    let releases = 0;
+    const speech: SpeechListener = {
+      microphoneState: () => Promise.resolve("granted"),
+      requestMicrophone: () => Promise.resolve("granted"),
+      release() {
+        releases += 1;
+      },
+      listen() {
+        return { stop() {} };
+      },
+    };
+    const user = userEvent.setup();
+    render(<FlashcardSession cards={[pot, mix]} mode="speak" onBack={() => undefined} speech={speech} />);
+    await user.click(await screen.findByRole("button", { name: "Listening…" }));
+    expect(releases).toBe(1);
+    expect(screen.getByRole("button", { name: "Listen" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Listen" }));
+    expect(screen.getByRole("button", { name: "Listening…" })).toBeInTheDocument();
+    expect(releases).toBe(1);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(releases).toBe(1);
+  });
+
+  it("fills the microphone list after capture and when devices change", async () => {
+    let plugged = false;
+    let refresh: (() => void) | undefined;
+    const speech: SpeechListener = {
+      microphoneState: () => Promise.resolve("granted"),
+      requestMicrophone: () => Promise.resolve("granted"),
+      listMicrophones: () => Promise.resolve(plugged ? [{ deviceId: "headset", label: "Headset" }] : []),
+      watchDevices(onChange) {
+        refresh = onChange;
+        return () => {
+          refresh = undefined;
+        };
+      },
+      listen(_language, handlers) {
+        handlers.onReady?.();
+        handlers.onDeviceResolved?.("Headset", false);
+        return { stop() {} };
+      },
+    };
+    const user = userEvent.setup();
+    render(<FlashcardSession cards={[pot]} mode="speak" onBack={() => undefined} speech={speech} />);
+    await user.click(await screen.findByRole("button", { name: "Mic settings" }));
+    expect(screen.queryByRole("option", { name: "Headset" })).not.toBeInTheDocument();
+    plugged = true;
+    await act(async () => {
+      refresh?.();
+    });
+    expect(await screen.findByRole("option", { name: "Headset" })).toBeInTheDocument();
+  });
+
+  it("saves the Spanish accent and restarts a Spanish pass unless a session locale overrides it", async () => {
+    const clock = manualTimer();
+    const store = memoryPreferences();
+    const seen: SpeechListenOptions[] = [];
+    const speech: SpeechListener = {
+      microphoneState: () => Promise.resolve("granted"),
+      requestMicrophone: () => Promise.resolve("granted"),
+      listen(_language, handlers, options) {
+        seen.push(typeof options === "string" || options === undefined ? {} : options);
+        handlers.onReady?.();
+        return { stop() {} };
+      },
+    };
+    const user = userEvent.setup();
+    const spanish = card("olla", "pot", "olla", "es");
+    const saved = render(
+      <FlashcardSession cards={[spanish]} mode="speak" onBack={() => undefined} speech={speech} timer={clock.timer} micPreferences={store} />,
+    );
+    expect(await screen.findByRole("button", { name: "Listening…" })).toBeInTheDocument();
+    expect(seen.at(-1)?.locale).toBe("es-419");
+    await user.click(screen.getByRole("button", { name: "Mic settings" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Spanish accent" }), "es-MX");
+    expect(store.read().spanishLocale).toBe("es-MX");
+    expect(seen.at(-1)?.locale).toBe("es-MX");
+    saved.unmount();
+
+    seen.length = 0;
+    render(
+      <FlashcardSession
+        cards={[spanish]}
+        mode="speak"
+        onBack={() => undefined}
+        speech={speech}
+        timer={clock.timer}
+        micPreferences={store}
+        speechLocale="es-ES"
+      />,
+    );
+    expect(await screen.findByRole("button", { name: "Listening…" })).toBeInTheDocument();
+    expect(seen.at(-1)?.locale).toBe("es-ES");
+    const before = seen.length;
+    await user.click(screen.getByRole("button", { name: "Mic settings" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Spanish accent" }), "es-US");
+    expect(store.read().spanishLocale).toBe("es-US");
+    expect(seen).toHaveLength(before);
+    expect(seen.at(-1)?.locale).toBe("es-ES");
+  });
+
+  it("scales the listening bars from the live level and keeps the animation when level is omitted", async () => {
+    const { container, unmount } = render(<ListeningBars level={1} />);
+    const bars = container.querySelectorAll("[data-listen-bar]");
+    expect(bars[1]).toHaveStyle({ height: "16px" });
+    const spoken = render(<ListeningBars level={0.05} />);
+    const spokenHeight = Number.parseFloat((spoken.container.querySelectorAll("[data-listen-bar]")[1] as HTMLElement).style.height);
+    expect(spokenHeight).toBeGreaterThan(7);
+    expect(spokenHeight).toBeLessThan(16);
+    spoken.unmount();
+    expect(bars[1]?.className).toContain("motion-reduce:transition-none");
+    expect(bars[1]?.className).not.toContain("listen-level");
+    unmount();
+
+    const still = render(<ListeningBars />);
+    const animated = still.container.querySelector("[data-listen-bar]");
+    expect(animated?.className).toContain("listen-level");
+    expect(animated).not.toHaveStyle({ height: "16px" });
+    still.unmount();
+
+    render(<FlashcardSession cards={[pot]} mode="speak" onBack={() => undefined} speech={levelSpeech(1)} />);
+    const button = await screen.findByRole("button", { name: "Listening…" });
+    expect(button.querySelectorAll("[data-listen-bar]")[1]).toHaveStyle({ height: "16px" });
+  });
 });
 
 describe("flashcard illustrations", () => {
@@ -592,6 +911,82 @@ function silentListen(): SpeechListener {
     listen(_language, handlers) {
       handlers.onEnd();
       return { stop() {} };
+    },
+  };
+}
+
+function interimSpeech(transcript: string): SpeechListener {
+  return {
+    microphoneState: () => Promise.resolve("granted"),
+    requestMicrophone: () => Promise.resolve("granted"),
+    listen(_language, handlers) {
+      handlers.onReady?.();
+      handlers.onHearing(transcript);
+      return { stop() {} };
+    },
+  };
+}
+
+function levelSpeech(level: number): SpeechListener {
+  return {
+    microphoneState: () => Promise.resolve("granted"),
+    requestMicrophone: () => Promise.resolve("granted"),
+    listen(_language, handlers) {
+      handlers.onReady?.();
+      handlers.onLevel?.(level);
+      return { stop() {} };
+    },
+  };
+}
+
+function quietEnd(): SpeechListener {
+  return {
+    microphoneState: () => Promise.resolve("granted"),
+    requestMicrophone: () => Promise.resolve("granted"),
+    listen(_language, handlers) {
+      handlers.onEnd({ peakLevel: 0.01 });
+      return { stop() {} };
+    },
+  };
+}
+
+function memoryPreferences(
+  initial: MicPreferences = { deviceId: null, boost: "normal", spanishLocale: "es-419" },
+): MicPreferenceStore {
+  let current = initial;
+  return {
+    read: () => current,
+    write(next) {
+      current = next;
+    },
+  };
+}
+
+function manualTimer() {
+  let id = 0;
+  const tasks = new Map<number, { delay: number; cb: () => void }>();
+  return {
+    timer: {
+      set(callback: () => void, delay: number) {
+        id += 1;
+        tasks.set(id, { delay, cb: callback });
+        return id;
+      },
+      clear(handle: number) {
+        tasks.delete(handle);
+      },
+    },
+    delays() {
+      return [...tasks.values()].map((task) => task.delay);
+    },
+    fire(delay: number) {
+      const due = [...tasks.entries()].filter(([, task]) => task.delay === delay);
+      for (const [handle] of due) {
+        tasks.delete(handle);
+      }
+      for (const [, task] of due) {
+        task.cb();
+      }
     },
   };
 }

@@ -1,5 +1,8 @@
+import { useState } from "react";
+
 import { Button } from "@/components/ui/button";
 import { ListeningBars } from "@/domains/study/components/FlashcardFace";
+import { MicSettingsButton, MicSettingsPanel, type MicSettings } from "@/domains/study/components/MicSettingsPanel";
 import type { AnswerReading } from "@/domains/language/answerEvaluation";
 import type { FlashcardMode } from "@/domains/study/deckBuilder";
 import type { MicAccess } from "@/domains/study/speech";
@@ -32,6 +35,8 @@ export function SpeakBar({
   total,
   mic,
   listening,
+  level,
+  micSettings,
   onPrevious,
   onNext,
   onListen,
@@ -40,24 +45,39 @@ export function SpeakBar({
   total: number;
   mic: MicAccess | "checking";
   listening: boolean;
+  level?: number | null;
+  micSettings?: MicSettings;
   onPrevious: () => void;
   onNext: () => void;
   onListen: () => void;
 }) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const showSettings = mic === "granted" && micSettings !== undefined;
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-wrap gap-2">
-      <Button type="button" variant="outline" className="min-h-11 min-w-11 px-4" disabled={index === 0} onClick={onPrevious}>
-        Previous
-      </Button>
-      {mic === "unavailable" || mic === "checking" ? null : (
-        <Button type="button" className="min-h-11 min-w-11 px-4" onClick={onListen}>
-          {listening ? <ListeningBars /> : null}
-          {listening ? "Listening…" : mic === "granted" ? "Listen" : "Allow using mic"}
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" className="min-h-11 min-w-11 px-4" disabled={index === 0} onClick={onPrevious}>
+          Previous
         </Button>
-      )}
-      <Button type="button" variant="outline" className="min-h-11 min-w-11 px-4" disabled={index === total - 1} onClick={onNext}>
-        Next
-      </Button>
+        {mic === "unavailable" || mic === "checking" ? null : (
+          <Button type="button" className="min-h-11 min-w-11 px-4" onClick={onListen}>
+            {listening ? <ListeningBars level={level} /> : null}
+            {listening ? "Listening…" : mic === "granted" ? "Listen" : "Allow using mic"}
+          </Button>
+        )}
+        <Button type="button" variant="outline" className="min-h-11 min-w-11 px-4" disabled={index === total - 1} onClick={onNext}>
+          Next
+        </Button>
+        {showSettings ? (
+          <MicSettingsButton
+            open={settingsOpen}
+            onToggle={() => {
+              setSettingsOpen((current) => !current);
+            }}
+          />
+        ) : null}
+      </div>
+      {showSettings && settingsOpen ? <MicSettingsPanel {...micSettings} /> : null}
     </div>
   );
 }
