@@ -208,7 +208,7 @@ After the first deploy, only redeploy the layer(s) you changed. For full-stack r
    echo "$IMAGE_DIGEST"
    ```
 
-3. Update `image_digest` in `infra/envs/${ENV}/terraform.tfvars` with the new `sha256:...` digest and roll out Cloud Run via Terraform:
+3. Update `image_digest` in `infra/envs/${ENV}/terraform.tfvars` with the new `sha256:...` digest and roll out Cloud Run via Terraform. Speak transcription needs this apply when `infra/` changed: Terraform enables `speech.googleapis.com`, grants the API runtime service account `roles/speech.client`, and sets Cloud Run `GCP_REGION` from `var.region`. The API calls `<GCP_REGION>-speech.googleapis.com` with the wildcard recognizer `_` and model `chirp_2` (`SPEECH_MODEL`). No recognizer resource is created. Local runs without Application Default Credentials, or with `SPEECH_PROVIDER=disabled`, return `503` `speech_unavailable`, and the web app falls back to the browser recognizer.
    ```bash
    terraform -chdir="infra/envs/${ENV}" plan
    terraform -chdir="infra/envs/${ENV}" apply

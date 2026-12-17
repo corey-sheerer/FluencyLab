@@ -16,7 +16,8 @@ import {
   type SessionGrade,
 } from "@/domains/study/flashcardSessionReducer";
 import { sharedMicPreferences, type MicPreferenceStore } from "@/domains/study/micPreferences";
-import { browserSpeech, type SpeechListener } from "@/domains/study/speech";
+import { apiSpeech } from "@/domains/study/apiSpeech";
+import type { SpeechListener } from "@/domains/study/speech";
 import { browserTimer, type Timer } from "@/domains/study/timer";
 import { useSpeakRecognition } from "@/domains/study/useSpeakRecognition";
 import { env } from "@/config/env";
@@ -51,7 +52,7 @@ export function FlashcardSession({
   onBack,
   onPracticeMissed,
   onNewDeck,
-  speech = browserSpeech,
+  speech = apiSpeech,
   speechLocale,
   micPreferences = sharedMicPreferences(),
   timer = browserTimer,
@@ -370,6 +371,7 @@ export function FlashcardSession({
         mode={mode}
         nudgeReading={nudgeReading}
         listening={speaking.listening}
+        processing={speaking.processing}
         hearing={speaking.hearing}
         speechNote={speaking.speechNote}
         advancing={speaking.advancing}

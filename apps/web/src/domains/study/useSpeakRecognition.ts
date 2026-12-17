@@ -52,6 +52,7 @@ export function useSpeakRecognition({
   const [mic, setMic] = useState<MicAccess | "checking">("checking");
   const [advancing, setAdvancing] = useState(false);
   const [level, setLevel] = useState<number | null>(null);
+  const [processing, setProcessing] = useState(false);
   const [microphones, setMicrophones] = useState<readonly AudioInputDevice[]>([]);
   const [activeMicLabel, setActiveMicLabel] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<MicPreferences>(() => preferences.read());
@@ -128,6 +129,7 @@ export function useSpeakRecognition({
     clearListenTimer();
     clearReadyTimer();
     clearMaxTimer();
+    setProcessing(false);
   }
 
   function stop() {
@@ -394,8 +396,27 @@ export function useSpeakRecognition({
           if (!live()) {
             return;
           }
+          setProcessing(false);
           clearReadyTimer();
           beginIdle();
+        },
+        onBusy() {
+          if (!live() || heardFinal.current) {
+            return;
+          }
+          phase = "active";
+          clearReadyTimer();
+          clearListenTimer();
+          clearMaxTimer();
+        },
+        onProcessing() {
+          if (!live() || heardFinal.current) {
+            return;
+          }
+          clearReadyTimer();
+          clearListenTimer();
+          clearMaxTimer();
+          setProcessing(true);
         },
         onLevel(next) {
           if (!live()) {
@@ -424,6 +445,7 @@ export function useSpeakRecognition({
           if (!live()) {
             return;
           }
+          setProcessing(false);
           const trimmed = transcript.trim();
           if (!trimmed) {
             return;
@@ -478,6 +500,7 @@ export function useSpeakRecognition({
         locale: locale?.trim() || (card.answerLanguage === "es" ? chosen.spanishLocale : undefined),
         deviceId: chosen.deviceId,
         boost: chosen.boost,
+        hints: phraseHints(expected),
       },
     );
   }
@@ -522,6 +545,7 @@ export function useSpeakRecognition({
 
   return {
     listening,
+    processing,
     hearing,
     speechNote,
     mic,
@@ -540,6 +564,14 @@ export function useSpeakRecognition({
     revealMiss,
     clearAdvanceTimer,
   };
+}
+
+export function phraseHints(answer: string): string[] {
+  return answer
+    .split(/\s*(?:\/|\bor\b)\s*/i)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .slice(0, 10);
 }
 
 function uniqueTranscripts(transcript: string, alternatives: readonly string[] | undefined): string[] {

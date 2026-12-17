@@ -10,6 +10,7 @@ locals {
     "artifactregistry.googleapis.com",
     "iam.googleapis.com",
     "storage.googleapis.com",
+    "speech.googleapis.com",
   ])
 }
 

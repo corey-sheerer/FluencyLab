@@ -9,10 +9,19 @@ import (
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/middleware"
 )
 
+const speechRatePerMinute = 60
+
 func (app *application) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", app.health)
 	app.catalog.Register(mux)
+
+	speechMux := http.NewServeMux()
+	app.speech.Register(speechMux)
+	mux.Handle(
+		"POST /v1/speech/transcribe",
+		middleware.RateLimit(speechRatePerMinute, time.Minute)(speechMux),
+	)
 
 	var handler http.Handler = mux
 	handler = middleware.RateLimit(300, time.Minute)(handler)

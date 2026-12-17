@@ -62,12 +62,15 @@ export interface SpeechListenHandlers {
   onReady?: () => void;
   onLevel?: (level: number) => void;
   onDeviceResolved?: (label: string | null, fellBackToDefault: boolean) => void;
+  onBusy?: () => void;
+  onProcessing?: () => void;
 }
 
 export interface SpeechListenOptions {
   locale?: string;
   deviceId?: string | null;
   boost?: MicBoostLevel;
+  hints?: readonly string[];
 }
 
 export interface SpeechListenSession {
@@ -439,6 +442,7 @@ export function resolveSpeechListenOptions(localeOrOptions?: string | SpeechList
     locale: localeOrOptions.locale,
     deviceId: localeOrOptions.deviceId ?? null,
     boost: localeOrOptions.boost ?? "normal",
+    hints: localeOrOptions.hints,
   };
 }
 

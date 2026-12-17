@@ -9,6 +9,7 @@ export interface OpenAudioCaptureOptions {
   deviceId: string | null;
   boost: MicBoostLevel;
   onLevel?: (level: number) => void;
+  onRawLevel?: (level: number) => void;
 }
 
 export interface AudioCapture {
@@ -135,6 +136,7 @@ export function openAudioCapture(options: OpenAudioCaptureOptions): PendingAudio
       if (level > peak) {
         peak = level;
       }
+      options.onRawLevel?.(level);
       smoothed = Math.min(1, smoothed * 0.62 + level * 0.38);
       const stamp = Number.isFinite(now) ? now : Date.now();
       if (onLevel && stamp - lastEmit >= LEVEL_EMIT_MS && Math.abs(smoothed - lastEmitted) >= LEVEL_EMIT_DELTA) {

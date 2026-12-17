@@ -84,6 +84,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/speech/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Transcribes a short Speak clip with Cloud Speech-to-Text v2. */
+        post: operations["transcribeSpeech"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -185,6 +202,20 @@ export interface components {
             resource_type: "vocabulary";
         };
         Resource: components["schemas"]["VocabularyResource"];
+        TranscribeSpeechRequest: {
+            /** @description Standard base64 audio. Decoded audio must be at most 256 KB. */
+            audio_base64: string;
+            /** @description Container type, optionally with a codec parameter such as audio/webm;codecs=opus. */
+            mime_type: string;
+            /** @enum {string} */
+            language: "es-419" | "es-MX" | "es-US" | "es-ES" | "es" | "en-US" | "en";
+            /** @description Optional raw phrases that gently bias recognition. No class tokens. */
+            phrase_hints?: string[];
+        };
+        TranscribeSpeechResponse: {
+            transcript: string;
+            alternatives: string[];
+        };
         ProblemDetail: {
             type: string;
             title: string;
@@ -226,6 +257,33 @@ export interface components {
         };
         /** @description Unexpected server error. */
         InternalError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description The audio clip exceeds the 256 KB decoded limit, or the JSON body exceeds 512 KB. */
+        PayloadTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description The client exceeded the speech transcription rate limit. */
+        TooManyRequests: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description Speech transcription is disabled or the provider could not be reached. */
+        ServiceUnavailable: {
             headers: {
                 [name: string]: unknown;
             };
@@ -362,6 +420,34 @@ export interface operations {
             };
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    transcribeSpeech: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscribeSpeechRequest"];
+            };
+        };
+        responses: {
+            /** @description Transcript for the clip. Transcript may be empty when the audio is silence. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscribeSpeechResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
 }

@@ -86,6 +86,7 @@ export function SessionNotes({
   mode,
   nudgeReading,
   listening,
+  processing = false,
   hearing,
   speechNote,
   advancing,
@@ -101,6 +102,7 @@ export function SessionNotes({
   mode: FlashcardMode;
   nudgeReading: AnswerReading | null;
   listening: boolean;
+  processing?: boolean;
   hearing: string | null;
   speechNote: string | null;
   advancing: boolean;
@@ -119,7 +121,9 @@ export function SessionNotes({
       {mode === "write" && nudgeReading === "typo" ? <Status>Close. That looks like a typing error.</Status> : null}
       {mode === "write" && nudgeReading === "partial" ? <Status>Close. There is more to this answer.</Status> : null}
       {mode === "speak" && listening ? (
-        <Status>{hearing ? `Hearing “${hearing}”` : "Listening… words will appear here."}</Status>
+        <Status>
+          {processing ? "Checking…" : hearing ? `Hearing “${hearing}”` : "Listening… words will appear here."}
+        </Status>
       ) : null}
       {mode === "speak" && !listening && speechNote ? <Status>{speechNote}</Status> : null}
       {mode === "speak" && advancing ? (

@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -17,6 +18,22 @@ const (
 	// Local emulator and prod use it. Named databases such as "dev" are set
 	// with FIRESTORE_DATABASE_ID.
 	DefaultFirestoreDatabaseID = "(default)"
+
+	// DefaultGCPRegion is the local-dev fallback when GCP_REGION is unset.
+	// Cloud Run sets GCP_REGION explicitly.
+	DefaultGCPRegion = "us-central1"
+	// DefaultSpeechModel is Cloud Speech-to-Text v2 Chirp 2.
+	DefaultSpeechModel = "chirp_2"
+
+	// SpeechProviderGoogle calls Cloud Speech-to-Text.
+	SpeechProviderGoogle = "google"
+	// SpeechProviderDisabled skips the speech client.
+	SpeechProviderDisabled = "disabled"
+)
+
+var (
+	regionPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}[0-9]$`)
+	modelPattern  = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
 )
 
 // Config is the runtime configuration for the API process.
@@ -27,6 +44,9 @@ type Config struct {
 	FirestoreDatabaseID   string
 	FirestoreEmulatorHost string
 	CORSOrigins           []string
+	GCPRegion             string
+	SpeechModel           string
+	SpeechProvider        string
 }
 
 // Load reads .env when present, without overriding variables already set,
@@ -50,6 +70,28 @@ func Load() (Config, error) {
 		databaseID = DefaultFirestoreDatabaseID
 	}
 
+	region := os.Getenv("GCP_REGION")
+	if region == "" {
+		region = DefaultGCPRegion
+	}
+	if !regionPattern.MatchString(region) {
+		return Config{}, fmt.Errorf("config.Load: GCP_REGION must be a GCP region name")
+	}
+	model := os.Getenv("SPEECH_MODEL")
+	if model == "" {
+		model = DefaultSpeechModel
+	}
+	if !modelPattern.MatchString(model) {
+		return Config{}, fmt.Errorf("config.Load: SPEECH_MODEL must contain letters, digits, underscores, or hyphens")
+	}
+	provider := os.Getenv("SPEECH_PROVIDER")
+	if provider == "" {
+		provider = SpeechProviderGoogle
+	}
+	if provider != SpeechProviderGoogle && provider != SpeechProviderDisabled {
+		return Config{}, fmt.Errorf("config.Load: SPEECH_PROVIDER must be %s or %s", SpeechProviderGoogle, SpeechProviderDisabled)
+	}
+
 	cfg := Config{
 		AppEnv:                os.Getenv("APP_ENV"),
 		Port:                  port,
@@ -57,6 +99,9 @@ func Load() (Config, error) {
 		FirestoreDatabaseID:   databaseID,
 		FirestoreEmulatorHost: os.Getenv("FIRESTORE_EMULATOR_HOST"),
 		CORSOrigins:           origins,
+		GCPRegion:             region,
+		SpeechModel:           model,
+		SpeechProvider:        provider,
 	}
 	if cfg.GCPProjectID == "" {
 		return Config{}, fmt.Errorf("config.Load: GCP_PROJECT_ID is required")

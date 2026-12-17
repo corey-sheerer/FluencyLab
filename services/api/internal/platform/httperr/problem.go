@@ -38,6 +38,28 @@ func BadRequest(w http.ResponseWriter, detail string) {
 	WriteProblem(w, http.StatusBadRequest, "bad_request", "Bad Request", detail, nil)
 }
 
+// Validation responds with 400 and a field error map.
+func Validation(w http.ResponseWriter, fields map[string]string) {
+	WriteProblem(
+		w,
+		http.StatusBadRequest,
+		"validation_error",
+		"Bad Request",
+		"One or more fields failed validation.",
+		fields,
+	)
+}
+
+// PayloadTooLarge responds with 413.
+func PayloadTooLarge(w http.ResponseWriter, detail string) {
+	WriteProblem(w, http.StatusRequestEntityTooLarge, "payload_too_large", "Payload Too Large", detail, nil)
+}
+
+// Unavailable responds with 503.
+func Unavailable(w http.ResponseWriter, errorCode, detail string) {
+	WriteProblem(w, http.StatusServiceUnavailable, errorCode, "Service Unavailable", detail, nil)
+}
+
 // NotFound responds with 404.
 func NotFound(w http.ResponseWriter, detail string) {
 	WriteProblem(w, http.StatusNotFound, "not_found", "Not Found", detail, nil)

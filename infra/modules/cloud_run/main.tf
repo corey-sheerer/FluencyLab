@@ -44,6 +44,11 @@ resource "google_cloud_run_v2_service" "api" {
       }
 
       env {
+        name  = "GCP_REGION"
+        value = var.region
+      }
+
+      env {
         name  = "FIRESTORE_DATABASE_ID"
         value = var.firestore_database_id
       }

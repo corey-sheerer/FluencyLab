@@ -205,6 +205,47 @@
           }
         }
       }
+    },
+    "/v1/speech/transcribe": {
+      "post": {
+        "operationId": "transcribeSpeech",
+        "tags": ["speech"],
+        "description": "Transcribes a short Speak clip with Cloud Speech-to-Text v2.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscribeSpeechRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Transcript for the clip. Transcript may be empty when the audio is silence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscribeSpeechResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -417,6 +458,54 @@
           }
         }
       },
+      "TranscribeSpeechRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["audio_base64", "mime_type", "language"],
+        "properties": {
+          "audio_base64": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 349528,
+            "description": "Standard base64 audio. Decoded audio must be at most 256 KB."
+          },
+          "mime_type": {
+            "type": "string",
+            "description": "Container type, optionally with a codec parameter such as audio/webm;codecs=opus.",
+            "pattern": "^audio/(webm|ogg|mp4|wav)(?:;[a-zA-Z0-9.-]+=[a-zA-Z0-9.+-]+)*$"
+          },
+          "language": {
+            "type": "string",
+            "enum": ["es-419", "es-MX", "es-US", "es-ES", "es", "en-US", "en"]
+          },
+          "phrase_hints": {
+            "type": "array",
+            "maxItems": 10,
+            "description": "Optional raw phrases that gently bias recognition. No class tokens.",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        }
+      },
+      "TranscribeSpeechResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["transcript", "alternatives"],
+        "properties": {
+          "transcript": {
+            "type": "string"
+          },
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ProblemDetail": {
         "type": "object",
         "required": ["type", "title", "status", "detail", "error_code"],
@@ -460,6 +549,30 @@
       },
       "InternalError": {
         "description": "Unexpected server error.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ProblemDetail" }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "The audio clip exceeds the 256 KB decoded limit, or the JSON body exceeds 512 KB.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ProblemDetail" }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "The client exceeded the speech transcription rate limit.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ProblemDetail" }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "Speech transcription is disabled or the provider could not be reached.",
         "content": {
           "application/json": {
             "schema": { "$ref": "#/components/schemas/ProblemDetail" }

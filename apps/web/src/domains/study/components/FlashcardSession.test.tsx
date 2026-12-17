@@ -7,7 +7,7 @@ import { FlashcardSession } from "@/domains/study/components/FlashcardSession";
 import type { SessionCard } from "@/domains/study/deckBuilder";
 import type { MicPreferenceStore, MicPreferences } from "@/domains/study/micPreferences";
 import type { SpeechListenOptions, SpeechListener } from "@/domains/study/speech";
-import { SPEAK_ACTIVE_GRACE_MS, SPEAK_ADVANCE_MS, SPEAK_IDLE_MS, SPEAK_MAX_MS } from "@/domains/study/useSpeakRecognition";
+import { phraseHints, SPEAK_ACTIVE_GRACE_MS, SPEAK_ADVANCE_MS, SPEAK_IDLE_MS, SPEAK_MAX_MS } from "@/domains/study/useSpeakRecognition";
 
 function card(id: string, prompt: string, answer: string, answerLanguage: "es" | "en" = "en"): SessionCard {
   return {
@@ -294,6 +294,38 @@ describe("normal flashcard session", () => {
 });
 
 describe("speak flashcard session", () => {
+  it("shows Checking while transcription is in flight, then grades the answer", async () => {
+    const seen: SpeechListenOptions[] = [];
+    let finish = () => undefined;
+    const speech: SpeechListener = {
+      microphoneState: () => Promise.resolve("granted"),
+      requestMicrophone: () => Promise.resolve("granted"),
+      listen(_language, handlers, options) {
+        if (typeof options !== "string" && options) {
+          seen.push(options);
+        }
+        handlers.onReady?.();
+        handlers.onProcessing?.();
+        finish = () => {
+          handlers.onResult("olla");
+        };
+        return { stop() {} };
+      },
+    };
+    render(
+      <FlashcardSession
+        cards={[card("spoon", "spoon", "olla / cazuela", "es")]}
+        mode="speak"
+        onBack={() => undefined}
+        speech={speech}
+      />,
+    );
+    expect(await screen.findByText("Checking…")).toBeInTheDocument();
+    expect(seen[0]?.hints).toEqual(phraseHints("olla / cazuela"));
+    finish();
+    expect(await screen.findByText("1 correct", {}, { timeout: 3000 })).toBeInTheDocument();
+  });
+
   it("asks for the microphone, then grades a matching transcript correct", async () => {
     const user = userEvent.setup();
     render(<FlashcardSession cards={[mix]} mode="speak" onBack={() => undefined} speech={fakeSpeech(["to mix"])} />);
