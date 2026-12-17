@@ -18,6 +18,15 @@ type MalformedRequestError struct {
 	Message string
 }
 
+// BodyTooLargeError is a client body that exceeded the configured byte cap.
+type BodyTooLargeError struct {
+	Limit int64
+}
+
+func (e *BodyTooLargeError) Error() string {
+	return "request body exceeds the size limit"
+}
+
 func (e *MalformedRequestError) Error() string {
 	return e.Message
 }
@@ -42,7 +51,12 @@ func WriteJSON(w http.ResponseWriter, status int, data any) error {
 // ReadJSON decodes one JSON object from the request body.
 // Unknown fields, multiple values, and bodies over 1 MiB are rejected.
 func ReadJSON(w http.ResponseWriter, r *http.Request, dst any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	return ReadJSONLimit(w, r, dst, maxBodyBytes)
+}
+
+// ReadJSONLimit decodes one JSON object, rejecting bodies larger than maxBytes.
+func ReadJSONLimit(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 
@@ -63,6 +77,8 @@ func classifyDecodeError(err error) error {
 	var maxBytes *http.MaxBytesError
 
 	switch {
+	case errors.As(err, &maxBytes):
+		return &BodyTooLargeError{Limit: maxBytes.Limit}
 	case errors.As(err, &syntax):
 		return &MalformedRequestError{Message: "request body contains badly-formed JSON"}
 	case errors.As(err, &unmarshalType):
@@ -83,8 +99,6 @@ func classifyDecodeError(err error) error {
 		return &MalformedRequestError{
 			Message: fmt.Sprintf("request body contains unknown field %s", field),
 		}
-	case errors.As(err, &maxBytes):
-		return &MalformedRequestError{Message: "request body must not be larger than 1MB"}
 	default:
 		return &MalformedRequestError{Message: "request body contains badly-formed JSON"}
 	}

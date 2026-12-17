@@ -15,7 +15,9 @@ import {
   type GradeMap,
   type SessionGrade,
 } from "@/domains/study/flashcardSessionReducer";
-import { browserSpeech, type SpeechListener } from "@/domains/study/speech";
+import { sharedMicPreferences, type MicPreferenceStore } from "@/domains/study/micPreferences";
+import { apiSpeech } from "@/domains/study/apiSpeech";
+import type { SpeechListener } from "@/domains/study/speech";
 import { browserTimer, type Timer } from "@/domains/study/timer";
 import { useSpeakRecognition } from "@/domains/study/useSpeakRecognition";
 import { env } from "@/config/env";
@@ -29,6 +31,7 @@ interface FlashcardSessionProps {
   onNewDeck?: () => void;
   speech?: SpeechListener;
   speechLocale?: string;
+  micPreferences?: MicPreferenceStore;
   timer?: Timer;
   mediaBaseUrl?: string;
   mediaPreloader?: MediaPreloader;
@@ -49,8 +52,9 @@ export function FlashcardSession({
   onBack,
   onPracticeMissed,
   onNewDeck,
-  speech = browserSpeech,
+  speech = apiSpeech,
   speechLocale,
+  micPreferences = sharedMicPreferences(),
   timer = browserTimer,
   mediaBaseUrl = env.VITE_MEDIA_BASE_URL,
   mediaPreloader = browserMediaPreloader,
@@ -75,6 +79,7 @@ export function FlashcardSession({
     speech,
     timer,
     locale: speechLocale,
+    preferences: micPreferences,
     onContinue: (fromIndex) => {
       continueRef.current(fromIndex);
     },
@@ -327,6 +332,21 @@ export function FlashcardSession({
           total={cards.length}
           mic={speaking.mic}
           listening={speaking.listening}
+          level={speaking.level}
+          micSettings={
+            speaking.mic === "granted"
+              ? {
+                  microphones: speaking.microphones,
+                  selectedDeviceId: speaking.selectedDeviceId,
+                  activeMicLabel: speaking.activeMicLabel,
+                  boost: speaking.boost,
+                  spanishLocale: speaking.spanishLocale,
+                  onDeviceId: speaking.setDeviceId,
+                  onBoost: speaking.setBoost,
+                  onSpanishLocale: speaking.setSpanishLocale,
+                }
+              : undefined
+          }
           onPrevious={() => {
             show(index - 1);
           }}
@@ -351,6 +371,7 @@ export function FlashcardSession({
         mode={mode}
         nudgeReading={nudgeReading}
         listening={speaking.listening}
+        processing={speaking.processing}
         hearing={speaking.hearing}
         speechNote={speaking.speechNote}
         advancing={speaking.advancing}

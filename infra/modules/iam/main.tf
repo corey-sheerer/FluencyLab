@@ -3,6 +3,7 @@ locals {
     "roles/datastore.user",
     "roles/logging.logWriter",
     "roles/monitoring.metricWriter",
+    "roles/speech.client",
   ])
 }
 

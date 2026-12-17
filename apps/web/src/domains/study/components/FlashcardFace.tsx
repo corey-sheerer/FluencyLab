@@ -109,18 +109,34 @@ export function FlashcardFace({
   );
 }
 
-export function ListeningBars() {
+const LISTEN_BAR_SCALES = [0.62, 1, 0.78] as const;
+const LISTEN_BAR_MIN_PX = 4;
+const LISTEN_BAR_MAX_PX = 16;
+
+export function ListeningBars({ level }: { level?: number | null }) {
+  const live = typeof level === "number";
   return (
-    <span className="flex h-4 items-center gap-1" aria-hidden="true">
-      {[0, 150, 300].map((delay) => (
+    <span className="flex h-4 items-end gap-1" data-listening-bars="" aria-hidden="true">
+      {LISTEN_BAR_SCALES.map((scale, index) => (
         <span
-          key={delay}
-          className="h-4 w-1 origin-center rounded-full bg-current motion-safe:[animation:listen-level_900ms_ease-in-out_infinite]"
-          style={{ animationDelay: `${delay}ms` }}
+          key={scale}
+          data-listen-bar=""
+          className={
+            live
+              ? "w-1 origin-bottom rounded-full bg-current motion-safe:transition-[height] motion-safe:duration-150 motion-reduce:transition-none"
+              : "h-4 w-1 origin-center rounded-full bg-current motion-safe:[animation:listen-level_900ms_ease-in-out_infinite]"
+          }
+          style={live ? { height: `${listenBarHeight(level, scale)}px` } : { animationDelay: `${index * 150}ms` }}
         />
       ))}
     </span>
   );
+}
+
+function listenBarHeight(level: number, scale: number): number {
+  const raw = Math.min(1, Math.max(0, level));
+  const curved = Math.min(1, Math.pow(raw * 4.5, 0.7));
+  return LISTEN_BAR_MIN_PX + (LISTEN_BAR_MAX_PX - LISTEN_BAR_MIN_PX) * Math.min(1, curved * scale);
 }
 
 function CardVisual({

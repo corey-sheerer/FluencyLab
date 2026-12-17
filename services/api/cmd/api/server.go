@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/catalog"
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/speech"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/config"
 )
 
@@ -19,15 +20,16 @@ type application struct {
 	config  config.Config
 	logger  *slog.Logger
 	catalog *catalog.Handler
+	speech  *speech.Handler
 }
 
 func (app *application) serve() error {
 	server := &http.Server{
 		Addr:              ":" + app.config.Port,
 		Handler:           app.routes(),
-		ReadTimeout:       5 * time.Second,
+		ReadTimeout:       15 * time.Second,
 		ReadHeaderTimeout: 2 * time.Second,
-		WriteTimeout:      10 * time.Second,
+		WriteTimeout:      25 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 
