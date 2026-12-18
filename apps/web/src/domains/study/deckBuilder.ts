@@ -1,5 +1,5 @@
 import { conjugateRegular } from "@/domains/language/conjugation";
-import type { SenseFrequency, StudySense, StudyVisualAsset } from "@/domains/study/studySense";
+import type { SenseFrequency, StudySense, StudySubtopic, StudyVisualAsset } from "@/domains/study/studySense";
 
 export const FLASHCARD_COUNTS = [10, 20, 30, 40] as const;
 
@@ -24,6 +24,7 @@ export type SpanishSide = "front" | "back";
 export interface FlashcardSetup {
   mode: FlashcardMode;
   count: FlashcardCount;
+  subtopicIds?: readonly string[];
   verbsOnly: boolean;
   conjugate: boolean;
   tenses: readonly FlashcardTense[];
@@ -53,12 +54,35 @@ export interface BuiltDeck {
   skipped: number;
 }
 
+export function filterSensesBySubtopics(
+  senses: readonly StudySense[],
+  subtopics: readonly StudySubtopic[],
+  selectedSubtopicIds?: readonly string[],
+): readonly StudySense[] {
+  if (!selectedSubtopicIds || selectedSubtopicIds.length === 0) {
+    return senses;
+  }
+  const selected = new Set(selectedSubtopicIds);
+  const allowed = new Set<string>();
+  for (const subtopic of subtopics) {
+    if (!selected.has(subtopic.subtopicId)) {
+      continue;
+    }
+    for (const senseId of subtopic.senseIds) {
+      allowed.add(senseId);
+    }
+  }
+  return senses.filter((sense) => allowed.has(sense.senseId));
+}
+
 export function buildDeck(
   senses: readonly StudySense[],
   setup: FlashcardSetup,
   random: () => number = Math.random,
+  subtopics: readonly StudySubtopic[] = [],
 ): BuiltDeck {
-  const pool = setup.verbsOnly ? senses.filter((sense) => sense.partOfSpeech === "verb") : senses;
+  const scoped = filterSensesBySubtopics(senses, subtopics, setup.subtopicIds);
+  const pool = setup.verbsOnly ? scoped.filter((sense) => sense.partOfSpeech === "verb") : scoped;
   const tenses = setup.conjugate ? setup.tenses : [];
   if (setup.conjugate && tenses.length === 0) {
     return { cards: [], skipped: 0 };

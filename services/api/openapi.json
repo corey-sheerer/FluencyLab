@@ -392,6 +392,21 @@
         },
         "additionalProperties": false
       },
+      "VocabularySubtopic": {
+        "type": "object",
+        "description": "Thematic grouping of vocabulary senses within a resource, referenced by stable sense_id.",
+        "required": ["subtopic_id", "title", "sense_ids"],
+        "properties": {
+          "subtopic_id": { "type": "string" },
+          "title": { "type": "string" },
+          "sense_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" }
+          }
+        },
+        "additionalProperties": false
+      },
       "VocabularyBody": {
         "type": "object",
         "required": ["items"],
@@ -399,6 +414,10 @@
           "items": {
             "type": "array",
             "items": { "$ref": "#/components/schemas/VocabularyItem" }
+          },
+          "subtopics": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/VocabularySubtopic" }
           }
         },
         "additionalProperties": false

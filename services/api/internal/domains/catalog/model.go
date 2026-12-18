@@ -243,7 +243,15 @@ func (r Resource) MarshalJSON() ([]byte, error) {
 
 // VocabularyBody is the typed content of a vocabulary resource.
 type VocabularyBody struct {
-	Items []VocabularyItem `json:"items"`
+	Items     []VocabularyItem     `json:"items"`
+	Subtopics []VocabularySubtopic `json:"subtopics,omitempty" firestore:"subtopics,omitempty"`
+}
+
+// VocabularySubtopic groups vocabulary senses under a thematic label.
+type VocabularySubtopic struct {
+	SubtopicID string   `json:"subtopic_id" firestore:"subtopic_id"`
+	Title      string   `json:"title" firestore:"title"`
+	SenseIDs   []string `json:"sense_ids" firestore:"sense_ids"`
 }
 
 // VocabularyItem is one headword and the senses taught with it.
@@ -345,13 +353,15 @@ func (r Resource) Validate() error {
 	}
 	var body VocabularyBody
 	if decodeJSONValue(v, "body", r.Body, &body) {
-		validateVocabulary(v, body.Items)
+		validateVocabulary(v, body)
 	}
 	return validationResult(v)
 }
 
-func validateVocabulary(v *validator.Validator, items []VocabularyItem) {
+func validateVocabulary(v *validator.Validator, body VocabularyBody) {
+	items := body.Items
 	v.Check(len(items) > 0, "body.items", "must include at least one item")
+	knownSenses := make(map[string]struct{}, len(items))
 	for i, item := range items {
 		prefix := indexed("body.items", i)
 		v.Check(catalogIDPattern.MatchString(item.LexemeID), prefix+".lexeme_id", "must match PREFIX-XXXXXXXXXXXXXXXX")
@@ -360,6 +370,40 @@ func validateVocabulary(v *validator.Validator, items []VocabularyItem) {
 		v.Check(len(item.Senses) > 0, prefix+".senses", "must include at least one sense")
 		for j, sense := range item.Senses {
 			sense.validate(v, indexed(prefix+".senses", j))
+			if catalogIDPattern.MatchString(sense.SenseID) {
+				knownSenses[sense.SenseID] = struct{}{}
+			}
+		}
+	}
+	validateSubtopics(v, body.Subtopics, knownSenses)
+}
+
+func validateSubtopics(v *validator.Validator, subtopics []VocabularySubtopic, knownSenses map[string]struct{}) {
+	seenSubtopics := make(map[string]struct{}, len(subtopics))
+	for i, subtopic := range subtopics {
+		prefix := indexed("body.subtopics", i)
+		idValid := catalogIDPattern.MatchString(subtopic.SubtopicID)
+		v.Check(idValid, prefix+".subtopic_id", "must match PREFIX-XXXXXXXXXXXXXXXX")
+		if idValid {
+			_, duplicate := seenSubtopics[subtopic.SubtopicID]
+			v.Check(!duplicate, prefix+".subtopic_id", "must be unique within body.subtopics")
+			seenSubtopics[subtopic.SubtopicID] = struct{}{}
+		}
+		trimmedTitle := strings.TrimSpace(subtopic.Title)
+		v.Check(trimmedTitle != "" && trimmedTitle == subtopic.Title, prefix+".title", "must be a trimmed non-empty title")
+		v.Check(len(subtopic.SenseIDs) > 0, prefix+".sense_ids", "must include at least one sense_id")
+		seenSenses := make(map[string]struct{}, len(subtopic.SenseIDs))
+		for j, senseID := range subtopic.SenseIDs {
+			senseField := indexed(prefix+".sense_ids", j)
+			if !catalogIDPattern.MatchString(senseID) {
+				v.Check(false, senseField, "must match PREFIX-XXXXXXXXXXXXXXXX")
+				continue
+			}
+			_, exists := knownSenses[senseID]
+			v.Check(exists, senseField, "must reference a sense_id in body.items")
+			_, duplicate := seenSenses[senseID]
+			v.Check(!duplicate, senseField, "must not duplicate a sense_id in the same subtopic")
+			seenSenses[senseID] = struct{}{}
 		}
 	}
 }

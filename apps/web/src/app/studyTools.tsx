@@ -1,11 +1,12 @@
 import type { ComponentType } from "react";
 
 import { FlashcardsPage } from "@/domains/study/components/FlashcardsPage";
-import type { StudySense } from "@/domains/study/studySense";
+import type { StudySense, StudySubtopic } from "@/domains/study/studySense";
 
 export interface StudyToolProps {
   title: string;
   senses: readonly StudySense[];
+  subtopics?: readonly StudySubtopic[];
   pending: boolean;
   error: string | null;
   onRetry: () => void;

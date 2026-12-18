@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 
-import { Button } from "@/components/ui/button";
 import { AppIcon } from "@/components/ui/AppIcon";
+import { Button } from "@/components/ui/button";
+import { SubtopicFilter } from "@/domains/study/components/SubtopicFilter";
+import { VerbOptionsFieldset } from "@/domains/study/components/VerbOptionsFieldset";
 import {
   buildDeck,
+  filterSensesBySubtopics,
   FLASHCARD_COUNTS,
-  FLASHCARD_PERSONS,
-  FLASHCARD_TENSES,
   type FlashcardCount,
   type FlashcardMode,
   type FlashcardPerson,
@@ -15,12 +16,13 @@ import {
   type SessionCard,
   type SpanishSide,
 } from "@/domains/study/deckBuilder";
-import { vocabularySummary, type StudySense } from "@/domains/study/studySense";
+import { vocabularySummary, type StudySense, type StudySubtopic } from "@/domains/study/studySense";
 import { cn } from "@/lib/utils";
 
 interface FlashcardConfigProps {
   title: string;
   cards: readonly StudySense[];
+  subtopics?: readonly StudySubtopic[];
   onBack: () => void;
   onStart: (cards: readonly SessionCard[], setup: FlashcardSetup) => void;
 }
@@ -38,46 +40,85 @@ const SPANISH_SIDES: readonly { id: SpanishSide; label: string; detail: string }
   { id: "back", label: "On the back", detail: "See English first." },
 ];
 
-export function FlashcardConfig({ title, cards, onBack, onStart }: FlashcardConfigProps) {
+export function FlashcardConfig({ title, cards, subtopics = [], onBack, onStart }: FlashcardConfigProps) {
   const [mode, setMode] = useState<FlashcardMode>("normal");
   const [spanishSide, setSpanishSide] = useState<SpanishSide>("front");
   const [count, setCount] = useState<FlashcardCount>(10);
+  const [selectedSubtopicId, setSelectedSubtopicId] = useState<string | null>(null);
   const [verbsOnly, setVerbsOnly] = useState(false);
   const [conjugate, setConjugate] = useState(false);
   const [tenses, setTenses] = useState<readonly FlashcardTense[]>([]);
   const [person, setPerson] = useState<FlashcardPerson>("tu");
 
+  const selectedSubtopicIds = useMemo(
+    () => (selectedSubtopicId ? [selectedSubtopicId] : []),
+    [selectedSubtopicId],
+  );
+  const filteredCards = useMemo(
+    () => filterSensesBySubtopics(cards, subtopics, selectedSubtopicIds),
+    [cards, subtopics, selectedSubtopicIds],
+  );
+  const verbCount = useMemo(
+    () => filteredCards.filter((card) => card.partOfSpeech === "verb").length,
+    [filteredCards],
+  );
+
   const writeForcesBack = mode === "write";
   const effectiveSpanishSide: SpanishSide = writeForcesBack ? "back" : spanishSide;
+  const effectiveVerbsOnly = verbCount > 0 && verbsOnly;
+  const effectiveConjugate = verbCount > 0 && conjugate;
 
   const setup = useMemo(
-    () => ({ mode, count, verbsOnly, conjugate, tenses, person, spanishSide: effectiveSpanishSide }),
-    [mode, count, verbsOnly, conjugate, tenses, person, effectiveSpanishSide],
+    () => ({
+      mode,
+      count,
+      subtopicIds: selectedSubtopicIds,
+      verbsOnly: effectiveVerbsOnly,
+      conjugate: effectiveConjugate,
+      tenses,
+      person,
+      spanishSide: effectiveSpanishSide,
+    }),
+    [mode, count, selectedSubtopicIds, effectiveVerbsOnly, effectiveConjugate, tenses, person, effectiveSpanishSide],
   );
-  const deck = useMemo(() => buildDeck(cards, setup, () => 0.999), [cards, setup]);
+  const deck = useMemo(() => buildDeck(cards, setup, () => 0.999, subtopics), [cards, setup, subtopics]);
 
   function toggleTense(tense: FlashcardTense) {
     setTenses((current) => (current.includes(tense) ? current.filter((item) => item !== tense) : [...current, tense]));
   }
 
-  const verbCount = cards.filter((card) => card.partOfSpeech === "verb").length;
-  const summary = vocabularySummary(cards);
+  const summary = vocabularySummary(filteredCards);
   const breakdown = summary.parts.map((part) => `${part.count} ${part.label}`).join(", ");
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-5">
-      <Button type="button" variant="ghost" className="min-h-11 min-w-11 w-fit gap-2 px-2" onClick={onBack}>
-        <AppIcon icon="lucide:arrow-left" />
-        Back to module
-      </Button>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-5">
+      <section className="flex flex-col gap-4 border-b border-border pb-5">
+        <div className="flex items-start gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="Back to module"
+            className="min-h-11 min-w-11 shrink-0"
+            onClick={onBack}
+          >
+            <AppIcon icon="lucide:arrow-left" />
+          </Button>
+          <div className="flex min-w-0 flex-col gap-0.5 pt-0.5">
+            <h2 className="font-display text-xl leading-snug text-foreground">{title}</h2>
+            <p className="text-sm text-muted-foreground">
+              {summary.total === 1 ? "1 word" : `${summary.total} words`}
+              {breakdown.length > 0 ? `: ${breakdown}` : ""}
+            </p>
+          </div>
+        </div>
 
-      <section className="flex flex-col gap-1">
-        <h2 className="font-display text-xl text-foreground">Set up</h2>
-        <p className="text-base text-muted-foreground">{title}</p>
-        <p className="text-sm text-foreground">
-          {summary.total === 1 ? "1 word" : `${summary.total} words`}
-          {breakdown.length > 0 ? `: ${breakdown}` : ""}
-        </p>
+        <SubtopicFilter
+          cards={cards}
+          subtopics={subtopics}
+          selectedId={selectedSubtopicId}
+          onSelect={setSelectedSubtopicId}
+        />
       </section>
 
       <fieldset className={sectionClass}>
@@ -158,90 +199,27 @@ export function FlashcardConfig({ title, cards, onBack, onStart }: FlashcardConf
         <p className="text-sm text-muted-foreground">Common words are more likely to appear.</p>
       </fieldset>
 
-      <fieldset className={sectionClass}>
-        <legend className="bg-background px-1 text-sm font-medium text-foreground">Verbs</legend>
-        <label className="flex min-h-11 cursor-pointer items-center gap-3">
-          <input
-            type="checkbox"
-            className="size-5 accent-primary"
-            checked={verbsOnly}
-            onChange={() => {
-              setVerbsOnly((current) => !current);
-            }}
-          />
-          <span className="flex flex-col">
-            <span className="text-base font-medium text-foreground">Verbs only</span>
-            <span className="text-sm text-muted-foreground">
-              {verbCount === 1 ? "1 verb in this list" : `${verbCount} verbs in this list`}
-            </span>
-          </span>
-        </label>
-
-        <label className="flex min-h-11 cursor-pointer items-center gap-3">
-          <input
-            type="checkbox"
-            className="size-5 accent-primary"
-            checked={conjugate}
-            onChange={() => {
-              const next = !conjugate;
-              setConjugate(next);
-              if (next && tenses.length === 0) {
-                setTenses(["present"]);
-              }
-            }}
-          />
-          <span className="flex flex-col">
-            <span className="text-base font-medium text-foreground">Conjugate verbs</span>
-            <span className="text-sm text-muted-foreground">Off, the card shows the infinitive, such as mezclar.</span>
-          </span>
-        </label>
-
-        {conjugate ? (
-          <fieldset className="flex flex-col gap-3">
-            <legend className="text-sm font-medium text-foreground">Tenses</legend>
-            <p className="text-sm text-muted-foreground">Choose the forms and the person to practice.</p>
-            <div className="grid grid-cols-2 gap-2">
-              {FLASHCARD_PERSONS.map((item) => (
-                <Button
-                  key={item.id}
-                  type="button"
-                  variant="outline"
-                  aria-pressed={person === item.id}
-                  className={cn("min-h-11 min-w-11", person === item.id && "border-primary bg-accent")}
-                  onClick={() => {
-                    setPerson(item.id);
-                  }}
-                >
-                  {item.label}
-                </Button>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {FLASHCARD_TENSES.map((tense) => (
-                <label key={tense.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-1">
-                  <input
-                    type="checkbox"
-                    className="size-5 accent-primary"
-                    checked={tenses.includes(tense.id)}
-                    onChange={() => {
-                      toggleTense(tense.id);
-                    }}
-                  />
-                  <span className="text-base text-foreground">{tense.label}</span>
-                </label>
-              ))}
-            </div>
-            {tenses.length === 0 ? <p className="text-sm text-muted-foreground">Choose a tense to build cards.</p> : null}
-            {deck.skipped > 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {deck.skipped === 1
-                  ? "1 verb was left out because its conjugated form is not generated yet."
-                  : `${deck.skipped} verbs were left out because their conjugated forms are not generated yet.`}
-              </p>
-            ) : null}
-          </fieldset>
-        ) : null}
-      </fieldset>
+      <VerbOptionsFieldset
+        verbCount={verbCount}
+        hasSubtopicFilter={selectedSubtopicIds.length > 0}
+        verbsOnly={effectiveVerbsOnly}
+        conjugate={effectiveConjugate}
+        tenses={tenses}
+        person={person}
+        skipped={deck.skipped}
+        onToggleVerbsOnly={() => {
+          setVerbsOnly((current) => !current);
+        }}
+        onToggleConjugate={() => {
+          const next = !conjugate;
+          setConjugate(next);
+          if (next && tenses.length === 0) {
+            setTenses(["present"]);
+          }
+        }}
+        onSelectPerson={setPerson}
+        onToggleTense={toggleTense}
+      />
 
       <div className="flex flex-col items-start gap-3">
         <p className="text-sm text-muted-foreground">
@@ -252,7 +230,7 @@ export function FlashcardConfig({ title, cards, onBack, onStart }: FlashcardConf
           className="min-h-11 min-w-11 px-4"
           disabled={deck.cards.length === 0}
           onClick={() => {
-            onStart(buildDeck(cards, setup).cards, setup);
+            onStart(buildDeck(cards, setup, Math.random, subtopics).cards, setup);
           }}
         >
           Start

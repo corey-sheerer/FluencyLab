@@ -20,6 +20,12 @@ export interface StudySense {
   frequency: SenseFrequency | null;
 }
 
+export interface StudySubtopic {
+  subtopicId: string;
+  title: string;
+  senseIds: readonly string[];
+}
+
 const PART_ORDER = ["noun", "verb", "adjective", "adverb", "other"] as const;
 
 const PART_LABELS: Record<string, readonly [string, string]> = {

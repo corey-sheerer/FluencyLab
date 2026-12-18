@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import type { StudySense } from "@/domains/study/studySense";
+import type { StudySense, StudySubtopic } from "@/domains/study/studySense";
 import { FlashcardConfig } from "@/domains/study/components/FlashcardConfig";
 
 const olla: StudySense = {
@@ -77,5 +77,75 @@ describe("flashcard setup screen", () => {
     await user.click(screen.getByRole("button", { name: /Normal/i }));
     expect(front).toBeEnabled();
     expect(front).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("hides subtopics when none are defined", () => {
+    render(<FlashcardConfig title="Cooking & Kitchen" cards={[olla, mezclar]} onBack={() => undefined} onStart={() => undefined} />);
+    expect(screen.queryByRole("group", { name: "Subtopics" })).not.toBeInTheDocument();
+  });
+
+  it("switches single-select subtopics and guards verb options when no verbs match", async () => {
+    const user = userEvent.setup();
+    const onStart = vi.fn();
+    const ajo: StudySense = { ...olla, senseId: "ajo", term: "ajo", translation: "garlic" };
+    const receta: StudySense = { ...olla, senseId: "receta", term: "receta", translation: "recipe" };
+    const subtopics: StudySubtopic[] = [
+      { subtopicId: "sub-food", title: "Food & Ingredients", senseIds: ["ajo"] },
+      { subtopicId: "sub-kitchenware", title: "Kitchenware", senseIds: ["olla"] },
+      { subtopicId: "sub-prep", title: "Cooking & Prep", senseIds: ["mezclar"] },
+    ];
+
+    render(
+      <FlashcardConfig
+        title="Cooking & Kitchen"
+        cards={[olla, ajo, mezclar, receta]}
+        subtopics={subtopics}
+        onBack={() => undefined}
+        onStart={onStart}
+      />,
+    );
+
+    const allButton = screen.getByRole("button", { name: /^All/i });
+    const foodButton = screen.getByRole("button", { name: /^Food & Ingredients/i });
+    const kitchenwareButton = screen.getByRole("button", { name: /^Kitchenware/i });
+    const verbsOnlyCheckbox = screen.getByRole("checkbox", { name: /Verbs only/i });
+    const conjugateCheckbox = screen.getByRole("checkbox", { name: /Conjugate verbs/i });
+
+    expect(allButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("4 cards ready")).toBeInTheDocument();
+
+    // Enable Verbs only first, then switch to a noun-only subtopic: verb options disable cleanly without yielding 0 cards.
+    await user.click(verbsOnlyCheckbox);
+    expect(verbsOnlyCheckbox).toBeChecked();
+    expect(screen.getByText("1 card ready")).toBeInTheDocument();
+
+    await user.click(kitchenwareButton);
+    expect(allButton).toHaveAttribute("aria-pressed", "false");
+    expect(kitchenwareButton).toHaveAttribute("aria-pressed", "true");
+    expect(verbsOnlyCheckbox).toBeDisabled();
+    expect(verbsOnlyCheckbox).not.toBeChecked();
+    expect(conjugateCheckbox).toBeDisabled();
+    expect(screen.getByText("No verbs in this subtopic")).toBeInTheDocument();
+    expect(screen.getByText("1 card ready")).toBeInTheDocument();
+
+    // Selecting Food & Ingredients replaces Kitchenware (single-select).
+    await user.click(foodButton);
+    expect(kitchenwareButton).toHaveAttribute("aria-pressed", "false");
+    expect(foodButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("1 card ready")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(onStart).toHaveBeenCalledTimes(1);
+    const [cards, setup] = onStart.mock.calls[0] ?? [];
+    expect(cards?.map((card: { id: string }) => card.id)).toEqual(["ajo"]);
+    expect(setup?.subtopicIds).toEqual(["sub-food"]);
+    expect(setup?.verbsOnly).toBe(false);
+
+    // Tapping the active subtopic again returns to All and restores verb controls.
+    await user.click(foodButton);
+    expect(allButton).toHaveAttribute("aria-pressed", "true");
+    expect(foodButton).toHaveAttribute("aria-pressed", "false");
+    expect(verbsOnlyCheckbox).toBeEnabled();
+    expect(verbsOnlyCheckbox).toBeChecked();
   });
 });

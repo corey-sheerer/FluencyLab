@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { VocabularyResource } from "@/domains/catalog/schemas";
-import { studySensesFromVocabulary } from "@/app/toStudySenses";
+import { studySensesFromVocabulary, studySubtopicsFromVocabulary } from "@/app/toStudySenses";
 
 const resource = {
   schema_version: "1.0",
@@ -78,5 +78,31 @@ describe("flashcards from vocabulary", () => {
       alt: "A deep cooking pot",
       styleVersion: "editorial-v1",
     });
+  });
+
+  it("maps optional subtopics into study subtopics", () => {
+    expect(studySubtopicsFromVocabulary(resource)).toEqual([]);
+
+    const withSubtopics = {
+      ...resource,
+      body: {
+        ...resource.body,
+        subtopics: [
+          {
+            subtopic_id: "SUB-1",
+            title: "Kitchenware",
+            sense_ids: ["sense-olla"],
+          },
+        ],
+      },
+    } satisfies VocabularyResource;
+
+    expect(studySubtopicsFromVocabulary(withSubtopics)).toEqual([
+      {
+        subtopicId: "SUB-1",
+        title: "Kitchenware",
+        senseIds: ["sense-olla"],
+      },
+    ]);
   });
 });
