@@ -58,6 +58,12 @@ const vocabularyItemSchema = z.object({
   senses: z.array(vocabularySenseSchema),
 });
 
+const vocabularySubtopicSchema = z.object({
+  subtopic_id: z.string(),
+  title: z.string(),
+  sense_ids: z.array(z.string()),
+});
+
 export const vocabularyResourceSchema = z.object({
   schema_version: z.literal("1.0"),
   id: z.string(),
@@ -71,6 +77,7 @@ export const vocabularyResourceSchema = z.object({
   visual_icon: z.string(),
   body: z.object({
     items: z.array(vocabularyItemSchema),
+    subtopics: z.array(vocabularySubtopicSchema).optional(),
   }),
   updated_at: z.string(),
 }) satisfies z.ZodType<components["schemas"]["VocabularyResource"]>;

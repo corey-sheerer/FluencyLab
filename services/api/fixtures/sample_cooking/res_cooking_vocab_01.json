@@ -1192,6 +1192,458 @@
             ]
           }
         ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60101",
+        "term": "agua",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60101",
+            "context_tag": "ingredient",
+            "translation": "water",
+            "definition": "Clear liquid used for boiling, steaming, mixing, and drinking.",
+            "frequency": "common",
+            "visual_icon": "fluent-emoji-flat:droplet",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-water-b1c01602.webp",
+              "concept_key": "noun:water",
+              "alt": "A clear glass tumbler filled with pure, still water on a neutral background.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Hierve dos tazas de agua en la olla.",
+                "english": "Boil two cups of water in the pot."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60102",
+        "term": "leche",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60102",
+            "context_tag": "ingredient",
+            "translation": "milk",
+            "definition": "White dairy liquid used in baking, sauces, and drinks.",
+            "frequency": "common",
+            "visual_icon": "fluent-emoji-flat:glass-of-milk",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-milk-769e2ed0.webp",
+              "concept_key": "noun:milk",
+              "alt": "A simple clear drinking glass filled with fresh white milk on a neutral tabletop.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Añade un poco de leche a la mezcla.",
+                "english": "Add a little milk to the mixture."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60103",
+        "term": "queso",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60103",
+            "context_tag": "ingredient",
+            "translation": "cheese",
+            "definition": "Dairy food made from pressed milk curds, often melted or grated.",
+            "frequency": "common",
+            "visual_icon": "fluent-emoji-flat:cheese-wedge",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-cheese-bc81c071.webp",
+              "concept_key": "noun:cheese",
+              "alt": "A single triangular wedge of golden-yellow cheese with round holes resting on a plain neutral surface.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Pon queso rallado encima de las papas.",
+                "english": "Put grated cheese on top of the potatoes."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60104",
+        "term": "tomate",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60104",
+            "context_tag": "ingredient",
+            "translation": "tomato",
+            "definition": "A juicy red fruit used in sauces, salads, and stews.",
+            "frequency": "common",
+            "visual_icon": "fluent-emoji-flat:tomato",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-tomato-eed7a078.webp",
+              "concept_key": "noun:tomato",
+              "alt": "A fresh whole red tomato with a green stem on a light wooden surface.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Pica dos tomates frescos para la salsa.",
+                "english": "Chop two fresh tomatoes for the sauce."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60105",
+        "term": "arroz",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60105",
+            "context_tag": "ingredient",
+            "translation": "rice",
+            "definition": "A staple grain cooked by simmering in water or broth.",
+            "frequency": "common",
+            "visual_icon": "fluent-emoji-flat:cooked-rice",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-rice-4bc116c9.webp",
+              "concept_key": "noun:rice",
+              "alt": "A simple ceramic bowl filled with fluffy, steaming white cooked rice on a neutral surface.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Cocina el arroz a fuego bajo con caldo.",
+                "english": "Cook the rice on low heat with broth."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60106",
+        "term": "pollo",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60106",
+            "context_tag": "ingredient",
+            "translation": "chicken",
+            "definition": "Poultry meat commonly roasted, sautéed, or simmered in soup.",
+            "frequency": "common",
+            "visual_icon": "fluent-emoji-flat:poultry-leg",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-chicken-meat-8844a21b.webp",
+              "concept_key": "noun:chicken_meat",
+              "alt": "A whole golden roasted chicken resting on a plain white plate.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Sazona el pollo con sal y pimienta antes de hornear.",
+                "english": "Season the chicken with salt and pepper before baking."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60107",
+        "term": "pan",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60107",
+            "context_tag": "ingredient",
+            "translation": "bread",
+            "definition": "Baked dough made from flour and water, served sliced or toasted.",
+            "frequency": "common",
+            "visual_icon": "fluent-emoji-flat:bread",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-bread-c6dfbb55.webp",
+              "concept_key": "noun:bread",
+              "alt": "A single crusty loaf of baked golden-brown artisan bread resting on a neutral surface.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Corta el pan en rebanadas gruesas.",
+                "english": "Cut the bread into thick slices."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60108",
+        "term": "limón",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60108",
+            "context_tag": "ingredient",
+            "translation": "lime / lemon",
+            "definition": "A tart citrus fruit squeezed over dishes, soups, and dressings.",
+            "frequency": "common",
+            "visual_icon": "fluent-emoji-flat:lemon",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-lime-f069072c.webp",
+              "concept_key": "noun:lime",
+              "alt": "A fresh green lime cut in half, revealing the juicy pulp segments against a plain neutral background.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Añade jugo de limón al caldo antes de servir.",
+                "english": "Add lime juice to the broth before serving."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60201",
+        "term": "vaso",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60201",
+            "context_tag": "tableware",
+            "translation": "glass",
+            "definition": "A drinking glass used for water, juice, or milk.",
+            "frequency": "common",
+            "visual_icon": "lucide:glass-water",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-drinking-glass-63e64fc3.webp",
+              "concept_key": "noun:drinking_glass",
+              "alt": "A clear, empty drinking glass standing upright on a plain tabletop.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Sirve un vaso de agua fría.",
+                "english": "Pour a glass of cold water."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60202",
+        "term": "estufa",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60202",
+            "context_tag": "cookware",
+            "translation": "stove",
+            "definition": "A kitchen appliance with burners used to heat pots and pans.",
+            "frequency": "common",
+            "visual_icon": "lucide:flame",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-stove-888a938a.webp",
+              "concept_key": "noun:stove",
+              "alt": "A modern stainless steel kitchen stove with four gas burners and front control knobs, with no cookware on top.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Pon la sartén en la estufa a fuego medio.",
+                "english": "Put the frying pan on the stove over medium heat."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60203",
+        "term": "refrigerador",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60203",
+            "context_tag": "cookware",
+            "translation": "refrigerator / fridge",
+            "definition": "A cold kitchen appliance used to keep food fresh.",
+            "frequency": "common",
+            "visual_icon": "lucide:refrigerator",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-refrigerator-17879de1.webp",
+              "concept_key": "noun:refrigerator",
+              "alt": "A modern stainless steel refrigerator standing upright against a neutral background.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Guarda la leche y los huevos en el refrigerador.",
+                "english": "Keep the milk and eggs in the refrigerator."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60204",
+        "term": "espátula",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60204",
+            "context_tag": "cookware",
+            "translation": "spatula",
+            "definition": "A flat kitchen tool used to flip, lift, or spread food.",
+            "frequency": "common",
+            "visual_icon": "tabler:grill-spatula",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-spatula-3d91250e.webp",
+              "concept_key": "noun:spatula",
+              "alt": "A single slotted kitchen spatula resting on a clean, neutral surface.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Usa la espátula para voltear el huevo en la sartén.",
+                "english": "Use the spatula to flip the egg in the frying pan."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60205",
+        "term": "batidor",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60205",
+            "context_tag": "cookware",
+            "translation": "whisk",
+            "definition": "A handheld wire utensil used to beat eggs, cream, or batter.",
+            "frequency": "common",
+            "visual_icon": "tabler:whisk",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-whisk-b4be7d4b.webp",
+              "concept_key": "noun:whisk",
+              "alt": "A stainless steel balloon whisk with curved wire loops resting on a neutral surface.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Mezcla los huevos y la harina con el batidor.",
+                "english": "Mix the eggs and flour with the whisk."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": "LEX-A1B2C3D4E5F60206",
+        "term": "colador",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": "SENSE-A1B2C3D4E5F60206",
+            "context_tag": "cookware",
+            "translation": "strainer / colander",
+            "definition": "A perforated bowl or mesh tool used to drain liquid from food.",
+            "frequency": "common",
+            "visual_icon": "tabler:tools-kitchen-2",
+            "visual_asset": {
+              "path": "senses/editorial-v1/noun-colander-99ba2788.webp",
+              "concept_key": "noun:colander",
+              "alt": "An empty stainless steel kitchen colander with small perforations and two side handles resting on a light surface.",
+              "style_version": "editorial-v1"
+            },
+            "seed_examples": [
+              {
+                "target": "Escurre las papas cocidas en el colador.",
+                "english": "Drain the cooked potatoes in the colander."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "subtopics": [
+      {
+        "subtopic_id": "SUB-7A4F2C19E8B03D61",
+        "title": "Food & Ingredients",
+        "sense_ids": [
+          "SENSE-9EA0B1568200A726",
+          "SENSE-FE93A7DA1F3219B2",
+          "SENSE-A61ACF739D364E0A",
+          "SENSE-55C53A653B0280BA",
+          "SENSE-094839D8BF4FF3AB",
+          "SENSE-D0A9CA3B4BB077ED",
+          "SENSE-23744D117318622A",
+          "SENSE-2F0307894241C661",
+          "SENSE-EEF5F0F9FFA9D8FB",
+          "SENSE-756D16EC313BBCEB",
+          "SENSE-63D2673570BEF8EC",
+          "SENSE-DE945B4BB7F38D47",
+          "SENSE-A1B2C3D4E5F60101",
+          "SENSE-A1B2C3D4E5F60102",
+          "SENSE-A1B2C3D4E5F60103",
+          "SENSE-A1B2C3D4E5F60104",
+          "SENSE-A1B2C3D4E5F60105",
+          "SENSE-A1B2C3D4E5F60106",
+          "SENSE-A1B2C3D4E5F60107",
+          "SENSE-A1B2C3D4E5F60108"
+        ]
+      },
+      {
+        "subtopic_id": "SUB-3E91D504C6A2F8B7",
+        "title": "Kitchenware",
+        "sense_ids": [
+          "SENSE-599A4B48C2016407",
+          "SENSE-7C17D8430C1E1D45",
+          "SENSE-027A63CFE9EE396A",
+          "SENSE-B5D06577FB808D9C",
+          "SENSE-936C28CEDE5DB9A9",
+          "SENSE-49365BB91E689DFD",
+          "SENSE-F2CD82762544E925",
+          "SENSE-C65FB741F7F3D689",
+          "SENSE-707F3F6FBCA35E41",
+          "SENSE-D4EDF51F5E6CDB72",
+          "SENSE-4E3437A563D2F18E",
+          "SENSE-A1B2C3D4E5F60201",
+          "SENSE-A1B2C3D4E5F60202",
+          "SENSE-A1B2C3D4E5F60203",
+          "SENSE-A1B2C3D4E5F60204",
+          "SENSE-A1B2C3D4E5F60205",
+          "SENSE-A1B2C3D4E5F60206"
+        ]
+      },
+      {
+        "subtopic_id": "SUB-9C28B6F140E7A5D3",
+        "title": "Cooking & Prep",
+        "sense_ids": [
+          "SENSE-07A890523AFEA4F5",
+          "SENSE-7E12D4F910B8C3E5",
+          "SENSE-983E58A09F951691",
+          "SENSE-5433E0A5C67F0D2A",
+          "SENSE-C1F107639D3A9641",
+          "SENSE-CED8079514C0A219",
+          "SENSE-69CC5AFDF5707EB5",
+          "SENSE-7CF9AD79DB21F678",
+          "SENSE-575F6B0FE3FFAF4F",
+          "SENSE-AC5DFD1FF4F40744",
+          "SENSE-9FD83C7C1F2DF91C",
+          "SENSE-BC541437D7131920",
+          "SENSE-8ABDBD552B20D524",
+          "SENSE-A0D8C22366FC200A",
+          "SENSE-C73D456B5D7C2824",
+          "SENSE-3D6563949D98C9BD",
+          "SENSE-484CB4126EFCF03A"
+        ]
       }
     ]
   },

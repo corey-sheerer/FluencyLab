@@ -16,6 +16,13 @@
     },
     {
       "style_version": "editorial-v1",
+      "concept_key": "noun:bread",
+      "path": "senses/editorial-v1/noun-bread-c6dfbb55.webp",
+      "alt": "A single crusty loaf of baked golden-brown artisan bread resting on a neutral surface.",
+      "content_hash": "c6dfbb55"
+    },
+    {
+      "style_version": "editorial-v1",
       "concept_key": "noun:broth",
       "path": "senses/editorial-v1/noun-broth-1acd8b09.webp",
       "alt": "A plain white ceramic bowl filled with warm, clear golden broth.",
@@ -30,6 +37,27 @@
     },
     {
       "style_version": "editorial-v1",
+      "concept_key": "noun:cheese",
+      "path": "senses/editorial-v1/noun-cheese-bc81c071.webp",
+      "alt": "A single triangular wedge of golden-yellow cheese with round holes resting on a plain neutral surface.",
+      "content_hash": "bc81c071"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:chicken_meat",
+      "path": "senses/editorial-v1/noun-chicken-meat-8844a21b.webp",
+      "alt": "A whole golden roasted chicken resting on a plain white plate.",
+      "content_hash": "8844a21b"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:colander",
+      "path": "senses/editorial-v1/noun-colander-99ba2788.webp",
+      "alt": "An empty stainless steel kitchen colander with small perforations and two side handles resting on a light surface.",
+      "content_hash": "99ba2788"
+    },
+    {
+      "style_version": "editorial-v1",
       "concept_key": "noun:cup",
       "path": "senses/editorial-v1/noun-cup-dbac9e27.webp",
       "alt": "A cup used for drinking or for measuring ingredients.",
@@ -41,6 +69,13 @@
       "path": "senses/editorial-v1/noun-cutting-board-63d2b3e7.webp",
       "alt": "A board used to protect the counter while cutting food.",
       "content_hash": "63d2b3e7"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:drinking_glass",
+      "path": "senses/editorial-v1/noun-drinking-glass-63e64fc3.webp",
+      "alt": "A clear, empty drinking glass standing upright on a plain tabletop.",
+      "content_hash": "63e64fc3"
     },
     {
       "style_version": "editorial-v1",
@@ -83,6 +118,20 @@
       "path": "senses/editorial-v1/noun-knife-060bf318.webp",
       "alt": "A stainless steel chef's knife with a dark wooden handle resting flat on a plain neutral surface.",
       "content_hash": "060bf318"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:lime",
+      "path": "senses/editorial-v1/noun-lime-f069072c.webp",
+      "alt": "A fresh green lime cut in half, revealing the juicy pulp segments against a plain neutral background.",
+      "content_hash": "f069072c"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:milk",
+      "path": "senses/editorial-v1/noun-milk-769e2ed0.webp",
+      "alt": "A simple clear drinking glass filled with fresh white milk on a neutral tabletop.",
+      "content_hash": "769e2ed0"
     },
     {
       "style_version": "editorial-v1",
@@ -156,6 +205,20 @@
     },
     {
       "style_version": "editorial-v1",
+      "concept_key": "noun:refrigerator",
+      "path": "senses/editorial-v1/noun-refrigerator-17879de1.webp",
+      "alt": "A modern stainless steel refrigerator standing upright against a neutral background.",
+      "content_hash": "17879de1"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:rice",
+      "path": "senses/editorial-v1/noun-rice-4bc116c9.webp",
+      "alt": "A simple ceramic bowl filled with fluffy, steaming white cooked rice on a neutral surface.",
+      "content_hash": "4bc116c9"
+    },
+    {
+      "style_version": "editorial-v1",
       "concept_key": "noun:salt",
       "path": "senses/editorial-v1/noun-salt-36dccedd.webp",
       "alt": "A neat mound of coarse white salt crystals resting on a dark surface.",
@@ -163,10 +226,24 @@
     },
     {
       "style_version": "editorial-v1",
+      "concept_key": "noun:spatula",
+      "path": "senses/editorial-v1/noun-spatula-3d91250e.webp",
+      "alt": "A single slotted kitchen spatula resting on a clean, neutral surface.",
+      "content_hash": "3d91250e"
+    },
+    {
+      "style_version": "editorial-v1",
       "concept_key": "noun:spoon",
       "path": "senses/editorial-v1/noun-spoon-17a8aa1a.webp",
       "alt": "A spoon used to stir, serve, or eat.",
       "content_hash": "17a8aa1a"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:stove",
+      "path": "senses/editorial-v1/noun-stove-888a938a.webp",
+      "alt": "A modern stainless steel kitchen stove with four gas burners and front control knobs, with no cookware on top.",
+      "content_hash": "888a938a"
     },
     {
       "style_version": "editorial-v1",
@@ -181,6 +258,27 @@
       "path": "senses/editorial-v1/noun-tazon-61c56116.webp",
       "alt": "An empty deep ceramic bowl sitting on a smooth wooden surface under soft lighting.",
       "content_hash": "61c56116"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:tomato",
+      "path": "senses/editorial-v1/noun-tomato-eed7a078.webp",
+      "alt": "A fresh whole red tomato with a green stem on a light wooden surface.",
+      "content_hash": "eed7a078"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:water",
+      "path": "senses/editorial-v1/noun-water-b1c01602.webp",
+      "alt": "A clear glass tumbler filled with pure, still water on a neutral background.",
+      "content_hash": "b1c01602"
+    },
+    {
+      "style_version": "editorial-v1",
+      "concept_key": "noun:whisk",
+      "path": "senses/editorial-v1/noun-whisk-b4be7d4b.webp",
+      "alt": "A stainless steel balloon whisk with curved wire loops resting on a neutral surface.",
+      "content_hash": "b4be7d4b"
     },
     {
       "style_version": "editorial-v1",

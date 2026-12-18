@@ -173,8 +173,15 @@ export interface components {
             part_of_speech: "noun" | "verb" | "adjective" | "adverb" | "other";
             senses: components["schemas"]["VocabularySense"][];
         };
+        /** @description Thematic grouping of vocabulary senses within a resource, referenced by stable sense_id. */
+        VocabularySubtopic: {
+            subtopic_id: string;
+            title: string;
+            sense_ids: string[];
+        };
         VocabularyBody: {
             items: components["schemas"]["VocabularyItem"][];
+            subtopics?: components["schemas"]["VocabularySubtopic"][];
         };
         ResourceEnvelope: {
             /** @constant */

@@ -150,6 +150,99 @@ func TestAbsentVisualAssetStaysValid(t *testing.T) {
 	}
 }
 
+func TestVocabularySubtopicsValidate(t *testing.T) {
+	t.Parallel()
+
+	subtopics := []VocabularySubtopic{
+		{
+			SubtopicID: "SUB-1111222233334444",
+			Title:      "Cooking & Prep",
+			SenseIDs:   []string{"SENSE-7E12D4F910B8C3E5"},
+		},
+		{
+			SubtopicID: "SUB-5555666677778888",
+			Title:      "Knife Skills",
+			SenseIDs:   []string{"SENSE-7E12D4F910B8C3E5"},
+		},
+	}
+	resource := withSubtopics(t, sampleResource(), subtopics)
+	if err := resource.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+}
+
+func TestVocabularySubtopicsRejectInvalidFields(t *testing.T) {
+	t.Parallel()
+
+	badID := withSubtopics(t, sampleResource(), []VocabularySubtopic{{
+		SubtopicID: "bad-id",
+		Title:      "Food",
+		SenseIDs:   []string{"SENSE-7E12D4F910B8C3E5"},
+	}})
+	assertField(t, badID.Validate(), "body.subtopics[0].subtopic_id")
+
+	duplicateSubtopicID := withSubtopics(t, sampleResource(), []VocabularySubtopic{
+		{
+			SubtopicID: "SUB-1111222233334444",
+			Title:      "Food",
+			SenseIDs:   []string{"SENSE-7E12D4F910B8C3E5"},
+		},
+		{
+			SubtopicID: "SUB-1111222233334444",
+			Title:      "Kitchenware",
+			SenseIDs:   []string{"SENSE-7E12D4F910B8C3E5"},
+		},
+	})
+	assertField(t, duplicateSubtopicID.Validate(), "body.subtopics[1].subtopic_id")
+
+	blankTitle := withSubtopics(t, sampleResource(), []VocabularySubtopic{{
+		SubtopicID: "SUB-1111222233334444",
+		Title:      "  ",
+		SenseIDs:   []string{"SENSE-7E12D4F910B8C3E5"},
+	}})
+	assertField(t, blankTitle.Validate(), "body.subtopics[0].title")
+
+	emptySenses := withSubtopics(t, sampleResource(), []VocabularySubtopic{{
+		SubtopicID: "SUB-1111222233334444",
+		Title:      "Food",
+		SenseIDs:   []string{},
+	}})
+	assertField(t, emptySenses.Validate(), "body.subtopics[0].sense_ids")
+
+	danglingSense := withSubtopics(t, sampleResource(), []VocabularySubtopic{{
+		SubtopicID: "SUB-1111222233334444",
+		Title:      "Food",
+		SenseIDs:   []string{"SENSE-0000000000000000"},
+	}})
+	assertField(t, danglingSense.Validate(), "body.subtopics[0].sense_ids[0]")
+
+	duplicateSense := withSubtopics(t, sampleResource(), []VocabularySubtopic{{
+		SubtopicID: "SUB-1111222233334444",
+		Title:      "Food",
+		SenseIDs:   []string{"SENSE-7E12D4F910B8C3E5", "SENSE-7E12D4F910B8C3E5"},
+	}})
+	assertField(t, duplicateSense.Validate(), "body.subtopics[0].sense_ids[1]")
+}
+
+func TestVocabularySubtopicsOmitempty(t *testing.T) {
+	t.Parallel()
+
+	encoded, err := json.Marshal(VocabularyBody{
+		Items: []VocabularyItem{{
+			LexemeID:     "LEX-4B81C902F3A188D0",
+			Term:         "picar",
+			PartOfSpeech: PartVerb,
+			Senses:       []VocabularySense{sampleSense()},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(encoded, []byte(`"subtopics"`)) {
+		t.Fatalf("empty subtopics was serialized: %s", encoded)
+	}
+}
+
 func sampleSense() VocabularySense {
 	return VocabularySense{
 		SenseID:      "SENSE-7E12D4F910B8C3E5",
@@ -178,6 +271,21 @@ func withVisualAsset(t *testing.T, resource Resource, asset *VisualAsset) Resour
 		t.Fatal(err)
 	}
 	body.Items[0].Senses[0].VisualAsset = asset
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resource.Body = encoded
+	return resource
+}
+
+func withSubtopics(t *testing.T, resource Resource, subtopics []VocabularySubtopic) Resource {
+	t.Helper()
+	var body VocabularyBody
+	if err := json.Unmarshal(resource.Body, &body); err != nil {
+		t.Fatal(err)
+	}
+	body.Subtopics = subtopics
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)

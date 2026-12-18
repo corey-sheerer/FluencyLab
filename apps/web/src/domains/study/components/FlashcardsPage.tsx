@@ -6,11 +6,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FlashcardConfig } from "@/domains/study/components/FlashcardConfig";
 import { FlashcardSession } from "@/domains/study/components/FlashcardSession";
 import { buildDeck, type FlashcardSetup, type SessionCard } from "@/domains/study/deckBuilder";
-import type { StudySense } from "@/domains/study/studySense";
+import type { StudySense, StudySubtopic } from "@/domains/study/studySense";
 
 interface FlashcardsPageProps {
   title: string;
   senses: readonly StudySense[];
+  subtopics?: readonly StudySubtopic[];
   pending: boolean;
   error: string | null;
   onRetry: () => void;
@@ -23,7 +24,7 @@ interface RunningSession {
   round: number;
 }
 
-export function FlashcardsPage({ title, senses, pending, error, onRetry, onBack }: FlashcardsPageProps) {
+export function FlashcardsPage({ title, senses, subtopics = [], pending, error, onRetry, onBack }: FlashcardsPageProps) {
   const [session, setSession] = useState<RunningSession | null>(null);
 
   return (
@@ -44,7 +45,7 @@ export function FlashcardsPage({ title, senses, pending, error, onRetry, onBack 
               if (!current) {
                 return current;
               }
-              const nextCards = buildDeck(senses, current.setup).cards;
+              const nextCards = buildDeck(senses, current.setup, Math.random, subtopics).cards;
               if (nextCards.length === 0) {
                 return null;
               }
@@ -88,6 +89,7 @@ export function FlashcardsPage({ title, senses, pending, error, onRetry, onBack 
           <FlashcardConfig
             title={title}
             cards={senses}
+            subtopics={subtopics}
             onBack={onBack}
             onStart={(nextCards, setup) => {
               setSession({ cards: nextCards, setup, round: 1 });

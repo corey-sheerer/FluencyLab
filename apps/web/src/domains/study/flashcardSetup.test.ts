@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { answersMatch, readAnswer } from "@/domains/language/answerEvaluation";
 import { conjugateRegular } from "@/domains/language/conjugation";
-import { buildDeck } from "@/domains/study/deckBuilder";
-import type { StudySense } from "@/domains/study/studySense";
+import { buildDeck, filterSensesBySubtopics } from "@/domains/study/deckBuilder";
+import type { StudySense, StudySubtopic } from "@/domains/study/studySense";
 
 const olla: StudySense = {
   senseId: "olla",
@@ -198,6 +198,41 @@ describe("flashcard setup", () => {
       }
     }
     expect(missingHits).toBeGreaterThan(rareHits);
+  });
+
+  it("filters by one or more subtopics without duplicating shared senses", () => {
+    const receta: StudySense = { ...olla, senseId: "receta", term: "receta", translation: "recipe" };
+    const subtopics: StudySubtopic[] = [
+      { subtopicId: "sub-kitchenware", title: "Kitchenware", senseIds: ["olla"] },
+      { subtopicId: "sub-prep", title: "Cooking & Prep", senseIds: ["mezclar", "olla"] },
+    ];
+    const allCards = [olla, mezclar, hervir, receta];
+
+    expect(filterSensesBySubtopics(allCards, subtopics, []).map((sense) => sense.senseId)).toEqual([
+      "olla",
+      "mezclar",
+      "hervir",
+      "receta",
+    ]);
+
+    const kitchenware = buildDeck(allCards, setup({ subtopicIds: ["sub-kitchenware"] }), lcg(5), subtopics);
+    expect(kitchenware.cards.map((card) => card.id)).toEqual(["olla"]);
+
+    const combined = buildDeck(
+      allCards,
+      setup({ subtopicIds: ["sub-kitchenware", "sub-prep"] }),
+      lcg(5),
+      subtopics,
+    );
+    expect(combined.cards.map((card) => card.id).sort()).toEqual(["mezclar", "olla"]);
+
+    const prepVerbs = buildDeck(
+      allCards,
+      setup({ subtopicIds: ["sub-prep"], verbsOnly: true }),
+      lcg(5),
+      subtopics,
+    );
+    expect(prepVerbs.cards.map((card) => card.id)).toEqual(["mezclar"]);
   });
 });
 

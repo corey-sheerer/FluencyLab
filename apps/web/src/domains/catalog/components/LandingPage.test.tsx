@@ -185,7 +185,7 @@ describe("App navigation", () => {
     expectTouchTarget(story);
     await user.click(flashcards);
     expect(await screen.findByRole("heading", { name: "Flashcards" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Set up" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Cooking & Kitchen Vocabulary" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Normal/i })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /Speak/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Write/i })).toBeInTheDocument();
@@ -195,7 +195,7 @@ describe("App navigation", () => {
 
     await user.click(screen.getByRole("button", { name: "Open Story" }));
     expect(screen.getByText("Story is planned for later.")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Set up" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Cooking & Kitchen Vocabulary" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Back to catalog" }));
     expect(screen.getByRole("heading", { name: "Catalog" })).toBeInTheDocument();
@@ -254,7 +254,7 @@ describe("App navigation", () => {
     await user.click(await screen.findByRole("link", { name: "Catalog" }));
     await user.click(screen.getByRole("button", { name: "Open Travel & Transit" }));
     await user.click(screen.getByRole("button", { name: "Open Flashcards" }));
-    expect(await screen.findByRole("heading", { name: "Set up" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Cooking & Kitchen Vocabulary" })).toBeInTheDocument();
     expect(screen.getByText("3 words: 2 nouns, 1 verb")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back to module" }));
     await user.click(screen.getByRole("button", { name: "Back to catalog" }));

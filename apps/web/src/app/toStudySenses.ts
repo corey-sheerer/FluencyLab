@@ -1,5 +1,5 @@
 import type { VocabularyResource } from "@/domains/catalog/schemas";
-import type { StudySense, StudyVisualAsset } from "@/domains/study/studySense";
+import type { StudySense, StudySubtopic, StudyVisualAsset } from "@/domains/study/studySense";
 
 export function studySensesFromVocabulary(resource: VocabularyResource): StudySense[] {
   return resource.body.items.flatMap((item) =>
@@ -19,6 +19,14 @@ export function studySensesFromVocabulary(resource: VocabularyResource): StudySe
       };
     }),
   );
+}
+
+export function studySubtopicsFromVocabulary(resource: VocabularyResource): StudySubtopic[] {
+  return (resource.body.subtopics ?? []).map((subtopic) => ({
+    subtopicId: subtopic.subtopic_id,
+    title: subtopic.title,
+    senseIds: subtopic.sense_ids,
+  }));
 }
 
 function studyVisualAsset(

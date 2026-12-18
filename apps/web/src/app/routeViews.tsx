@@ -5,7 +5,7 @@ import { AppShell, type AppView } from "@/components/layout/AppShell";
 import { studyTools } from "@/app/studyTools";
 import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
 import { ModulePage } from "@/domains/catalog/components/ModulePage";
-import { studySensesFromVocabulary } from "@/app/toStudySenses";
+import { studySensesFromVocabulary, studySubtopicsFromVocabulary } from "@/app/toStudySenses";
 import { useGlobalModules } from "@/domains/catalog/useModules";
 import { useVocabularyResource } from "@/domains/catalog/useVocabularyResource";
 import { ApiRequestError } from "@/lib/http/errors";
@@ -65,6 +65,10 @@ export function StudyRoute() {
     () => (resourceQuery.data ? studySensesFromVocabulary(resourceQuery.data) : []),
     [resourceQuery.data],
   );
+  const subtopics = useMemo(
+    () => (resourceQuery.data ? studySubtopicsFromVocabulary(resourceQuery.data) : []),
+    [resourceQuery.data],
+  );
 
   function onBack() {
     if (moduleId) {
@@ -87,6 +91,7 @@ export function StudyRoute() {
     <Page
       title={resourceQuery.data?.title ?? ""}
       senses={senses}
+      subtopics={subtopics}
       pending={resourceQuery.isPending}
       error={resourceQuery.isError ? errorMessage(resourceQuery.error) : null}
       onRetry={() => {

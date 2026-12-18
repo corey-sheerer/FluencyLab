@@ -67,7 +67,7 @@ func TestCookingVocabularyFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := body.Items
-	if resource.ID != "VOCAB-8DFE31A04C92B7E1" || len(items) != 44 {
+	if resource.ID != "VOCAB-8DFE31A04C92B7E1" || len(items) != 58 {
 		t.Fatalf("id = %s, items = %d", resource.ID, len(items))
 	}
 	picar := items[4]
@@ -76,6 +76,18 @@ func TestCookingVocabularyFixture(t *testing.T) {
 	}
 	if picar.Senses[0].SenseID != "SENSE-7E12D4F910B8C3E5" {
 		t.Fatalf("sense = %#v", picar.Senses[0])
+	}
+	if len(body.Subtopics) != 3 {
+		t.Fatalf("subtopics = %d, want 3", len(body.Subtopics))
+	}
+	if body.Subtopics[0].Title != "Food & Ingredients" || len(body.Subtopics[0].SenseIDs) != 20 {
+		t.Fatalf("subtopic[0] = %#v", body.Subtopics[0])
+	}
+	if body.Subtopics[1].Title != "Kitchenware" || len(body.Subtopics[1].SenseIDs) != 17 {
+		t.Fatalf("subtopic[1] = %#v", body.Subtopics[1])
+	}
+	if body.Subtopics[2].Title != "Cooking & Prep" || len(body.Subtopics[2].SenseIDs) != 17 {
+		t.Fatalf("subtopic[2] = %#v", body.Subtopics[2])
 	}
 }
 
