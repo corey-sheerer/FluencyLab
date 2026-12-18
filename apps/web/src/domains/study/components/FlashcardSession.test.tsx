@@ -12,6 +12,7 @@ import { phraseHints, SPEAK_ACTIVE_GRACE_MS, SPEAK_ADVANCE_MS, SPEAK_IDLE_MS, SP
 function card(id: string, prompt: string, answer: string, answerLanguage: "es" | "en" = "en"): SessionCard {
   return {
     id,
+    senseId: id,
     term: prompt,
     prompt,
     detail: null,

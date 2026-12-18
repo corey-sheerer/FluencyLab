@@ -34,6 +34,9 @@ export interface FlashcardSetup {
 
 export interface SessionCard {
   id: string;
+  senseId: string;
+  tense?: FlashcardTense;
+  person?: FlashcardPerson;
   term: string;
   prompt: string;
   detail: string | null;
@@ -107,6 +110,8 @@ export function buildDeck(
       built.push(
         sessionCard(sense, {
           id: `${sense.senseId}:${tense}:${setup.person}`,
+          tense,
+          person: setup.person,
           promptSide: form,
           answerSide: form,
           detail: `${personLabel} · ${tenseLabel}`,
@@ -126,6 +131,8 @@ function sessionCard(
   sense: StudySense,
   fields: {
     id: string;
+    tense?: FlashcardTense;
+    person?: FlashcardPerson;
     promptSide: string;
     answerSide: string;
     detail: string | null;
@@ -135,6 +142,9 @@ function sessionCard(
   const spanishOnFront = fields.spanishSide === "front";
   return {
     id: fields.id,
+    senseId: sense.senseId,
+    ...(fields.tense !== undefined ? { tense: fields.tense } : {}),
+    ...(fields.person !== undefined ? { person: fields.person } : {}),
     term: sense.term,
     prompt: spanishOnFront ? fields.promptSide : sense.translation,
     detail: fields.detail,

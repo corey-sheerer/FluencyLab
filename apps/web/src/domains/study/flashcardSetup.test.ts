@@ -61,6 +61,9 @@ describe("flashcard setup", () => {
 
     expect(deck.skipped).toBe(1);
     expect(deck.cards.map((card) => card.answer)).toEqual(["mezclas"]);
+    expect(deck.cards[0]?.senseId).toBe("mezclar");
+    expect(deck.cards[0]?.tense).toBe("present");
+    expect(deck.cards[0]?.person).toBe("tu");
     expect(deck.cards[0]?.prompt).toBe("to mix");
     expect(deck.cards[0]?.detail).toBe("tú · Present");
     expect(deck.cards[0]?.frequency).toBe("common");
@@ -102,6 +105,9 @@ describe("flashcard setup", () => {
       person: "tu",
       spanishSide: "front",
     });
+    expect(deck.cards[0]?.senseId).toBe("mezclar");
+    expect(deck.cards[0]?.tense).toBeUndefined();
+    expect(deck.cards[0]?.person).toBeUndefined();
     expect(deck.cards[0]?.prompt).toBe("mezclar");
     expect(deck.cards[0]?.answer).toBe("to mix");
   });
