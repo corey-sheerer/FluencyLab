@@ -38,6 +38,23 @@ func BadRequest(w http.ResponseWriter, detail string) {
 	WriteProblem(w, http.StatusBadRequest, "bad_request", "Bad Request", detail, nil)
 }
 
+// Unauthorized responds with 401 and sets the Bearer WWW-Authenticate challenge.
+func Unauthorized(w http.ResponseWriter, errorCode, detail string) {
+	w.Header().Set("WWW-Authenticate", `Bearer realm="fluencylab"`)
+	WriteProblem(w, http.StatusUnauthorized, errorCode, "Unauthorized", detail, nil)
+}
+
+// UnauthorizedInvalidToken responds with 401 and sets the Bearer invalid_token challenge.
+func UnauthorizedInvalidToken(w http.ResponseWriter, errorCode, detail string) {
+	w.Header().Set("WWW-Authenticate", `Bearer realm="fluencylab", error="invalid_token"`)
+	WriteProblem(w, http.StatusUnauthorized, errorCode, "Unauthorized", detail, nil)
+}
+
+// Forbidden responds with 403.
+func Forbidden(w http.ResponseWriter, errorCode, detail string) {
+	WriteProblem(w, http.StatusForbidden, errorCode, "Forbidden", detail, nil)
+}
+
 // Validation responds with 400 and a field error map.
 func Validation(w http.ResponseWriter, fields map[string]string) {
 	WriteProblem(

@@ -75,6 +75,7 @@ func EnableCORS(origins []string) func(http.Handler) http.Handler {
 				w.Header().Set("Vary", "Origin")
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 				w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type, Authorization")
+				w.Header().Set("Access-Control-Expose-Headers", "WWW-Authenticate, Retry-After")
 			}
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)
@@ -96,6 +97,7 @@ type rateLimitOptions struct {
 	now           func() time.Time
 	maxVisitors   int
 	sweepInterval time.Duration
+	keyFn         func(*http.Request) string
 }
 
 type rateLimiter struct {
@@ -104,6 +106,7 @@ type rateLimiter struct {
 	now           func() time.Time
 	maxVisitors   int
 	sweepInterval time.Duration
+	keyFn         func(*http.Request) string
 
 	mu            sync.Mutex
 	visitors      map[string]bucket
@@ -127,13 +130,31 @@ func newRateLimiter(limit int, window time.Duration, opts rateLimitOptions) *rat
 		now:           opts.now,
 		maxVisitors:   opts.maxVisitors,
 		sweepInterval: opts.sweepInterval,
+		keyFn:         opts.keyFn,
 		visitors:      make(map[string]bucket),
 	}
 }
 
 // RateLimit rejects clients that exceed limit requests inside window.
 func RateLimit(limit int, window time.Duration) func(http.Handler) http.Handler {
-	return newRateLimiter(limit, window, rateLimitOptions{}).handler()
+	return RateLimitByKey(limit, window, nil)
+}
+
+// RateLimitByKey rejects callers that exceed limit requests inside window,
+// partitioning buckets by keyFn and falling back to client IP when keyFn is
+// nil or returns an empty string.
+func RateLimitByKey(limit int, window time.Duration, keyFn func(*http.Request) string) func(http.Handler) http.Handler {
+	return newRateLimiter(limit, window, rateLimitOptions{keyFn: keyFn}).handler()
+}
+
+func (rl *rateLimiter) keyFor(r *http.Request) string {
+	if rl.keyFn == nil {
+		return clientIP(r)
+	}
+	if key := rl.keyFn(r); key != "" {
+		return "custom:" + key
+	}
+	return "ip:" + clientIP(r)
 }
 
 func (rl *rateLimiter) handler() func(http.Handler) http.Handler {
@@ -144,7 +165,7 @@ func (rl *rateLimiter) handler() func(http.Handler) http.Handler {
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			allowed, resetAt, now := rl.allow(clientIP(r))
+			allowed, resetAt, now := rl.allow(rl.keyFor(r))
 			if !allowed {
 				w.Header().Set("Retry-After", strconv.FormatInt(retryAfterSeconds(resetAt, now), 10))
 				httperr.WriteProblem(
@@ -162,7 +183,7 @@ func (rl *rateLimiter) handler() func(http.Handler) http.Handler {
 	}
 }
 
-func (rl *rateLimiter) allow(ip string) (allowed bool, resetAt, now time.Time) {
+func (rl *rateLimiter) allow(key string) (allowed bool, resetAt, now time.Time) {
 	now = rl.now()
 
 	rl.mu.Lock()
@@ -177,7 +198,7 @@ func (rl *rateLimiter) allow(ip string) (allowed bool, resetAt, now time.Time) {
 		swept = true
 	}
 
-	state, exists := rl.visitors[ip]
+	state, exists := rl.visitors[key]
 	if !exists && len(rl.visitors) >= rl.maxVisitors {
 		if !swept && (rl.earliestReset.IsZero() || !now.Before(rl.earliestReset)) {
 			rl.evictExpiredLocked(now)
@@ -198,7 +219,7 @@ func (rl *rateLimiter) allow(ip string) (allowed bool, resetAt, now time.Time) {
 		}
 	}
 	state.count++
-	rl.visitors[ip] = state
+	rl.visitors[key] = state
 
 	return state.count <= rl.limit, state.reset, now
 }
