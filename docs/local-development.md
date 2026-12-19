@@ -2,7 +2,7 @@
 
 Run these commands from the repository root, `/home/corey/FluencyLab`.
 
-The Firestore emulator keeps data in memory. Stopping it drops that data, so load the sample again after every start.
+The Firestore and Auth emulators keep data in memory. Stopping them drops that data, so load the sample catalog again after every start (pass `--export-on-exit` / `--import` to `firebase emulators:start` if you want to persist local Auth accounts or Firestore state across restarts).
 
 ## Prerequisites
 
@@ -15,15 +15,15 @@ java -version
 firebase --version
 ```
 
-## 1. Start the emulator
+## 1. Start the emulators
 
 ```bash
 make emulator
 ```
 
-This runs `firebase emulators:start --only firestore --project hablacraft-local`. Firestore listens on `127.0.0.1:8080`. Leave this terminal open. The emulator is ready when the log says all emulators are ready.
+This runs `firebase emulators:start --only firestore,auth --project hablacraft-local`. Firestore listens on `127.0.0.1:8080`, Firebase Auth listens on `127.0.0.1:9099`, and the Emulator UI is available at `http://127.0.0.1:4000`. Leave this terminal open. The emulators are ready when the log says all emulators are ready.
 
-`firebase.json` selects the Firestore emulator and port. `.firebaserc` selects the local project id `hablacraft-local`.
+`firebase.json` configures the Auth (`9099`), Firestore (`8080`), and Emulator UI (`4000`) ports. `.firebaserc` selects the local project id `hablacraft-local`.
 
 ## 2. Load the sample data
 
@@ -36,12 +36,14 @@ make seed-local
 On first use this copies `services/api/.env.example` to `services/api/.env`. The API and the seeder read that file. It sets:
 
 ```env
+APP_ENV=local
 GCP_PROJECT_ID=hablacraft-local
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
+FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
 PORT=8000
 ```
 
-The seeder refuses to run when `FIRESTORE_EMULATOR_HOST` is empty, so it cannot write to cloud Firestore.
+`services/api` refuses to start if `FIREBASE_AUTH_EMULATOR_HOST` is set outside `APP_ENV=local`. The seeder refuses to run when `FIRESTORE_EMULATOR_HOST` is empty, so it cannot write to cloud Firestore.
 
 It upserts `services/api/fixtures/sample_cooking/res_cooking_vocab_01.json` into the `resources` collection. That document is the global cooking vocabulary resource `VOCAB-8DFE31A04C92B7E1`. If `services/api/fixtures/sample_cooking/mod_spanish_cooking.json` is present, the seeder upserts that module too. A missing module file is skipped.
 
@@ -57,21 +59,33 @@ make api
 
 `make api` creates `services/api/.env` from `services/api/.env.example` on first use, then starts the Go service with `go run ./cmd/api` inside `services/api`. Leave this terminal open. The service is ready when the log says `api listening` on `:8000`.
 
-It listens on `http://localhost:8000` and reads Firestore through `FIRESTORE_EMULATOR_HOST`. With the emulator running, health reports `firestore_mode: emulator`.
+It listens on `http://localhost:8000`, reads Firestore through `FIRESTORE_EMULATOR_HOST`, and verifies Auth ID tokens against `FIREBASE_AUTH_EMULATOR_HOST` (zero live Google OAuth credentials needed). With the emulators running, health reports `firestore_mode: emulator`.
 
 ```bash
 curl http://localhost:8000/health
-curl http://localhost:8000/v1/resources/VOCAB-8DFE31A04C92B7E1
+curl "http://localhost:8000/v1/modules?visibility=global&language=es"
+# Protected resource routes require an Auth Emulator ID token (returns 401 without one):
+curl -H "Authorization: Bearer <id-token>" http://localhost:8000/v1/resources/VOCAB-8DFE31A04C92B7E1
 ```
 
 `GET /health` returns `{"status":"ok"}` while the process is up. A connection error means the service is not running. Stop it with `Ctrl+C` in that terminal, then run `make api` again.
 
-The same resource call is in `requests/get-learning-resource.http` for the REST Client extension. Send it only while this service is running.
+`requests/get-learning-resource.http` also calls `GET /v1/resources/...` for the REST Client extension (requires `Authorization: Bearer <id-token>` when the service is running).
 
-## Web app
+## 4. Web app & offline Google Sign-In
+
+Copy the repo-root `.env.example` to `.env` before starting Vite (if you haven't already):
+
+```bash
+cp .env.example .env
+```
+
+`.env.example` includes dummy `VITE_FIREBASE_*` values and `VITE_FIREBASE_AUTH_EMULATOR_URL=http://127.0.0.1:9099` so `apps/web` connects directly to the local Firebase Auth Emulator with zero live Google OAuth credentials.
 
 ```bash
 make web
 ```
 
 The Vite dev server is `http://localhost:5173`. `VITE_API_BASE_URL` defaults to `http://localhost:8000`. Leave `VITE_MEDIA_BASE_URL` empty in the repo-root `.env` for offline local study. Set it to the dev Terraform output of the same name when you want illustration URLs to resolve against the media bucket.
+
+To sign in offline, click **Continue with Google** on `/login` — Firebase Auth Emulator opens its built-in account picker where you can create or pick any mock Google account. Emulator accounts reset on restart unless `--export-on-exit` / `--import` is used.
