@@ -54,18 +54,14 @@ export type FlashcardSessionAction =
       gradedCardId?: string;
       mode: FlashcardMode;
       graded: boolean;
-      now?: number;
+      now: number;
     }
-  | { type: "record"; cardId: string; grade: SessionGrade; attempt: string | null; reveal: boolean; now?: number }
+  | { type: "record"; cardId: string; grade: SessionGrade; attempt: string | null; reveal: boolean; now: number }
   | { type: "nudge"; cardId: string }
-  | { type: "replaceGrades"; grades: GradeMap; cardId?: string; now?: number }
+  | { type: "replaceGrades"; grades: GradeMap; cardId?: string; now: number }
   | { type: "setVisibility"; hidden: boolean; now: number; currentCardId?: string }
   | { type: "flip" }
-  | { type: "finish"; now?: number; currentCardId?: string };
-
-function resolveNow(state: FlashcardSessionState, now: number | undefined): number {
-  return now ?? state.activeSinceMs ?? state.startedAtMs;
-}
+  | { type: "finish"; now: number; currentCardId?: string };
 
 function flushActive(
   state: FlashcardSessionState,
@@ -120,7 +116,7 @@ export function flashcardSessionReducer(
       if (state.finished) {
         return state;
       }
-      const now = resolveNow(state, action.now);
+      const now = action.now;
       const flushed = flushActive(state, action.currentCardId ?? action.gradedCardId, now);
       const nextGrades = action.grades ?? state.grades;
       const nextFirstGrades = action.grades
@@ -143,7 +139,7 @@ export function flashcardSessionReducer(
       if (state.finished) {
         return state;
       }
-      const now = resolveNow(state, action.now);
+      const now = action.now;
       const flushed = flushActive(state, action.cardId, now);
       const nextGrades = { ...state.grades, [action.cardId]: action.grade };
       const nextFirstGrades = lockFirstGrades(state.firstGrades, nextGrades, action.cardId);
@@ -171,7 +167,7 @@ export function flashcardSessionReducer(
       if (state.finished) {
         return state;
       }
-      const now = resolveNow(state, action.now);
+      const now = action.now;
       const flushed = flushActive(state, action.cardId, now);
       const nextFirstGrades = lockFirstGrades(state.firstGrades, action.grades, action.cardId);
       return {
@@ -209,7 +205,7 @@ export function flashcardSessionReducer(
       if (state.finished) {
         return state;
       }
-      const now = resolveNow(state, action.now);
+      const now = action.now;
       const flushed = flushActive(state, action.currentCardId, now);
       return {
         ...state,

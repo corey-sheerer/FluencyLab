@@ -1,26 +1,29 @@
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/button";
 import type { SessionCard } from "@/domains/study/deckBuilder";
-import type { GradeMap } from "@/domains/study/flashcardSessionReducer";
+import type { FlashcardSessionResult } from "@/domains/study/sessionMetrics";
 
-export function SessionSummary({
-  cards,
-  grades,
-  onBack,
-  onPracticeMissed,
-  onNewDeck,
-}: {
+export interface SessionSummaryProps {
+  result: FlashcardSessionResult;
   cards: readonly SessionCard[];
-  grades: GradeMap;
   onBack: () => void;
   onPracticeMissed?: (cards: readonly SessionCard[]) => void;
   onNewDeck?: () => void;
-}) {
-  const correct = cards.filter((card) => grades[card.id] === "correct").length;
-  const missedCards = cards.filter((card) => grades[card.id] === "missed");
-  const missed = missedCards.length;
-  const skipped = cards.length - correct - missed;
-  const accuracy = cards.length === 0 ? 0 : Math.round((correct / cards.length) * 100);
+}
+
+export function SessionSummary({
+  result,
+  cards,
+  onBack,
+  onPracticeMissed,
+  onNewDeck,
+}: SessionSummaryProps) {
+  const missedIds = new Set(result.cards.filter((card) => card.grade === "missed").map((card) => card.cardId));
+  const missedCards = cards.filter((card) => missedIds.has(card.id));
+  const correct = result.correctCount;
+  const missed = result.missedCount;
+  const skipped = result.skippedCount;
+  const accuracy = result.accuracy;
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-5">

@@ -22,6 +22,7 @@ interface RunningSession {
   cards: readonly SessionCard[];
   setup: FlashcardSetup;
   round: number;
+  isRetryRound: boolean;
 }
 
 export function FlashcardsPage({ title, senses, subtopics = [], pending, error, onRetry, onBack }: FlashcardsPageProps) {
@@ -34,11 +35,15 @@ export function FlashcardsPage({ title, senses, subtopics = [], pending, error, 
           key={session.round}
           cards={session.cards}
           mode={session.setup.mode}
+          spanishSide={session.setup.spanishSide}
+          isRetryRound={session.isRetryRound}
           onBack={() => {
             setSession(null);
           }}
           onPracticeMissed={(missed) => {
-            setSession((current) => (current ? { cards: missed, setup: current.setup, round: current.round + 1 } : current));
+            setSession((current) =>
+              current ? { cards: missed, setup: current.setup, round: current.round + 1, isRetryRound: true } : current,
+            );
           }}
           onNewDeck={() => {
             setSession((current) => {
@@ -49,7 +54,7 @@ export function FlashcardsPage({ title, senses, subtopics = [], pending, error, 
               if (nextCards.length === 0) {
                 return null;
               }
-              return { cards: nextCards, setup: current.setup, round: current.round + 1 };
+              return { cards: nextCards, setup: current.setup, round: current.round + 1, isRetryRound: false };
             });
           }}
         />
@@ -92,7 +97,7 @@ export function FlashcardsPage({ title, senses, subtopics = [], pending, error, 
             subtopics={subtopics}
             onBack={onBack}
             onStart={(nextCards, setup) => {
-              setSession({ cards: nextCards, setup, round: 1 });
+              setSession({ cards: nextCards, setup, round: 1, isRetryRound: false });
             }}
           />
         ) : null}
