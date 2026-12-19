@@ -1,0 +1,174 @@
+name: Reusable Deploy API
+
+on:
+  workflow_call:
+    inputs:
+      github_environment:
+        description: GitHub Environment name (e.g. nonprod or prod)
+        required: true
+        type: string
+      tf_env_dir:
+        description: Path to Terraform environment directory (e.g. infra/envs/dev)
+        required: true
+        type: string
+      cloud_run_service:
+        description: Cloud Run API service name (e.g. fluencylab-api-dev)
+        required: true
+        type: string
+      artifact_registry_url:
+        description: Optional pre-resolved Artifact Registry URL
+        required: false
+        type: string
+        default: ""
+      image_digest:
+        description: Optional pre-built immutable sha256 digest to promote without rebuilding
+        required: false
+        type: string
+        default: ""
+    outputs:
+      image_digest:
+        description: Deployed immutable sha256 image digest
+        value: ${{ jobs.deploy-api.outputs.image_digest }}
+
+jobs:
+  deploy-api:
+    name: Deploy API (${{ inputs.github_environment }})
+    environment: ${{ inputs.github_environment }}
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    outputs:
+      image_digest: ${{ steps.digest.outputs.image_digest }}
+    steps:
+      - name: Validate required environment configuration
+        env:
+          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
+          DEPLOY_SERVICE_ACCOUNT: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          INPUT_AR_URL: ${{ inputs.artifact_registry_url }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for var_name in \
+            WIF_PROVIDER \
+            DEPLOY_SERVICE_ACCOUNT \
+            GCP_PROJECT_ID \
+            GCP_REGION; do
+            if [ -z "${!var_name:-}" ]; then
+              echo "::error::Missing required GitHub environment variable: ${var_name}"
+              missing=1
+            fi
+          done
+          if [ -z "${INPUT_AR_URL:-}" ] && [ -z "${TF_STATE_BUCKET:-}" ]; then
+            echo "::error::Missing required GitHub environment variable: TF_STATE_BUCKET"
+            missing=1
+          fi
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP via WIF
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+
+      - name: Setup Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Lookup Terraform outputs
+        id: tf_outputs
+        if: inputs.artifact_registry_url == ''
+        uses: ./.github/actions/tf-outputs
+        with:
+          tf_env_dir: ${{ inputs.tf_env_dir }}
+          tf_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+
+      - name: Resolve Artifact Registry URL
+        id: ar
+        env:
+          INPUT_AR_URL: ${{ inputs.artifact_registry_url }}
+          TF_AR_URL: ${{ steps.tf_outputs.outputs.artifact_registry_url }}
+        run: |
+          set -euo pipefail
+          AR_URL="${INPUT_AR_URL:-${TF_AR_URL:-}}"
+          if [ -z "$AR_URL" ]; then
+            echo "::error::Failed to resolve ARTIFACT_REGISTRY_URL."
+            exit 1
+          fi
+          echo "url=${AR_URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Docker Buildx
+        if: inputs.image_digest == ''
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login Docker to Artifact Registry
+        if: inputs.image_digest == ''
+        env:
+          GCP_REGION: ${{ vars.GCP_REGION }}
+        run: |
+          set -euo pipefail
+          gcloud auth print-access-token | docker login -u oauth2accesstoken --password-stdin "${GCP_REGION}-docker.pkg.dev"
+
+      - name: Build and push API image
+        if: inputs.image_digest == ''
+        uses: docker/build-push-action@v6
+        with:
+          context: services/api
+          file: services/api/Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ steps.ar.outputs.url }}/api:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Resolve built image digest
+        id: build_digest
+        if: inputs.image_digest == ''
+        env:
+          ARTIFACT_REGISTRY_URL: ${{ steps.ar.outputs.url }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          IMAGE_DIGEST=$(gcloud artifacts docker images describe \
+            "${ARTIFACT_REGISTRY_URL}/api:${IMAGE_TAG}" \
+            --format="value(image_summary.digest)")
+          echo "image_digest=${IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Validate immutable image digest
+        id: digest
+        env:
+          INPUT_IMAGE_DIGEST: ${{ inputs.image_digest }}
+          BUILT_IMAGE_DIGEST: ${{ steps.build_digest.outputs.image_digest }}
+        run: |
+          set -euo pipefail
+          IMAGE_DIGEST="${INPUT_IMAGE_DIGEST:-${BUILT_IMAGE_DIGEST:-}}"
+          if [[ ! "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid immutable image digest: '${IMAGE_DIGEST}'."
+            exit 1
+          fi
+          echo "Using immutable image digest: ${IMAGE_DIGEST}"
+          echo "image_digest=${IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Roll out Cloud Run service
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          CLOUD_RUN_SERVICE: ${{ inputs.cloud_run_service }}
+          ARTIFACT_REGISTRY_URL: ${{ steps.ar.outputs.url }}
+          IMAGE_DIGEST: ${{ steps.digest.outputs.image_digest }}
+        run: |
+          set -euo pipefail
+          gcloud run services update "$CLOUD_RUN_SERVICE" \
+            --project="$GCP_PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --image="${ARTIFACT_REGISTRY_URL}/api@${IMAGE_DIGEST}"

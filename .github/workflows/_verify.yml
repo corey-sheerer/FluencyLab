@@ -1,0 +1,124 @@
+name: Reusable Verify
+
+on:
+  workflow_call:
+    inputs:
+      run_infra:
+        description: Run Terraform fmt, tflint, and validate checks
+        required: false
+        type: boolean
+        default: false
+      run_api:
+        description: Run Go formatting, vet, lint, and unit tests
+        required: false
+        type: boolean
+        default: false
+      run_web:
+        description: Run web typecheck, lint, and unit tests
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify-infra:
+    name: Verify Infra
+    if: inputs.run_infra
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: "v0.59.1"
+
+      - name: Check Terraform formatting
+        run: (cd infra && terraform fmt -check -recursive)
+
+      - name: Run TFLint
+        run: (cd infra && tflint --init && tflint --recursive)
+
+      - name: Validate dev Terraform config
+        run: terraform -chdir=infra/envs/dev init -backend=false && terraform -chdir=infra/envs/dev validate
+
+      - name: Validate prod Terraform config
+        run: terraform -chdir=infra/envs/prod init -backend=false && terraform -chdir=infra/envs/prod validate
+
+  verify-api:
+    name: Verify API
+    if: inputs.run_api
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+
+      - name: Check Go formatting
+        working-directory: services/api
+        run: |
+          UNFORMATTED=$(gofmt -s -l .)
+          if [ -n "$UNFORMATTED" ]; then
+            echo "Unformatted Go files:"
+            echo "$UNFORMATTED"
+            exit 1
+          fi
+
+      - name: Run go vet
+        working-directory: services/api
+        run: go vet ./...
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.16.0
+          working-directory: services/api
+
+      - name: Run Go tests
+        working-directory: services/api
+        run: go test -race -v ./...
+
+  verify-web:
+    name: Verify Web
+    if: inputs.run_web
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: apps/web
+        run: npm ci --legacy-peer-deps
+
+      - name: Typecheck
+        working-directory: apps/web
+        run: npm run typecheck
+
+      - name: Lint
+        working-directory: apps/web
+        run: npm run lint
+
+      - name: Run unit tests
+        working-directory: apps/web
+        run: npm run test

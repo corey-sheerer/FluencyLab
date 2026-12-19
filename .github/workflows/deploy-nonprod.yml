@@ -1,0 +1,231 @@
+name: Deploy Nonprod
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-nonprod
+  cancel-in-progress: false
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - "services/api/**"
+      - "!services/api/fixtures/**"
+      - "!services/api/**/*.md"
+      - "apps/web/**"
+      - "firebase.json"
+  workflow_dispatch:
+    inputs:
+      full_deploy:
+        description: Deploy all layers (infra, api, web)
+        required: false
+        type: boolean
+        default: false
+      deploy_infra:
+        description: Deploy infrastructure (Terraform)
+        required: false
+        type: boolean
+        default: false
+      deploy_api:
+        description: Deploy API (Cloud Run)
+        required: false
+        type: boolean
+        default: false
+      deploy_web:
+        description: Deploy Web app (Firebase Hosting)
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  changes:
+    name: Detect Changed Layers
+    runs-on: ubuntu-latest
+    outputs:
+      infra: ${{ steps.detect.outputs.infra }}
+      api: ${{ steps.detect.outputs.api }}
+      web: ${{ steps.detect.outputs.web }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine layers to verify and deploy
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          INPUT_FULL_DEPLOY: ${{ inputs.full_deploy }}
+          INPUT_DEPLOY_INFRA: ${{ inputs.deploy_infra }}
+          INPUT_DEPLOY_API: ${{ inputs.deploy_api }}
+          INPUT_DEPLOY_WEB: ${{ inputs.deploy_web }}
+        run: |
+          set -euo pipefail
+          infra=false
+          api=false
+          web=false
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$INPUT_FULL_DEPLOY" = "true" ]; then
+              infra=true; api=true; web=true
+            else
+              infra="${INPUT_DEPLOY_INFRA:-false}"
+              api="${INPUT_DEPLOY_API:-false}"
+              web="${INPUT_DEPLOY_WEB:-false}"
+            fi
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo "Base commit unavailable (${BEFORE:-empty}); defaulting all layers to true."
+            infra=true; api=true; web=true
+          else
+            CHANGED_FILES=$(git diff --name-only "$BEFORE" "$SHA")
+            echo "Changed files between ${BEFORE} and ${SHA}:"
+            echo "$CHANGED_FILES"
+            while IFS= read -r file; do
+              [ -z "$file" ] && continue
+              if [[ "$file" =~ ^infra/ ]]; then
+                infra=true
+              fi
+              if [[ "$file" =~ ^services/api/ ]] && [[ ! "$file" =~ ^services/api/fixtures/ ]] && [[ ! "$file" =~ \.md$ ]]; then
+                api=true
+              fi
+              if [[ "$file" =~ ^apps/web/ ]] || [[ "$file" == "firebase.json" ]] || [[ "$file" == "services/api/openapi.json" ]]; then
+                web=true
+              fi
+            done <<< "$CHANGED_FILES"
+          fi
+
+          echo "Selected layers -> infra=${infra}, api=${api}, web=${web}"
+          printf 'infra=%s\napi=%s\nweb=%s\n' "$infra" "$api" "$web" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Verify Changed Layers
+    needs: changes
+    if: needs.changes.outputs.infra == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true'
+    uses: ./.github/workflows/_verify.yml
+    with:
+      run_infra: ${{ needs.changes.outputs.infra == 'true' }}
+      run_api: ${{ needs.changes.outputs.api == 'true' }}
+      run_web: ${{ needs.changes.outputs.web == 'true' }}
+
+  deploy-infra:
+    name: Deploy Infra (nonprod -> dev)
+    needs: [changes, verify]
+    if: "!cancelled() && needs.changes.outputs.infra == 'true' && needs.verify.result == 'success'"
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/_deploy-infra.yml
+    secrets: inherit
+    with:
+      github_environment: nonprod
+      tf_env: dev
+      tf_env_dir: infra/envs/dev
+      cloud_run_service: fluencylab-api-dev
+
+  deploy-api:
+    name: Deploy API (nonprod -> dev)
+    needs: [changes, verify, deploy-infra]
+    if: "!cancelled() && needs.changes.outputs.api == 'true' && needs.verify.result == 'success' && (needs.changes.outputs.infra != 'true' || needs.deploy-infra.result == 'success')"
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/_deploy-api.yml
+    secrets: inherit
+    with:
+      github_environment: nonprod
+      tf_env_dir: infra/envs/dev
+      cloud_run_service: fluencylab-api-dev
+      artifact_registry_url: ${{ needs.deploy-infra.outputs.artifact_registry_url }}
+
+  deploy-web:
+    name: Deploy Web (nonprod -> dev)
+    needs: [changes, verify, deploy-infra, deploy-api]
+    if: "!cancelled() && needs.changes.outputs.web == 'true' && needs.verify.result == 'success' && (needs.changes.outputs.infra != 'true' || needs.deploy-infra.result == 'success') && (needs.changes.outputs.api != 'true' || needs.deploy-api.result == 'success')"
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/_deploy-web.yml
+    secrets: inherit
+    with:
+      github_environment: nonprod
+      tf_env_dir: infra/envs/dev
+      hosting_site_suffix: dev
+      vite_api_base_url: ${{ needs.deploy-infra.outputs.vite_api_base_url }}
+      vite_media_base_url: ${{ needs.deploy-infra.outputs.vite_media_base_url }}
+
+  smoke-test:
+    name: Smoke Test (nonprod -> dev)
+    needs: [changes, deploy-infra, deploy-api, deploy-web]
+    if: "!cancelled() && (needs.changes.outputs.infra == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true') && (needs.changes.outputs.infra != 'true' || needs.deploy-infra.result == 'success') && (needs.changes.outputs.api != 'true' || needs.deploy-api.result == 'success') && (needs.changes.outputs.web != 'true' || needs.deploy-web.result == 'success')"
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/_smoke-test.yml
+    secrets: inherit
+    with:
+      github_environment: nonprod
+      tf_env_dir: infra/envs/dev
+      vite_api_base_url: ${{ needs.deploy-infra.outputs.vite_api_base_url }}
+      vite_media_base_url: ${{ needs.deploy-infra.outputs.vite_media_base_url }}
+      web_app_url: ${{ needs.deploy-infra.outputs.web_app_url }}
+
+  summary:
+    name: Deployment Summary
+    if: always()
+    needs: [changes, verify, deploy-infra, deploy-api, deploy-web, smoke-test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write deployment summary
+        env:
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          LAYER_INFRA: ${{ needs.changes.outputs.infra }}
+          LAYER_API: ${{ needs.changes.outputs.api }}
+          LAYER_WEB: ${{ needs.changes.outputs.web }}
+          RES_CHANGES: ${{ needs.changes.result }}
+          RES_VERIFY: ${{ needs.verify.result }}
+          RES_DEPLOY_INFRA: ${{ needs.deploy-infra.result }}
+          RES_DEPLOY_API: ${{ needs.deploy-api.result }}
+          RES_DEPLOY_WEB: ${{ needs.deploy-web.result }}
+          RES_SMOKE_TEST: ${{ needs.smoke-test.result }}
+          API_DIGEST: ${{ needs.deploy-api.outputs.image_digest }}
+          WEB_APP_URL: ${{ needs.smoke-test.outputs.web_app_url || needs.deploy-infra.outputs.web_app_url }}
+          VITE_API_BASE_URL: ${{ needs.smoke-test.outputs.vite_api_base_url || needs.deploy-infra.outputs.vite_api_base_url }}
+          VITE_MEDIA_BASE_URL: ${{ needs.smoke-test.outputs.vite_media_base_url || needs.deploy-infra.outputs.vite_media_base_url }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Deploy Nonprod Summary"
+            echo ""
+            echo "- **Target:** GitHub Environment \`nonprod\` (deploying \`infra/envs/dev\` stack)"
+            echo "- **Commit:** \`${SHA}\`"
+            echo "- **Ref:** \`${REF}\`"
+            echo "- **Trigger:** \`${EVENT_NAME}\`"
+            echo "- **Selected layers:** infra=\`${LAYER_INFRA:-false}\`, api=\`${LAYER_API:-false}\`, web=\`${LAYER_WEB:-false}\`"
+            if [ -n "${API_DIGEST:-}" ]; then
+              echo "- **Deployed API digest:** \`${API_DIGEST}\`"
+            fi
+            echo ""
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "| \`changes\` | \`${RES_CHANGES}\` |"
+            echo "| \`verify\` | \`${RES_VERIFY}\` |"
+            echo "| \`deploy-infra\` | \`${RES_DEPLOY_INFRA}\` |"
+            echo "| \`deploy-api\` | \`${RES_DEPLOY_API}\` |"
+            echo "| \`deploy-web\` | \`${RES_DEPLOY_WEB}\` |"
+            echo "| \`smoke-test\` | \`${RES_SMOKE_TEST}\` |"
+            if [ -n "${WEB_APP_URL:-}" ] || [ -n "${VITE_API_BASE_URL:-}" ] || [ -n "${VITE_MEDIA_BASE_URL:-}" ]; then
+              echo ""
+              echo "### Live URLs"
+              echo ""
+              echo "| Service | URL |"
+              echo "| --- | --- |"
+              if [ -n "${WEB_APP_URL:-}" ]; then
+                echo "| Web App | ${WEB_APP_URL} |"
+              fi
+              if [ -n "${VITE_API_BASE_URL:-}" ]; then
+                echo "| API | ${VITE_API_BASE_URL} |"
+              fi
+              if [ -n "${VITE_MEDIA_BASE_URL:-}" ]; then
+                echo "| Media | ${VITE_MEDIA_BASE_URL} |"
+              fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

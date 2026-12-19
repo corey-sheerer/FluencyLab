@@ -181,6 +181,99 @@ Open `$WEB_APP_URL` in a browser (desktop and mobile `375px` viewport) and verif
 
 After the first deploy, only redeploy the layer(s) you changed. For full-stack releases that touch all layers, deploy in this order: **Infrastructure → API → Catalog data → Web**.
 
+For `dev`, merges to `main` are automated via [`.github/workflows/deploy-nonprod.yml`](../.github/workflows/deploy-nonprod.yml) (using the `nonprod` GitHub Environment to deploy the `infra/envs/dev` GCP stack). The manual layer procedures below remain the fallback for `dev` and the primary workflow for `prod`.
+
+### Automated `dev` Deployment (GitHub Actions, `nonprod` Environment)
+
+`Deploy Nonprod` uses GitHub Actions OpenID Connect (OIDC) and GCP Workload Identity Federation (WIF) under the `nonprod` GitHub Environment to deploy the `infra/envs/dev` GCP stack—no long-lived JSON service account keys or `FIREBASE_TOKEN` secrets are stored in GitHub.
+
+#### 1. One-time WIF bootstrap (local operator run)
+
+After the initial `dev` environment bootstrap above is complete, enable the `github_deploy` module in your local, gitignored `infra/envs/dev/terraform.tfvars`:
+
+```hcl
+enable_github_deploy = true
+github_repository    = "corey-sheerer/FluencyLab"
+github_environment   = "nonprod"
+tf_state_bucket      = "<your-tfstate-bucket>"
+```
+
+Re-initialize with the remote backend, apply, and capture the WIF outputs:
+
+```bash
+terraform -chdir=infra/envs/dev init -reconfigure -backend-config="bucket=${TF_STATE_BUCKET}"
+terraform -chdir=infra/envs/dev plan
+terraform -chdir=infra/envs/dev apply
+
+terraform -chdir=infra/envs/dev output -raw GITHUB_WIF_PROVIDER
+terraform -chdir=infra/envs/dev output -raw GITHUB_DEPLOY_SERVICE_ACCOUNT
+```
+
+> **30-day soft-delete caveat:** GCP retains deleted Workload Identity Pool IDs (`fluencylab-gh-<env>`) in a soft-deleted state for 30 days, blocking recreation with the same ID. Do not casually destroy and recreate the pool; leave `enable_github_deploy = true` once bootstrapped.
+
+#### 2. GitHub Environment `nonprod` setup
+
+In the GitHub repository under **Settings → Environments**, create an environment named `nonprod` (this GitHub Environment deploys the `infra/envs/dev` GCP stack):
+
+- **Deployment branches and tags:** Set to **Selected branches** and restrict to `main`. *(During initial feature-branch validation, you can temporarily add the feature branch to `nonprod` and remove it as soon as validation is green.)*
+
+Add all **11 Environment Variables** and **1 Environment Secret** to the `nonprod` environment:
+
+**Environment Variables (`vars.*`)**
+
+| Name | Example / Value Source | Notes |
+| --- | --- | --- |
+| `WIF_PROVIDER` | Output of `GITHUB_WIF_PROVIDER` | Full WIF provider resource path (`projects/.../providers/github-oidc`) |
+| `DEPLOY_SERVICE_ACCOUNT` | Output of `GITHUB_DEPLOY_SERVICE_ACCOUNT` | Deploy SA email (`fluencylab-deploy-dev@...`) |
+| `GCP_PROJECT_ID` | `<your-gcp-project-id>` | Matches `project_id` in `infra/envs/dev/terraform.tfvars` |
+| `GCP_REGION` | `us-central1` | Matches `region` in `infra/envs/dev/terraform.tfvars` |
+| `TF_STATE_BUCKET` | `<your-tfstate-bucket>` | GCS bucket storing Terraform remote state |
+| `FIRESTORE_DATABASE_ID` | `fluencylab-dev` | Matches `firestore_database_id` in `infra/envs/dev/terraform.tfvars` |
+| `CORS_ORIGINS` | `["http://localhost:5173"]` | Must use JSON/HCL list syntax |
+| `MIN_INSTANCE_COUNT` | `0` | Matches `min_instance_count` in `infra/envs/dev/terraform.tfvars` |
+| `MAX_INSTANCE_COUNT` | `2` | Matches `max_instance_count` in `infra/envs/dev/terraform.tfvars` |
+| `DELETE_PROTECTION` | `false` | Matches `delete_protection` in `infra/envs/dev/terraform.tfvars` |
+| `MEDIA_BUCKET_NAME` | `<your-dev-media-bucket>` | Matches `media_bucket_name` in `infra/envs/dev/terraform.tfvars` |
+
+**Environment Secret (`secrets.*`)**
+
+| Name | Example / Value Source | Notes |
+| --- | --- | --- |
+| `MEDIA_CURATOR_PRINCIPAL` | `user:<curator-email>` (or `group:` / `serviceAccount:`) | Matches `media_curator_principal` in `infra/envs/dev/terraform.tfvars` |
+
+Important details:
+- `WIF_PROVIDER` and `DEPLOY_SERVICE_ACCOUNT` intentionally omit the `GITHUB_` prefix because GitHub Actions reserves `GITHUB_*` for built-in variables and secrets; their values come directly from the `GITHUB_WIF_PROVIDER` and `GITHUB_DEPLOY_SERVICE_ACCOUNT` Terraform outputs.
+- `CORS_ORIGINS` must use JSON/HCL list syntax (for example `["http://localhost:5173"]`), and every variable/secret value must match your local `infra/envs/dev/terraform.tfvars` so the first CI `terraform plan` is a clean no-op.
+- Zero static GCP service account JSON keys or `FIREBASE_TOKEN` secrets are used. `google-github-actions/auth@v2` writes Application Default Credentials (ADC) that authenticate `terraform`, `gcloud`, and `firebase deploy --only hosting`.
+
+#### 3. How automated deploys work
+
+- **Modular reusable workflows:** [`.github/workflows/deploy-nonprod.yml`](../.github/workflows/deploy-nonprod.yml) acts as a thin orchestrator calling reusable `workflow_call` workflows ([`_verify.yml`](../.github/workflows/_verify.yml), [`_deploy-infra.yml`](../.github/workflows/_deploy-infra.yml), [`_deploy-api.yml`](../.github/workflows/_deploy-api.yml), [`_deploy-web.yml`](../.github/workflows/_deploy-web.yml), and [`_smoke-test.yml`](../.github/workflows/_smoke-test.yml)) plus the shared [`.github/actions/tf-outputs/action.yml`](../.github/actions/tf-outputs/action.yml) composite action. Future `prod` release and PR verification workflows can call these same reusable workflows with `prod` environment inputs (and optionally pass a pre-built `image_digest` to `_deploy-api.yml`).
+- **Triggers & path filtering:** On push/merge to `main`, `Deploy Nonprod` runs when changes touch `infra/**`, `services/api/**` (excluding `services/api/fixtures/**` and `services/api/**/*.md`), `apps/web/**`, or `firebase.json`. Documentation-only, `agents/**`, and fixture-only merges skip deployment.
+- **Pre-auth verification & ordering:** Affected layers run the `AGENTS.md` verification gates (`verify-infra`, `verify-api`, `verify-web` inside `_verify.yml`) **before** requesting GCP OIDC credentials. Deployments then execute in dependency order (`infra` → `api` → `web`); changes to `services/api/openapi.json` automatically couple `api` and `web` so both redeploy together.
+- **Smoke tests & summary:** After any deploy job succeeds, `smoke-test` runs read-only checks against `/health`, `/v1/modules` (including CORS `Access-Control-Allow-Origin`), the Firebase Hosting web origin, and a sample GCS media asset. A separate `summary` job (`if: always()`) then writes the overall run summary to `$GITHUB_STEP_SUMMARY`.
+- **Concurrency:** The workflow uses `concurrency: { group: deploy-nonprod, cancel-in-progress: false }` so overlapping merges to `main` queue cleanly instead of canceling an in-progress Terraform or Cloud Run rollout.
+
+#### 4. Manual triggers & rollbacks (`workflow_dispatch`)
+
+You can run **Actions → Deploy Nonprod → Run workflow** manually against `main` using either:
+- `full_deploy: true` to verify and deploy all three layers (`infra`, `api`, `web`), or
+- Individual layer flags (`deploy_infra`, `deploy_api`, `deploy_web`) to target specific layers.
+
+To roll back the `dev` Cloud Run API to a previously deployed immutable `sha256:` image digest (listed in previous `Deploy Nonprod` summaries or Artifact Registry):
+
+```bash
+gcloud run services update fluencylab-api-dev \
+  --project="$GCP_PROJECT_ID" \
+  --region="$GCP_REGION" \
+  --image="${ARTIFACT_REGISTRY_URL}/api@sha256:<previous-64-hex-digest>"
+```
+
+#### 5. What stays manual & future maintenance
+
+- **Manual operations:** Publishing global catalog fixtures (`services/api/fixtures/**` via `cmd/publish-catalog`) and generating/publishing visual assets (`agents/**` via `fluencylab-visuals`) remain manual operator workflows; ongoing content creation lives inside the app.
+- **Future maintenance:** Whenever a new feature adds GCP APIs or Terraform-managed resources, add the API to `infra/modules/project_services`, grant the corresponding granular IAM role in `infra/modules/github_deploy`, and wire any new `VITE_*` build environment variables into the `Build web app` step of [`.github/workflows/_deploy-web.yml`](../.github/workflows/_deploy-web.yml) (plus [`.github/actions/tf-outputs/action.yml`](../.github/actions/tf-outputs/action.yml) and [`.github/workflows/_deploy-infra.yml`](../.github/workflows/_deploy-infra.yml) if exporting new Terraform outputs).
+
 ### Deploying API changes (`services/api`)
 
 1. Run backend verification checks:
@@ -208,11 +301,14 @@ After the first deploy, only redeploy the layer(s) you changed. For full-stack r
    echo "$IMAGE_DIGEST"
    ```
 
-3. Update `image_digest` in `infra/envs/${ENV}/terraform.tfvars` with the new `sha256:...` digest and roll out Cloud Run via Terraform. Speak transcription needs this apply when `infra/` changed: Terraform enables `speech.googleapis.com`, grants the API runtime service account `roles/speech.client`, and sets Cloud Run `GCP_REGION` from `var.region`. The API calls `<GCP_REGION>-speech.googleapis.com` with the wildcard recognizer `_` and model `chirp_2` (`SPEECH_MODEL`). No recognizer resource is created. Local runs without Application Default Credentials, or with `SPEECH_PROVIDER=disabled`, return `503` `speech_unavailable`, and the web app falls back to the browser recognizer.
+3. Roll out the new image digest directly to Cloud Run. Because `infra/modules/cloud_run/main.tf` ignores live container image drift after initial bootstrap (`lifecycle.ignore_changes`), routine API rollouts do not require a Terraform apply unless `infra/` changed:
    ```bash
-   terraform -chdir="infra/envs/${ENV}" plan
-   terraform -chdir="infra/envs/${ENV}" apply
+   gcloud run services update "fluencylab-api-${ENV}" \
+     --project="$GCP_PROJECT_ID" \
+     --region="$GCP_REGION" \
+     --image="${ARTIFACT_REGISTRY_URL}/api@${IMAGE_DIGEST}"
    ```
+   *(If `infra/` changed—for example, Speak transcription requirements where Terraform enables `speech.googleapis.com`, grants the API runtime service account `roles/speech.client`, and sets Cloud Run `GCP_REGION` from `var.region`—also run `terraform -chdir="infra/envs/${ENV}" plan` and `apply`. The API calls `<GCP_REGION>-speech.googleapis.com` with the wildcard recognizer `_` and model `chirp_2` (`SPEECH_MODEL`). No recognizer resource is created. Local runs without Application Default Credentials, or with `SPEECH_PROVIDER=disabled`, return `503` `speech_unavailable`, and the web app falls back to the browser recognizer.)*
 
 4. Verify health:
    ```bash
