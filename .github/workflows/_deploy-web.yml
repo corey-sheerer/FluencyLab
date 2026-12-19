@@ -1,0 +1,147 @@
+name: Reusable Deploy Web
+
+on:
+  workflow_call:
+    inputs:
+      github_environment:
+        description: GitHub Environment name (e.g. nonprod or prod)
+        required: true
+        type: string
+      tf_env_dir:
+        description: Path to Terraform environment directory (e.g. infra/envs/dev)
+        required: true
+        type: string
+      hosting_site_suffix:
+        description: Firebase Hosting site suffix appended to GCP_PROJECT_ID (e.g. dev or prod)
+        required: true
+        type: string
+      vite_api_base_url:
+        description: Optional pre-resolved Cloud Run API base URL
+        required: false
+        type: string
+        default: ""
+      vite_media_base_url:
+        description: Optional pre-resolved media base URL
+        required: false
+        type: string
+        default: ""
+
+jobs:
+  deploy-web:
+    name: Deploy Web (${{ inputs.github_environment }})
+    environment: ${{ inputs.github_environment }}
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate required environment configuration
+        env:
+          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
+          DEPLOY_SERVICE_ACCOUNT: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          INPUT_VITE_API_BASE_URL: ${{ inputs.vite_api_base_url }}
+          INPUT_VITE_MEDIA_BASE_URL: ${{ inputs.vite_media_base_url }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for var_name in \
+            WIF_PROVIDER \
+            DEPLOY_SERVICE_ACCOUNT \
+            GCP_PROJECT_ID; do
+            if [ -z "${!var_name:-}" ]; then
+              echo "::error::Missing required GitHub environment variable: ${var_name}"
+              missing=1
+            fi
+          done
+          if [ -z "${INPUT_VITE_API_BASE_URL:-}" ] || [ -z "${INPUT_VITE_MEDIA_BASE_URL:-}" ]; then
+            if [ -z "${TF_STATE_BUCKET:-}" ]; then
+              echo "::error::Missing required GitHub environment variable: TF_STATE_BUCKET"
+              missing=1
+            fi
+          fi
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Authenticate to GCP via WIF
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+
+      - name: Lookup Terraform outputs
+        id: tf_outputs
+        if: inputs.vite_api_base_url == '' || inputs.vite_media_base_url == ''
+        uses: ./.github/actions/tf-outputs
+        with:
+          tf_env_dir: ${{ inputs.tf_env_dir }}
+          tf_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+
+      - name: Resolve and guard URLs before Vite build
+        id: urls
+        env:
+          INPUT_VITE_API_BASE_URL: ${{ inputs.vite_api_base_url }}
+          INPUT_VITE_MEDIA_BASE_URL: ${{ inputs.vite_media_base_url }}
+          TF_VITE_API_BASE_URL: ${{ steps.tf_outputs.outputs.vite_api_base_url }}
+          TF_VITE_MEDIA_BASE_URL: ${{ steps.tf_outputs.outputs.vite_media_base_url }}
+          GITHUB_ENV_NAME: ${{ inputs.github_environment }}
+        run: |
+          set -euo pipefail
+          API_URL="${INPUT_VITE_API_BASE_URL:-${TF_VITE_API_BASE_URL:-}}"
+          MEDIA_URL="${INPUT_VITE_MEDIA_BASE_URL:-${TF_VITE_MEDIA_BASE_URL:-}}"
+
+          if [ -z "$API_URL" ] || [[ ! "$API_URL" =~ ^https:// ]] || [[ "$API_URL" =~ (localhost|127\.0\.0\.1) ]]; then
+            echo "::error::Invalid VITE_API_BASE_URL for ${GITHUB_ENV_NAME} build: '${API_URL}'."
+            exit 1
+          fi
+          if [ -z "$MEDIA_URL" ] || [[ ! "$MEDIA_URL" =~ ^https:// ]] || [[ "$MEDIA_URL" =~ (localhost|127\.0\.0\.1) ]]; then
+            echo "::error::Invalid VITE_MEDIA_BASE_URL for ${GITHUB_ENV_NAME} build: '${MEDIA_URL}'."
+            exit 1
+          fi
+
+          {
+            echo "vite_api_base_url=${API_URL}"
+            echo "vite_media_base_url=${MEDIA_URL}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build web app
+        working-directory: apps/web
+        env:
+          VITE_API_BASE_URL: ${{ steps.urls.outputs.vite_api_base_url }}
+          VITE_MEDIA_BASE_URL: ${{ steps.urls.outputs.vite_media_base_url }}
+        run: npm ci --legacy-peer-deps && npm run build
+
+      - name: Deploy to Firebase Hosting
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          HOSTING_SITE_SUFFIX: ${{ inputs.hosting_site_suffix }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("firebase.json", "utf8"));
+            cfg.hosting.site = `${process.env.GCP_PROJECT_ID}-${process.env.HOSTING_SITE_SUFFIX}`;
+            cfg.hosting.public = `${process.env.GITHUB_WORKSPACE}/apps/web/dist`;
+            fs.writeFileSync(`${process.env.RUNNER_TEMP}/firebase-deploy.json`, JSON.stringify(cfg, null, 2));
+          '
+          CI=true NO_UPDATE_NOTIFIER=1 npx --yes firebase-tools@15 deploy \
+            --only hosting \
+            --project "$GCP_PROJECT_ID" \
+            --config "$RUNNER_TEMP/firebase-deploy.json"
+
+      - name: Clean up temporary Firebase config
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-deploy.json"

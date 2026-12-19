@@ -1,0 +1,53 @@
+name: Read Terraform Outputs
+description: Initialize a Terraform environment with the remote GCS backend and export core deployment outputs.
+
+inputs:
+  tf_env_dir:
+    description: Path to the Terraform environment directory (e.g. infra/envs/dev)
+    required: true
+  tf_state_bucket:
+    description: GCS bucket storing Terraform remote state
+    required: true
+  terraform_version:
+    description: Terraform CLI version to install
+    required: false
+    default: "1.17.3"
+
+outputs:
+  vite_api_base_url:
+    description: Cloud Run API base URL
+    value: ${{ steps.read_outputs.outputs.vite_api_base_url }}
+  vite_media_base_url:
+    description: Media bucket or CDN base URL
+    value: ${{ steps.read_outputs.outputs.vite_media_base_url }}
+  web_app_url:
+    description: Firebase Hosting web app URL
+    value: ${{ steps.read_outputs.outputs.web_app_url }}
+  artifact_registry_url:
+    description: Artifact Registry repository URL
+    value: ${{ steps.read_outputs.outputs.artifact_registry_url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: ${{ inputs.terraform_version }}
+        terraform_wrapper: false
+
+    - name: Initialize Terraform and read outputs
+      id: read_outputs
+      shell: bash
+      env:
+        TF_ENV_DIR: ${{ inputs.tf_env_dir }}
+        TF_STATE_BUCKET: ${{ inputs.tf_state_bucket }}
+      run: |
+        set -euo pipefail
+        terraform -chdir="$TF_ENV_DIR" init -reconfigure -input=false -backend-config="bucket=${TF_STATE_BUCKET}"
+        VITE_API_BASE_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_API_BASE_URL)
+        VITE_MEDIA_BASE_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_MEDIA_BASE_URL)
+        WEB_APP_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw WEB_APP_URL)
+        ARTIFACT_REGISTRY_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw ARTIFACT_REGISTRY_URL)
+        printf 'vite_api_base_url=%s\nvite_media_base_url=%s\nweb_app_url=%s\nartifact_registry_url=%s\n' \
+          "$VITE_API_BASE_URL" "$VITE_MEDIA_BASE_URL" "$WEB_APP_URL" "$ARTIFACT_REGISTRY_URL" >> "$GITHUB_OUTPUT"

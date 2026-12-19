@@ -1,0 +1,167 @@
+name: Reusable Deploy Infra
+
+on:
+  workflow_call:
+    inputs:
+      github_environment:
+        description: GitHub Environment name (e.g. nonprod or prod)
+        required: true
+        type: string
+      tf_env:
+        description: Terraform environment name (e.g. dev or prod)
+        required: true
+        type: string
+      tf_env_dir:
+        description: Path to Terraform environment directory (e.g. infra/envs/dev)
+        required: true
+        type: string
+      cloud_run_service:
+        description: Cloud Run API service name (e.g. fluencylab-api-dev)
+        required: true
+        type: string
+    outputs:
+      vite_api_base_url:
+        description: Cloud Run API base URL
+        value: ${{ jobs.deploy-infra.outputs.vite_api_base_url }}
+      vite_media_base_url:
+        description: Media bucket or CDN base URL
+        value: ${{ jobs.deploy-infra.outputs.vite_media_base_url }}
+      web_app_url:
+        description: Firebase Hosting web app URL
+        value: ${{ jobs.deploy-infra.outputs.web_app_url }}
+      artifact_registry_url:
+        description: Artifact Registry repository URL
+        value: ${{ jobs.deploy-infra.outputs.artifact_registry_url }}
+
+jobs:
+  deploy-infra:
+    name: Deploy Infra (${{ inputs.github_environment }} -> ${{ inputs.tf_env }})
+    environment: ${{ inputs.github_environment }}
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    outputs:
+      vite_api_base_url: ${{ steps.tf_outputs.outputs.vite_api_base_url }}
+      vite_media_base_url: ${{ steps.tf_outputs.outputs.vite_media_base_url }}
+      web_app_url: ${{ steps.tf_outputs.outputs.web_app_url }}
+      artifact_registry_url: ${{ steps.tf_outputs.outputs.artifact_registry_url }}
+    steps:
+      - name: Validate required environment configuration
+        env:
+          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
+          DEPLOY_SERVICE_ACCOUNT: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          FIRESTORE_DATABASE_ID: ${{ vars.FIRESTORE_DATABASE_ID }}
+          CORS_ORIGINS: ${{ vars.CORS_ORIGINS }}
+          MIN_INSTANCE_COUNT: ${{ vars.MIN_INSTANCE_COUNT }}
+          MAX_INSTANCE_COUNT: ${{ vars.MAX_INSTANCE_COUNT }}
+          DELETE_PROTECTION: ${{ vars.DELETE_PROTECTION }}
+          MEDIA_BUCKET_NAME: ${{ vars.MEDIA_BUCKET_NAME }}
+          MEDIA_CURATOR_PRINCIPAL: ${{ secrets.MEDIA_CURATOR_PRINCIPAL }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for var_name in \
+            WIF_PROVIDER \
+            DEPLOY_SERVICE_ACCOUNT \
+            GCP_PROJECT_ID \
+            GCP_REGION \
+            TF_STATE_BUCKET \
+            FIRESTORE_DATABASE_ID \
+            CORS_ORIGINS \
+            MIN_INSTANCE_COUNT \
+            MAX_INSTANCE_COUNT \
+            DELETE_PROTECTION \
+            MEDIA_BUCKET_NAME; do
+            if [ -z "${!var_name:-}" ]; then
+              echo "::error::Missing required GitHub environment variable: ${var_name}"
+              missing=1
+            fi
+          done
+          if [ -z "${MEDIA_CURATOR_PRINCIPAL:-}" ]; then
+            echo "::error::Missing required GitHub environment secret: MEDIA_CURATOR_PRINCIPAL"
+            missing=1
+          fi
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP via WIF
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+
+      - name: Setup Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+
+      - name: Resolve live Cloud Run image digest
+        id: live_digest
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          CLOUD_RUN_SERVICE: ${{ inputs.cloud_run_service }}
+        run: |
+          set -euo pipefail
+          LIVE_IMAGE=$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
+            --project="$GCP_PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --format='value(spec.template.spec.containers[0].image)')
+          IMAGE_DIGEST="${LIVE_IMAGE##*@}"
+          if [[ ! "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid live Cloud Run image digest resolved from '${LIVE_IMAGE}'."
+            exit 1
+          fi
+          echo "Resolved live Cloud Run image digest: ${IMAGE_DIGEST}"
+          echo "image_digest=${IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Terraform init, plan, and apply
+        env:
+          TF_ENV_DIR: ${{ inputs.tf_env_dir }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+          TF_VAR_region: ${{ vars.GCP_REGION }}
+          TF_VAR_env: ${{ inputs.tf_env }}
+          TF_VAR_firestore_database_id: ${{ vars.FIRESTORE_DATABASE_ID }}
+          TF_VAR_image_digest: ${{ steps.live_digest.outputs.image_digest }}
+          TF_VAR_cors_origins: ${{ vars.CORS_ORIGINS }}
+          TF_VAR_min_instance_count: ${{ vars.MIN_INSTANCE_COUNT }}
+          TF_VAR_max_instance_count: ${{ vars.MAX_INSTANCE_COUNT }}
+          TF_VAR_delete_protection: ${{ vars.DELETE_PROTECTION }}
+          TF_VAR_media_bucket_name: ${{ vars.MEDIA_BUCKET_NAME }}
+          TF_VAR_media_curator_principal: ${{ secrets.MEDIA_CURATOR_PRINCIPAL }}
+          TF_VAR_enable_github_deploy: "true"
+          TF_VAR_github_repository: ${{ github.repository }}
+          TF_VAR_github_environment: ${{ inputs.github_environment }}
+          TF_VAR_tf_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          terraform -chdir="$TF_ENV_DIR" init -reconfigure -input=false -backend-config="bucket=${TF_STATE_BUCKET}"
+          terraform -chdir="$TF_ENV_DIR" plan -input=false -out=tfplan
+          terraform -chdir="$TF_ENV_DIR" apply -input=false tfplan
+
+      - name: Export Terraform outputs
+        id: tf_outputs
+        env:
+          TF_ENV_DIR: ${{ inputs.tf_env_dir }}
+        run: |
+          set -euo pipefail
+          VITE_API_BASE_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_API_BASE_URL)
+          VITE_MEDIA_BASE_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_MEDIA_BASE_URL)
+          WEB_APP_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw WEB_APP_URL)
+          ARTIFACT_REGISTRY_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw ARTIFACT_REGISTRY_URL)
+          printf 'vite_api_base_url=%s\nvite_media_base_url=%s\nweb_app_url=%s\nartifact_registry_url=%s\n' \
+            "$VITE_API_BASE_URL" "$VITE_MEDIA_BASE_URL" "$WEB_APP_URL" "$ARTIFACT_REGISTRY_URL" >> "$GITHUB_OUTPUT"

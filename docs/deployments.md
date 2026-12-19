@@ -248,8 +248,9 @@ Important details:
 
 #### 3. How automated deploys work
 
+- **Modular reusable workflows:** [`.github/workflows/deploy-nonprod.yml`](../.github/workflows/deploy-nonprod.yml) acts as a thin orchestrator calling reusable `workflow_call` workflows ([`_verify.yml`](../.github/workflows/_verify.yml), [`_deploy-infra.yml`](../.github/workflows/_deploy-infra.yml), [`_deploy-api.yml`](../.github/workflows/_deploy-api.yml), [`_deploy-web.yml`](../.github/workflows/_deploy-web.yml), and [`_smoke-test.yml`](../.github/workflows/_smoke-test.yml)) plus the shared [`.github/actions/tf-outputs/action.yml`](../.github/actions/tf-outputs/action.yml) composite action. Future `prod` release and PR verification workflows can call these same reusable workflows with `prod` environment inputs (and optionally pass a pre-built `image_digest` to `_deploy-api.yml`).
 - **Triggers & path filtering:** On push/merge to `main`, `Deploy Nonprod` runs when changes touch `infra/**`, `services/api/**` (excluding `services/api/fixtures/**` and `services/api/**/*.md`), `apps/web/**`, or `firebase.json`. Documentation-only, `agents/**`, and fixture-only merges skip deployment.
-- **Pre-auth verification & ordering:** Affected layers run the `AGENTS.md` verification gates (`verify-infra`, `verify-api`, `verify-web`) **before** requesting GCP OIDC credentials. Deployments then execute in dependency order (`infra` → `api` → `web`); changes to `services/api/openapi.json` automatically couple `api` and `web` so both redeploy together.
+- **Pre-auth verification & ordering:** Affected layers run the `AGENTS.md` verification gates (`verify-infra`, `verify-api`, `verify-web` inside `_verify.yml`) **before** requesting GCP OIDC credentials. Deployments then execute in dependency order (`infra` → `api` → `web`); changes to `services/api/openapi.json` automatically couple `api` and `web` so both redeploy together.
 - **Smoke tests & summary:** After any deploy job succeeds, `smoke-test` runs read-only checks against `/health`, `/v1/modules` (including CORS `Access-Control-Allow-Origin`), the Firebase Hosting web origin, and a sample GCS media asset. A separate `summary` job (`if: always()`) then writes the overall run summary to `$GITHUB_STEP_SUMMARY`.
 - **Concurrency:** The workflow uses `concurrency: { group: deploy-nonprod, cancel-in-progress: false }` so overlapping merges to `main` queue cleanly instead of canceling an in-progress Terraform or Cloud Run rollout.
 
@@ -271,7 +272,7 @@ gcloud run services update fluencylab-api-dev \
 #### 5. What stays manual & future maintenance
 
 - **Manual operations:** Publishing global catalog fixtures (`services/api/fixtures/**` via `cmd/publish-catalog`) and generating/publishing visual assets (`agents/**` via `fluencylab-visuals`) remain manual operator workflows; ongoing content creation lives inside the app.
-- **Future maintenance:** Whenever a new feature adds GCP APIs or Terraform-managed resources, add the API to `infra/modules/project_services`, grant the corresponding granular IAM role in `infra/modules/github_deploy`, and wire any new `VITE_*` build environment variables into the `Build web app` step of `.github/workflows/deploy-nonprod.yml`.
+- **Future maintenance:** Whenever a new feature adds GCP APIs or Terraform-managed resources, add the API to `infra/modules/project_services`, grant the corresponding granular IAM role in `infra/modules/github_deploy`, and wire any new `VITE_*` build environment variables into the `Build web app` step of [`.github/workflows/_deploy-web.yml`](../.github/workflows/_deploy-web.yml) (plus [`.github/actions/tf-outputs/action.yml`](../.github/actions/tf-outputs/action.yml) and [`.github/workflows/_deploy-infra.yml`](../.github/workflows/_deploy-infra.yml) if exporting new Terraform outputs).
 
 ### Deploying API changes (`services/api`)
 

@@ -9,14 +9,8 @@ concurrency:
 
 on:
   push:
-    branches: [main]
-    paths:
-      - "infra/**"
-      - "services/api/**"
-      - "!services/api/fixtures/**"
-      - "!services/api/**/*.md"
-      - "apps/web/**"
-      - "firebase.json"
+    # TODO(post-validation): lock back to main + paths
+    branches: [feat/15-github-actions-dev-deploy]
   workflow_dispatch:
     inputs:
       full_deploy:
@@ -58,6 +52,7 @@ jobs:
         id: detect
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
           BEFORE: ${{ github.event.before }}
           SHA: ${{ github.sha }}
           INPUT_FULL_DEPLOY: ${{ inputs.full_deploy }}
@@ -66,700 +61,114 @@ jobs:
           INPUT_DEPLOY_WEB: ${{ inputs.deploy_web }}
         run: |
           set -euo pipefail
-
           infra=false
           api=false
           web=false
 
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             if [ "$INPUT_FULL_DEPLOY" = "true" ]; then
-              infra=true
-              api=true
-              web=true
+              infra=true; api=true; web=true
             else
               infra="${INPUT_DEPLOY_INFRA:-false}"
               api="${INPUT_DEPLOY_API:-false}"
               web="${INPUT_DEPLOY_WEB:-false}"
             fi
+          # TODO(post-validation): remove non-main branch override once workflow validation passes
+          elif [ "$EVENT_NAME" = "push" ] && [ "$REF_NAME" != "main" ]; then
+            echo "Validation push on '${REF_NAME}'; selecting all layers."
+            infra=true; api=true; web=true
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo "Base commit unavailable (${BEFORE:-empty}); defaulting all layers to true."
+            infra=true; api=true; web=true
           else
-            if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-              echo "Base commit unavailable (${BEFORE:-empty}); defaulting all layers to true."
-              infra=true
-              api=true
-              web=true
-            else
-              CHANGED_FILES=$(git diff --name-only "$BEFORE" "$SHA")
-              echo "Changed files between ${BEFORE} and ${SHA}:"
-              echo "$CHANGED_FILES"
-
-              while IFS= read -r file; do
-                [ -z "$file" ] && continue
-                if [[ "$file" =~ ^infra/ ]]; then
-                  infra=true
-                fi
-                if [[ "$file" =~ ^services/api/ ]] && [[ ! "$file" =~ ^services/api/fixtures/ ]] && [[ ! "$file" =~ \.md$ ]]; then
-                  api=true
-                fi
-                if [[ "$file" =~ ^apps/web/ ]] || [[ "$file" == "firebase.json" ]] || [[ "$file" == "services/api/openapi.json" ]]; then
-                  web=true
-                fi
-              done <<< "$CHANGED_FILES"
-            fi
+            CHANGED_FILES=$(git diff --name-only "$BEFORE" "$SHA")
+            echo "Changed files between ${BEFORE} and ${SHA}:"
+            echo "$CHANGED_FILES"
+            while IFS= read -r file; do
+              [ -z "$file" ] && continue
+              if [[ "$file" =~ ^infra/ ]]; then
+                infra=true
+              fi
+              if [[ "$file" =~ ^services/api/ ]] && [[ ! "$file" =~ ^services/api/fixtures/ ]] && [[ ! "$file" =~ \.md$ ]]; then
+                api=true
+              fi
+              if [[ "$file" =~ ^apps/web/ ]] || [[ "$file" == "firebase.json" ]] || [[ "$file" == "services/api/openapi.json" ]]; then
+                web=true
+              fi
+            done <<< "$CHANGED_FILES"
           fi
 
           echo "Selected layers -> infra=${infra}, api=${api}, web=${web}"
-          {
-            echo "infra=${infra}"
-            echo "api=${api}"
-            echo "web=${web}"
-          } >> "$GITHUB_OUTPUT"
+          printf 'infra=%s\napi=%s\nweb=%s\n' "$infra" "$api" "$web" >> "$GITHUB_OUTPUT"
 
-  verify-infra:
-    name: Verify Infra
+  verify:
+    name: Verify Changed Layers
     needs: changes
-    if: needs.changes.outputs.infra == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "1.17.3"
-          terraform_wrapper: false
-
-      - name: Setup TFLint
-        uses: terraform-linters/setup-tflint@v4
-        with:
-          tflint_version: "v0.59.1"
-
-      - name: Check Terraform formatting
-        run: (cd infra && terraform fmt -check -recursive)
-
-      - name: Run TFLint
-        run: (cd infra && tflint --init && tflint --recursive)
-
-      - name: Validate dev Terraform config
-        run: terraform -chdir=infra/envs/dev init -backend=false && terraform -chdir=infra/envs/dev validate
-
-      - name: Validate prod Terraform config
-        run: terraform -chdir=infra/envs/prod init -backend=false && terraform -chdir=infra/envs/prod validate
-
-  verify-api:
-    name: Verify API
-    needs: changes
-    if: needs.changes.outputs.api == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: services/api/go.mod
-          cache-dependency-path: services/api/go.sum
-
-      - name: Check Go formatting
-        working-directory: services/api
-        run: |
-          UNFORMATTED=$(gofmt -s -l .)
-          if [ -n "$UNFORMATTED" ]; then
-            echo "Unformatted Go files:"
-            echo "$UNFORMATTED"
-            exit 1
-          fi
-
-      - name: Run go vet
-        working-directory: services/api
-        run: go vet ./...
-
-      - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@v7
-        with:
-          version: v2.16.0
-          working-directory: services/api
-
-      - name: Run Go tests
-        working-directory: services/api
-        run: go test -race -v ./...
-
-  verify-web:
-    name: Verify Web
-    needs: changes
-    if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-
-      - name: Install dependencies
-        working-directory: apps/web
-        run: npm ci --legacy-peer-deps
-
-      - name: Typecheck
-        working-directory: apps/web
-        run: npm run typecheck
-
-      - name: Lint
-        working-directory: apps/web
-        run: npm run lint
-
-      - name: Run unit tests
-        working-directory: apps/web
-        run: npm run test
+    if: needs.changes.outputs.infra == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true'
+    uses: ./.github/workflows/_verify.yml
+    with:
+      run_infra: ${{ needs.changes.outputs.infra == 'true' }}
+      run_api: ${{ needs.changes.outputs.api == 'true' }}
+      run_web: ${{ needs.changes.outputs.web == 'true' }}
 
   deploy-infra:
     name: Deploy Infra (nonprod -> dev)
-    needs: [changes, verify-infra]
-    if: "!cancelled() && needs.changes.outputs.infra == 'true' && needs.verify-infra.result == 'success'"
-    environment: nonprod
-    permissions:
-      contents: read
-      id-token: write
-    runs-on: ubuntu-latest
-    outputs:
-      vite_api_base_url: ${{ steps.tf_outputs.outputs.vite_api_base_url }}
-      vite_media_base_url: ${{ steps.tf_outputs.outputs.vite_media_base_url }}
-      web_app_url: ${{ steps.tf_outputs.outputs.web_app_url }}
-      artifact_registry_url: ${{ steps.tf_outputs.outputs.artifact_registry_url }}
-    steps:
-      - name: Validate required environment configuration
-        env:
-          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
-          DEPLOY_SERVICE_ACCOUNT: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
-          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-          GCP_REGION: ${{ vars.GCP_REGION }}
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-          FIRESTORE_DATABASE_ID: ${{ vars.FIRESTORE_DATABASE_ID }}
-          CORS_ORIGINS: ${{ vars.CORS_ORIGINS }}
-          MIN_INSTANCE_COUNT: ${{ vars.MIN_INSTANCE_COUNT }}
-          MAX_INSTANCE_COUNT: ${{ vars.MAX_INSTANCE_COUNT }}
-          DELETE_PROTECTION: ${{ vars.DELETE_PROTECTION }}
-          MEDIA_BUCKET_NAME: ${{ vars.MEDIA_BUCKET_NAME }}
-          MEDIA_CURATOR_PRINCIPAL: ${{ secrets.MEDIA_CURATOR_PRINCIPAL }}
-        run: |
-          set -euo pipefail
-          missing=0
-          for var_name in \
-            WIF_PROVIDER \
-            DEPLOY_SERVICE_ACCOUNT \
-            GCP_PROJECT_ID \
-            GCP_REGION \
-            TF_STATE_BUCKET \
-            FIRESTORE_DATABASE_ID \
-            CORS_ORIGINS \
-            MIN_INSTANCE_COUNT \
-            MAX_INSTANCE_COUNT \
-            DELETE_PROTECTION \
-            MEDIA_BUCKET_NAME; do
-            if [ -z "${!var_name:-}" ]; then
-              echo "::error::Missing required GitHub environment variable: ${var_name}"
-              missing=1
-            fi
-          done
-          if [ -z "${MEDIA_CURATOR_PRINCIPAL:-}" ]; then
-            echo "::error::Missing required GitHub environment secret: MEDIA_CURATOR_PRINCIPAL"
-            missing=1
-          fi
-          if [ "$missing" -ne 0 ]; then
-            exit 1
-          fi
-
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Authenticate to GCP via WIF
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
-
-      - name: Setup Google Cloud CLI
-        uses: google-github-actions/setup-gcloud@v2
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "1.17.3"
-          terraform_wrapper: false
-
-      - name: Resolve live Cloud Run image digest
-        id: live_digest
-        env:
-          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-          GCP_REGION: ${{ vars.GCP_REGION }}
-        run: |
-          set -euo pipefail
-          LIVE_IMAGE=$(gcloud run services describe fluencylab-api-dev \
-            --project="$GCP_PROJECT_ID" \
-            --region="$GCP_REGION" \
-            --format='value(spec.template.spec.containers[0].image)')
-          IMAGE_DIGEST="${LIVE_IMAGE##*@}"
-          if [[ ! "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::Invalid live Cloud Run image digest resolved from '${LIVE_IMAGE}'."
-            exit 1
-          fi
-          echo "Resolved live Cloud Run image digest: ${IMAGE_DIGEST}"
-          echo "image_digest=${IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
-
-      - name: Terraform init, plan, and apply
-        env:
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-          TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
-          TF_VAR_region: ${{ vars.GCP_REGION }}
-          TF_VAR_env: dev
-          TF_VAR_firestore_database_id: ${{ vars.FIRESTORE_DATABASE_ID }}
-          TF_VAR_image_digest: ${{ steps.live_digest.outputs.image_digest }}
-          TF_VAR_cors_origins: ${{ vars.CORS_ORIGINS }}
-          TF_VAR_min_instance_count: ${{ vars.MIN_INSTANCE_COUNT }}
-          TF_VAR_max_instance_count: ${{ vars.MAX_INSTANCE_COUNT }}
-          TF_VAR_delete_protection: ${{ vars.DELETE_PROTECTION }}
-          TF_VAR_media_bucket_name: ${{ vars.MEDIA_BUCKET_NAME }}
-          TF_VAR_media_curator_principal: ${{ secrets.MEDIA_CURATOR_PRINCIPAL }}
-          TF_VAR_enable_github_deploy: "true"
-          TF_VAR_github_repository: ${{ github.repository }}
-          TF_VAR_github_environment: nonprod
-          TF_VAR_tf_state_bucket: ${{ vars.TF_STATE_BUCKET }}
-        run: |
-          set -euo pipefail
-          terraform -chdir=infra/envs/dev init -reconfigure -backend-config="bucket=${TF_STATE_BUCKET}"
-          terraform -chdir=infra/envs/dev plan -input=false -out=tfplan
-          terraform -chdir=infra/envs/dev apply -input=false tfplan
-
-      - name: Export Terraform outputs
-        id: tf_outputs
-        run: |
-          set -euo pipefail
-          {
-            echo "vite_api_base_url=$(terraform -chdir=infra/envs/dev output -raw VITE_API_BASE_URL)"
-            echo "vite_media_base_url=$(terraform -chdir=infra/envs/dev output -raw VITE_MEDIA_BASE_URL)"
-            echo "web_app_url=$(terraform -chdir=infra/envs/dev output -raw WEB_APP_URL)"
-            echo "artifact_registry_url=$(terraform -chdir=infra/envs/dev output -raw ARTIFACT_REGISTRY_URL)"
-          } >> "$GITHUB_OUTPUT"
+    needs: [changes, verify]
+    if: "!cancelled() && needs.changes.outputs.infra == 'true' && needs.verify.result == 'success'"
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/_deploy-infra.yml
+    secrets: inherit
+    with:
+      github_environment: nonprod
+      tf_env: dev
+      tf_env_dir: infra/envs/dev
+      cloud_run_service: fluencylab-api-dev
 
   deploy-api:
     name: Deploy API (nonprod -> dev)
-    needs: [changes, verify-api, deploy-infra]
-    if: "!cancelled() && needs.changes.outputs.api == 'true' && needs.verify-api.result == 'success' && (needs.changes.outputs.infra != 'true' || needs.deploy-infra.result == 'success')"
-    environment: nonprod
-    permissions:
-      contents: read
-      id-token: write
-    runs-on: ubuntu-latest
-    outputs:
-      image_digest: ${{ steps.digest.outputs.image_digest }}
-    steps:
-      - name: Validate required environment configuration
-        env:
-          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
-          DEPLOY_SERVICE_ACCOUNT: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
-          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-          GCP_REGION: ${{ vars.GCP_REGION }}
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-          DEPLOY_INFRA_AR_URL: ${{ needs.deploy-infra.outputs.artifact_registry_url }}
-        run: |
-          set -euo pipefail
-          missing=0
-          for var_name in \
-            WIF_PROVIDER \
-            DEPLOY_SERVICE_ACCOUNT \
-            GCP_PROJECT_ID \
-            GCP_REGION; do
-            if [ -z "${!var_name:-}" ]; then
-              echo "::error::Missing required GitHub environment variable: ${var_name}"
-              missing=1
-            fi
-          done
-          if [ -z "${DEPLOY_INFRA_AR_URL:-}" ] && [ -z "${TF_STATE_BUCKET:-}" ]; then
-            echo "::error::Missing required GitHub environment variable: TF_STATE_BUCKET"
-            missing=1
-          fi
-          if [ "$missing" -ne 0 ]; then
-            exit 1
-          fi
-
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Authenticate to GCP via WIF
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
-
-      - name: Setup Google Cloud CLI
-        uses: google-github-actions/setup-gcloud@v2
-
-      - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Setup Terraform for output lookup
-        if: needs.deploy-infra.outputs.artifact_registry_url == ''
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "1.17.3"
-          terraform_wrapper: false
-
-      - name: Resolve Artifact Registry URL
-        id: ar
-        env:
-          DEPLOY_INFRA_AR_URL: ${{ needs.deploy-infra.outputs.artifact_registry_url }}
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-        run: |
-          set -euo pipefail
-          AR_URL="${DEPLOY_INFRA_AR_URL:-}"
-          if [ -z "$AR_URL" ]; then
-            terraform -chdir=infra/envs/dev init -reconfigure -backend-config="bucket=${TF_STATE_BUCKET}"
-            AR_URL=$(terraform -chdir=infra/envs/dev output -raw ARTIFACT_REGISTRY_URL)
-          fi
-          if [ -z "$AR_URL" ]; then
-            echo "::error::Failed to resolve ARTIFACT_REGISTRY_URL."
-            exit 1
-          fi
-          echo "url=${AR_URL}" >> "$GITHUB_OUTPUT"
-
-      - name: Login Docker to Artifact Registry
-        env:
-          GCP_REGION: ${{ vars.GCP_REGION }}
-        run: |
-          set -euo pipefail
-          gcloud auth print-access-token | docker login -u oauth2accesstoken --password-stdin "${GCP_REGION}-docker.pkg.dev"
-
-      - name: Build and push API image
-        uses: docker/build-push-action@v6
-        with:
-          context: services/api
-          file: services/api/Dockerfile
-          platforms: linux/amd64
-          push: true
-          provenance: false
-          sbom: false
-          tags: ${{ steps.ar.outputs.url }}/api:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Resolve immutable image digest
-        id: digest
-        env:
-          ARTIFACT_REGISTRY_URL: ${{ steps.ar.outputs.url }}
-          IMAGE_TAG: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          IMAGE_DIGEST=$(gcloud artifacts docker images describe \
-            "${ARTIFACT_REGISTRY_URL}/api:${IMAGE_TAG}" \
-            --format="value(image_summary.digest)")
-          if [[ ! "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::Invalid image digest resolved from Artifact Registry: '${IMAGE_DIGEST}'."
-            exit 1
-          fi
-          echo "Resolved image digest: ${IMAGE_DIGEST}"
-          echo "image_digest=${IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
-
-      - name: Roll out Cloud Run service
-        env:
-          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-          GCP_REGION: ${{ vars.GCP_REGION }}
-          ARTIFACT_REGISTRY_URL: ${{ steps.ar.outputs.url }}
-          IMAGE_DIGEST: ${{ steps.digest.outputs.image_digest }}
-        run: |
-          set -euo pipefail
-          gcloud run services update fluencylab-api-dev \
-            --project="$GCP_PROJECT_ID" \
-            --region="$GCP_REGION" \
-            --image="${ARTIFACT_REGISTRY_URL}/api@${IMAGE_DIGEST}"
+    needs: [changes, verify, deploy-infra]
+    if: "!cancelled() && needs.changes.outputs.api == 'true' && needs.verify.result == 'success' && (needs.changes.outputs.infra != 'true' || needs.deploy-infra.result == 'success')"
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/_deploy-api.yml
+    secrets: inherit
+    with:
+      github_environment: nonprod
+      tf_env_dir: infra/envs/dev
+      cloud_run_service: fluencylab-api-dev
+      artifact_registry_url: ${{ needs.deploy-infra.outputs.artifact_registry_url }}
 
   deploy-web:
     name: Deploy Web (nonprod -> dev)
-    needs: [changes, verify-web, deploy-infra, deploy-api]
-    if: "!cancelled() && needs.changes.outputs.web == 'true' && needs.verify-web.result == 'success' && (needs.changes.outputs.infra != 'true' || needs.deploy-infra.result == 'success') && (needs.changes.outputs.api != 'true' || needs.deploy-api.result == 'success')"
-    environment: nonprod
-    permissions:
-      contents: read
-      id-token: write
-    runs-on: ubuntu-latest
-    steps:
-      - name: Validate required environment configuration
-        env:
-          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
-          DEPLOY_SERVICE_ACCOUNT: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
-          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-          INFRA_VITE_API_BASE_URL: ${{ needs.deploy-infra.outputs.vite_api_base_url }}
-          INFRA_VITE_MEDIA_BASE_URL: ${{ needs.deploy-infra.outputs.vite_media_base_url }}
-          INFRA_WEB_APP_URL: ${{ needs.deploy-infra.outputs.web_app_url }}
-        run: |
-          set -euo pipefail
-          missing=0
-          for var_name in \
-            WIF_PROVIDER \
-            DEPLOY_SERVICE_ACCOUNT \
-            GCP_PROJECT_ID; do
-            if [ -z "${!var_name:-}" ]; then
-              echo "::error::Missing required GitHub environment variable: ${var_name}"
-              missing=1
-            fi
-          done
-          if [ -z "${INFRA_VITE_API_BASE_URL:-}" ] || [ -z "${INFRA_VITE_MEDIA_BASE_URL:-}" ] || [ -z "${INFRA_WEB_APP_URL:-}" ]; then
-            if [ -z "${TF_STATE_BUCKET:-}" ]; then
-              echo "::error::Missing required GitHub environment variable: TF_STATE_BUCKET"
-              missing=1
-            fi
-          fi
-          if [ "$missing" -ne 0 ]; then
-            exit 1
-          fi
-
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-
-      - name: Authenticate to GCP via WIF
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
-
-      - name: Setup Terraform for output lookup
-        if: needs.deploy-infra.outputs.vite_api_base_url == '' || needs.deploy-infra.outputs.vite_media_base_url == '' || needs.deploy-infra.outputs.web_app_url == ''
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "1.17.3"
-          terraform_wrapper: false
-
-      - name: Resolve environment URLs
-        id: urls
-        env:
-          INFRA_VITE_API_BASE_URL: ${{ needs.deploy-infra.outputs.vite_api_base_url }}
-          INFRA_VITE_MEDIA_BASE_URL: ${{ needs.deploy-infra.outputs.vite_media_base_url }}
-          INFRA_WEB_APP_URL: ${{ needs.deploy-infra.outputs.web_app_url }}
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-        run: |
-          set -euo pipefail
-          API_URL="${INFRA_VITE_API_BASE_URL:-}"
-          MEDIA_URL="${INFRA_VITE_MEDIA_BASE_URL:-}"
-          WEB_URL="${INFRA_WEB_APP_URL:-}"
-
-          if [ -z "$API_URL" ] || [ -z "$MEDIA_URL" ] || [ -z "$WEB_URL" ]; then
-            terraform -chdir=infra/envs/dev init -reconfigure -backend-config="bucket=${TF_STATE_BUCKET}"
-            API_URL=$(terraform -chdir=infra/envs/dev output -raw VITE_API_BASE_URL)
-            MEDIA_URL=$(terraform -chdir=infra/envs/dev output -raw VITE_MEDIA_BASE_URL)
-            WEB_URL=$(terraform -chdir=infra/envs/dev output -raw WEB_APP_URL)
-          fi
-
-          {
-            echo "vite_api_base_url=${API_URL}"
-            echo "vite_media_base_url=${MEDIA_URL}"
-            echo "web_app_url=${WEB_URL}"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Guard production URLs before Vite build
-        env:
-          VITE_API_BASE_URL: ${{ steps.urls.outputs.vite_api_base_url }}
-          VITE_MEDIA_BASE_URL: ${{ steps.urls.outputs.vite_media_base_url }}
-        run: |
-          set -euo pipefail
-          if [ -z "$VITE_API_BASE_URL" ] || [[ ! "$VITE_API_BASE_URL" =~ ^https:// ]] || [[ "$VITE_API_BASE_URL" =~ (localhost|127\.0\.0\.1) ]]; then
-            echo "::error::Invalid VITE_API_BASE_URL for nonprod (dev stack) build: '${VITE_API_BASE_URL}'."
-            exit 1
-          fi
-          if [ -z "$VITE_MEDIA_BASE_URL" ] || [[ ! "$VITE_MEDIA_BASE_URL" =~ ^https:// ]] || [[ "$VITE_MEDIA_BASE_URL" =~ (localhost|127\.0\.0\.1) ]]; then
-            echo "::error::Invalid VITE_MEDIA_BASE_URL for nonprod (dev stack) build: '${VITE_MEDIA_BASE_URL}'."
-            exit 1
-          fi
-
-      - name: Build web app
-        working-directory: apps/web
-        env:
-          VITE_API_BASE_URL: ${{ steps.urls.outputs.vite_api_base_url }}
-          VITE_MEDIA_BASE_URL: ${{ steps.urls.outputs.vite_media_base_url }}
-        run: npm ci --legacy-peer-deps && npm run build
-
-      - name: Deploy to Firebase Hosting
-        env:
-          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-        run: |
-          set -euo pipefail
-          node -e '
-            const fs = require("fs");
-            const cfg = JSON.parse(fs.readFileSync("firebase.json", "utf8"));
-            cfg.hosting.site = `${process.env.GCP_PROJECT_ID}-dev`;
-            cfg.hosting.public = `${process.env.GITHUB_WORKSPACE}/apps/web/dist`;
-            fs.writeFileSync(`${process.env.RUNNER_TEMP}/firebase-deploy.json`, JSON.stringify(cfg, null, 2));
-          '
-          CI=true NO_UPDATE_NOTIFIER=1 npx --yes firebase-tools@15 deploy \
-            --only hosting \
-            --project "$GCP_PROJECT_ID" \
-            --config "$RUNNER_TEMP/firebase-deploy.json"
-
-      - name: Clean up temporary Firebase config
-        if: always()
-        run: rm -f "$RUNNER_TEMP/firebase-deploy.json"
+    needs: [changes, verify, deploy-infra, deploy-api]
+    if: "!cancelled() && needs.changes.outputs.web == 'true' && needs.verify.result == 'success' && (needs.changes.outputs.infra != 'true' || needs.deploy-infra.result == 'success') && (needs.changes.outputs.api != 'true' || needs.deploy-api.result == 'success')"
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/_deploy-web.yml
+    secrets: inherit
+    with:
+      github_environment: nonprod
+      tf_env_dir: infra/envs/dev
+      hosting_site_suffix: dev
+      vite_api_base_url: ${{ needs.deploy-infra.outputs.vite_api_base_url }}
+      vite_media_base_url: ${{ needs.deploy-infra.outputs.vite_media_base_url }}
 
   smoke-test:
     name: Smoke Test (nonprod -> dev)
     needs: [changes, deploy-infra, deploy-api, deploy-web]
     if: "!cancelled() && (needs.changes.outputs.infra == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true') && (needs.changes.outputs.infra != 'true' || needs.deploy-infra.result == 'success') && (needs.changes.outputs.api != 'true' || needs.deploy-api.result == 'success') && (needs.changes.outputs.web != 'true' || needs.deploy-web.result == 'success')"
-    environment: nonprod
-    permissions:
-      contents: read
-      id-token: write
-    runs-on: ubuntu-latest
-    outputs:
-      vite_api_base_url: ${{ steps.urls.outputs.vite_api_base_url }}
-      vite_media_base_url: ${{ steps.urls.outputs.vite_media_base_url }}
-      web_app_url: ${{ steps.urls.outputs.web_app_url }}
-    steps:
-      - name: Validate required environment configuration for Terraform lookup
-        if: needs.deploy-infra.outputs.vite_api_base_url == '' || needs.deploy-infra.outputs.vite_media_base_url == '' || needs.deploy-infra.outputs.web_app_url == ''
-        env:
-          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
-          DEPLOY_SERVICE_ACCOUNT: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-        run: |
-          set -euo pipefail
-          missing=0
-          for var_name in \
-            WIF_PROVIDER \
-            DEPLOY_SERVICE_ACCOUNT \
-            TF_STATE_BUCKET; do
-            if [ -z "${!var_name:-}" ]; then
-              echo "::error::Missing required GitHub environment variable: ${var_name}"
-              missing=1
-            fi
-          done
-          if [ "$missing" -ne 0 ]; then
-            exit 1
-          fi
-
-      - name: Checkout repository for Terraform lookup
-        if: needs.deploy-infra.outputs.vite_api_base_url == '' || needs.deploy-infra.outputs.vite_media_base_url == '' || needs.deploy-infra.outputs.web_app_url == ''
-        uses: actions/checkout@v4
-
-      - name: Authenticate to GCP via WIF
-        if: needs.deploy-infra.outputs.vite_api_base_url == '' || needs.deploy-infra.outputs.vite_media_base_url == '' || needs.deploy-infra.outputs.web_app_url == ''
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
-
-      - name: Setup Terraform for output lookup
-        if: needs.deploy-infra.outputs.vite_api_base_url == '' || needs.deploy-infra.outputs.vite_media_base_url == '' || needs.deploy-infra.outputs.web_app_url == ''
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "1.17.3"
-          terraform_wrapper: false
-
-      - name: Resolve live service URLs
-        id: urls
-        env:
-          INFRA_VITE_API_BASE_URL: ${{ needs.deploy-infra.outputs.vite_api_base_url }}
-          INFRA_VITE_MEDIA_BASE_URL: ${{ needs.deploy-infra.outputs.vite_media_base_url }}
-          INFRA_WEB_APP_URL: ${{ needs.deploy-infra.outputs.web_app_url }}
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-        run: |
-          set -euo pipefail
-          API_URL="${INFRA_VITE_API_BASE_URL:-}"
-          MEDIA_URL="${INFRA_VITE_MEDIA_BASE_URL:-}"
-          WEB_URL="${INFRA_WEB_APP_URL:-}"
-
-          if [ -z "$API_URL" ] || [ -z "$MEDIA_URL" ] || [ -z "$WEB_URL" ]; then
-            terraform -chdir=infra/envs/dev init -reconfigure -backend-config="bucket=${TF_STATE_BUCKET}"
-            API_URL=$(terraform -chdir=infra/envs/dev output -raw VITE_API_BASE_URL)
-            MEDIA_URL=$(terraform -chdir=infra/envs/dev output -raw VITE_MEDIA_BASE_URL)
-            WEB_URL=$(terraform -chdir=infra/envs/dev output -raw WEB_APP_URL)
-          fi
-
-          if [ -z "$API_URL" ] || [ -z "$MEDIA_URL" ] || [ -z "$WEB_URL" ]; then
-            echo "::error::Failed to resolve one or more live URLs for smoke testing."
-            exit 1
-          fi
-
-          {
-            echo "vite_api_base_url=${API_URL}"
-            echo "vite_media_base_url=${MEDIA_URL}"
-            echo "web_app_url=${WEB_URL}"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Run read-only smoke checks
-        env:
-          VITE_API_BASE_URL: ${{ steps.urls.outputs.vite_api_base_url }}
-          VITE_MEDIA_BASE_URL: ${{ steps.urls.outputs.vite_media_base_url }}
-          WEB_APP_URL: ${{ steps.urls.outputs.web_app_url }}
-        run: |
-          set -euo pipefail
-          trap 'rm -f "$RUNNER_TEMP/modules-headers.txt" "$RUNNER_TEMP/modules-body.json"' EXIT
-
-          echo "1. Checking API /health..."
-          HEALTH_BODY=$(curl -fsS --retry 3 --retry-delay 5 --retry-all-errors --max-time 15 "${VITE_API_BASE_URL}/health")
-          echo "$HEALTH_BODY"
-          echo "$HEALTH_BODY" | jq -e '.status == "ok" and .firestore_mode == "cloud"' > /dev/null
-
-          echo "2. Checking API /v1/modules and CORS header..."
-          MOD_STATUS=$(curl -fsS --retry 3 --retry-delay 5 --retry-all-errors --max-time 15 \
-            -D "$RUNNER_TEMP/modules-headers.txt" \
-            -o "$RUNNER_TEMP/modules-body.json" \
-            -w '%{http_code}' \
-            -H "Origin: ${WEB_APP_URL}" \
-            "${VITE_API_BASE_URL}/v1/modules?visibility=global&language=es")
-          if [ "$MOD_STATUS" != "200" ]; then
-            echo "::error::Expected HTTP 200 for /v1/modules, got '${MOD_STATUS}'."
-            exit 1
-          fi
-          ACAO=$(tr -d '\r' < "$RUNNER_TEMP/modules-headers.txt" | awk 'match(tolower($0), /^access-control-allow-origin:[[:space:]]*/) { print substr($0, RLENGTH + 1) }' | tail -n1)
-          if [ "$ACAO" != "$WEB_APP_URL" ]; then
-            echo "::error::Expected access-control-allow-origin '${WEB_APP_URL}', got '${ACAO}'."
-            exit 1
-          fi
-          if ! grep -q "MOD-" "$RUNNER_TEMP/modules-body.json"; then
-            echo "::error::Expected /v1/modules response body to contain 'MOD-'."
-            exit 1
-          fi
-
-          echo "3. Checking Firebase Hosting web app..."
-          WEB_STATUS=$(curl -fsS -I --retry 3 --retry-delay 5 --retry-all-errors --max-time 15 \
-            -o /dev/null -w '%{http_code}' "${WEB_APP_URL}")
-          if [ "$WEB_STATUS" != "200" ]; then
-            echo "::error::Expected HTTP 200 for web app '${WEB_APP_URL}', got '${WEB_STATUS}'."
-            exit 1
-          fi
-
-          echo "4. Checking media asset headers..."
-          MEDIA_HEADERS=$(curl -fsS -I --retry 3 --retry-delay 5 --retry-all-errors --max-time 15 \
-            "${VITE_MEDIA_BASE_URL}/senses/editorial-v1/noun-spoon-17a8aa1a.webp" | tr -d '\r')
-          echo "$MEDIA_HEADERS"
-          MEDIA_STATUS=$(printf '%s\n' "$MEDIA_HEADERS" | head -n1 | awk '{print $2}')
-          if [ "$MEDIA_STATUS" != "200" ]; then
-            echo "::error::Expected HTTP 200 for media asset, got '${MEDIA_STATUS}'."
-            exit 1
-          fi
-          if ! printf '%s\n' "$MEDIA_HEADERS" | grep -qiE '^content-type:.*image/webp'; then
-            echo "::error::Expected media content-type to include image/webp."
-            exit 1
-          fi
-          if ! printf '%s\n' "$MEDIA_HEADERS" | grep -qiE '^cache-control:.*immutable'; then
-            echo "::error::Expected media cache-control to include immutable."
-            exit 1
-          fi
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/_smoke-test.yml
+    secrets: inherit
+    with:
+      github_environment: nonprod
+      tf_env_dir: infra/envs/dev
+      vite_api_base_url: ${{ needs.deploy-infra.outputs.vite_api_base_url }}
+      vite_media_base_url: ${{ needs.deploy-infra.outputs.vite_media_base_url }}
+      web_app_url: ${{ needs.deploy-infra.outputs.web_app_url }}
 
   summary:
     name: Deployment Summary
     if: always()
-    needs: [changes, verify-infra, verify-api, verify-web, deploy-infra, deploy-api, deploy-web, smoke-test]
+    needs: [changes, verify, deploy-infra, deploy-api, deploy-web, smoke-test]
     runs-on: ubuntu-latest
     steps:
       - name: Write deployment summary
@@ -771,9 +180,7 @@ jobs:
           LAYER_API: ${{ needs.changes.outputs.api }}
           LAYER_WEB: ${{ needs.changes.outputs.web }}
           RES_CHANGES: ${{ needs.changes.result }}
-          RES_VERIFY_INFRA: ${{ needs.verify-infra.result }}
-          RES_VERIFY_API: ${{ needs.verify-api.result }}
-          RES_VERIFY_WEB: ${{ needs.verify-web.result }}
+          RES_VERIFY: ${{ needs.verify.result }}
           RES_DEPLOY_INFRA: ${{ needs.deploy-infra.result }}
           RES_DEPLOY_API: ${{ needs.deploy-api.result }}
           RES_DEPLOY_WEB: ${{ needs.deploy-web.result }}
@@ -799,9 +206,7 @@ jobs:
             echo "| Job | Result |"
             echo "| --- | --- |"
             echo "| \`changes\` | \`${RES_CHANGES}\` |"
-            echo "| \`verify-infra\` | \`${RES_VERIFY_INFRA}\` |"
-            echo "| \`verify-api\` | \`${RES_VERIFY_API}\` |"
-            echo "| \`verify-web\` | \`${RES_VERIFY_WEB}\` |"
+            echo "| \`verify\` | \`${RES_VERIFY}\` |"
             echo "| \`deploy-infra\` | \`${RES_DEPLOY_INFRA}\` |"
             echo "| \`deploy-api\` | \`${RES_DEPLOY_API}\` |"
             echo "| \`deploy-web\` | \`${RES_DEPLOY_WEB}\` |"

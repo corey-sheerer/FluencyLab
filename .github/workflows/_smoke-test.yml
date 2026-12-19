@@ -1,0 +1,180 @@
+name: Reusable Smoke Test
+
+on:
+  workflow_call:
+    inputs:
+      github_environment:
+        description: GitHub Environment name (e.g. nonprod or prod)
+        required: true
+        type: string
+      tf_env_dir:
+        description: Path to Terraform environment directory (e.g. infra/envs/dev)
+        required: true
+        type: string
+      vite_api_base_url:
+        description: Optional pre-resolved Cloud Run API base URL
+        required: false
+        type: string
+        default: ""
+      vite_media_base_url:
+        description: Optional pre-resolved media base URL
+        required: false
+        type: string
+        default: ""
+      web_app_url:
+        description: Optional pre-resolved Firebase Hosting web app URL
+        required: false
+        type: string
+        default: ""
+    outputs:
+      vite_api_base_url:
+        description: Resolved Cloud Run API base URL
+        value: ${{ jobs.smoke-test.outputs.vite_api_base_url }}
+      vite_media_base_url:
+        description: Resolved media base URL
+        value: ${{ jobs.smoke-test.outputs.vite_media_base_url }}
+      web_app_url:
+        description: Resolved Firebase Hosting web app URL
+        value: ${{ jobs.smoke-test.outputs.web_app_url }}
+
+jobs:
+  smoke-test:
+    name: Smoke Test (${{ inputs.github_environment }})
+    environment: ${{ inputs.github_environment }}
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    outputs:
+      vite_api_base_url: ${{ steps.urls.outputs.vite_api_base_url }}
+      vite_media_base_url: ${{ steps.urls.outputs.vite_media_base_url }}
+      web_app_url: ${{ steps.urls.outputs.web_app_url }}
+    steps:
+      - name: Validate required environment configuration for Terraform lookup
+        if: inputs.vite_api_base_url == '' || inputs.vite_media_base_url == '' || inputs.web_app_url == ''
+        env:
+          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
+          DEPLOY_SERVICE_ACCOUNT: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for var_name in \
+            WIF_PROVIDER \
+            DEPLOY_SERVICE_ACCOUNT \
+            TF_STATE_BUCKET; do
+            if [ -z "${!var_name:-}" ]; then
+              echo "::error::Missing required GitHub environment variable: ${var_name}"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Checkout repository for Terraform lookup
+        if: inputs.vite_api_base_url == '' || inputs.vite_media_base_url == '' || inputs.web_app_url == ''
+        uses: actions/checkout@v4
+
+      - name: Authenticate to GCP via WIF
+        if: inputs.vite_api_base_url == '' || inputs.vite_media_base_url == '' || inputs.web_app_url == ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+
+      - name: Lookup Terraform outputs
+        id: tf_outputs
+        if: inputs.vite_api_base_url == '' || inputs.vite_media_base_url == '' || inputs.web_app_url == ''
+        uses: ./.github/actions/tf-outputs
+        with:
+          tf_env_dir: ${{ inputs.tf_env_dir }}
+          tf_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+
+      - name: Resolve live service URLs
+        id: urls
+        env:
+          INPUT_VITE_API_BASE_URL: ${{ inputs.vite_api_base_url }}
+          INPUT_VITE_MEDIA_BASE_URL: ${{ inputs.vite_media_base_url }}
+          INPUT_WEB_APP_URL: ${{ inputs.web_app_url }}
+          TF_VITE_API_BASE_URL: ${{ steps.tf_outputs.outputs.vite_api_base_url }}
+          TF_VITE_MEDIA_BASE_URL: ${{ steps.tf_outputs.outputs.vite_media_base_url }}
+          TF_WEB_APP_URL: ${{ steps.tf_outputs.outputs.web_app_url }}
+        run: |
+          set -euo pipefail
+          API_URL="${INPUT_VITE_API_BASE_URL:-${TF_VITE_API_BASE_URL:-}}"
+          MEDIA_URL="${INPUT_VITE_MEDIA_BASE_URL:-${TF_VITE_MEDIA_BASE_URL:-}}"
+          WEB_URL="${INPUT_WEB_APP_URL:-${TF_WEB_APP_URL:-}}"
+
+          if [ -z "$API_URL" ] || [ -z "$MEDIA_URL" ] || [ -z "$WEB_URL" ]; then
+            echo "::error::Failed to resolve one or more live URLs for smoke testing."
+            exit 1
+          fi
+
+          {
+            echo "vite_api_base_url=${API_URL}"
+            echo "vite_media_base_url=${MEDIA_URL}"
+            echo "web_app_url=${WEB_URL}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run read-only smoke checks
+        env:
+          VITE_API_BASE_URL: ${{ steps.urls.outputs.vite_api_base_url }}
+          VITE_MEDIA_BASE_URL: ${{ steps.urls.outputs.vite_media_base_url }}
+          WEB_APP_URL: ${{ steps.urls.outputs.web_app_url }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/modules-headers.txt" "$RUNNER_TEMP/modules-body.json"' EXIT
+
+          echo "1. Checking API /health..."
+          HEALTH_BODY=$(curl -fsS --retry 3 --retry-delay 5 --retry-all-errors --max-time 15 "${VITE_API_BASE_URL}/health")
+          echo "$HEALTH_BODY"
+          echo "$HEALTH_BODY" | jq -e '.status == "ok" and .firestore_mode == "cloud"' > /dev/null
+
+          echo "2. Checking API /v1/modules and CORS header..."
+          MOD_STATUS=$(curl -fsS --retry 3 --retry-delay 5 --retry-all-errors --max-time 15 \
+            -D "$RUNNER_TEMP/modules-headers.txt" \
+            -o "$RUNNER_TEMP/modules-body.json" \
+            -w '%{http_code}' \
+            -H "Origin: ${WEB_APP_URL}" \
+            "${VITE_API_BASE_URL}/v1/modules?visibility=global&language=es")
+          if [ "$MOD_STATUS" != "200" ]; then
+            echo "::error::Expected HTTP 200 for /v1/modules, got '${MOD_STATUS}'."
+            exit 1
+          fi
+          ACAO=$(tr -d '\r' < "$RUNNER_TEMP/modules-headers.txt" | awk 'match(tolower($0), /^access-control-allow-origin:[[:space:]]*/) { print substr($0, RLENGTH + 1) }' | tail -n1)
+          if [ "$ACAO" != "$WEB_APP_URL" ]; then
+            echo "::error::Expected access-control-allow-origin '${WEB_APP_URL}', got '${ACAO}'."
+            exit 1
+          fi
+          if ! grep -q "MOD-" "$RUNNER_TEMP/modules-body.json"; then
+            echo "::error::Expected /v1/modules response body to contain 'MOD-'."
+            exit 1
+          fi
+
+          echo "3. Checking Firebase Hosting web app..."
+          WEB_STATUS=$(curl -fsS -I --retry 3 --retry-delay 5 --retry-all-errors --max-time 15 \
+            -o /dev/null -w '%{http_code}' "${WEB_APP_URL}")
+          if [ "$WEB_STATUS" != "200" ]; then
+            echo "::error::Expected HTTP 200 for web app '${WEB_APP_URL}', got '${WEB_STATUS}'."
+            exit 1
+          fi
+
+          echo "4. Checking media asset headers..."
+          MEDIA_HEADERS=$(curl -fsS -I --retry 3 --retry-delay 5 --retry-all-errors --max-time 15 \
+            "${VITE_MEDIA_BASE_URL}/senses/editorial-v1/noun-spoon-17a8aa1a.webp" | tr -d '\r')
+          echo "$MEDIA_HEADERS"
+          MEDIA_STATUS=$(printf '%s\n' "$MEDIA_HEADERS" | head -n1 | awk '{print $2}')
+          if [ "$MEDIA_STATUS" != "200" ]; then
+            echo "::error::Expected HTTP 200 for media asset, got '${MEDIA_STATUS}'."
+            exit 1
+          fi
+          if ! printf '%s\n' "$MEDIA_HEADERS" | grep -qiE '^content-type:.*image/webp'; then
+            echo "::error::Expected media content-type to include image/webp."
+            exit 1
+          fi
+          if ! printf '%s\n' "$MEDIA_HEADERS" | grep -qiE '^cache-control:.*immutable'; then
+            echo "::error::Expected media cache-control to include immutable."
+            exit 1
+          fi
