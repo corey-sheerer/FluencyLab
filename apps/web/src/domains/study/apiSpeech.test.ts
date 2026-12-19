@@ -70,6 +70,7 @@ function handlers() {
     onDenied: vi.fn(),
     onSilent: vi.fn(),
     onService: vi.fn(),
+    onSessionExpired: vi.fn(),
     onEnd: vi.fn(),
     onReady: vi.fn(),
     onProcessing: vi.fn(),
@@ -238,6 +239,39 @@ describe("api speech listener", () => {
     expect(audio.opens).toHaveLength(1);
     speech.release?.();
     expect(audio.stops[0]).toHaveBeenCalled();
+  });
+
+  it("reports session expiration on 401 without calling onService or browser fallback", async () => {
+    const audio = captureDouble();
+    const clips = recording({
+      kind: "clip",
+      clip: { blob: new Blob(["hola"]), mimeType: "audio/webm", peakLevel: 0.2, base64: "aG9sYQ==" },
+    });
+    const fallbackListen = vi.fn(() => ({ stop() {} }));
+    const speech = createApiSpeech({
+      openCapture: audio.open,
+      record: clips.record,
+      transcribe: vi.fn().mockRejectedValue(
+        new ApiRequestError({
+          status: 401,
+          title: "Unauthorized",
+          detail: "Session expired",
+          error_code: "unauthorized",
+        }),
+      ),
+      recorderSupported: () => true,
+      fallback: {
+        microphoneState: () => Promise.resolve("granted"),
+        requestMicrophone: () => Promise.resolve("granted"),
+        listen: fallbackListen,
+      },
+    });
+    const heard = handlers();
+
+    speech.listen("es", heard, { locale: "es-419" });
+    await vi.waitFor(() => expect(heard.onSessionExpired).toHaveBeenCalledTimes(1));
+    expect(heard.onService).not.toHaveBeenCalled();
+    expect(fallbackListen).not.toHaveBeenCalled();
   });
 
   it("reports microphone access without SpeechRecognition", async () => {

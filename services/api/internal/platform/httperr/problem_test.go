@@ -17,13 +17,14 @@ func TestProblemHelpers(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name       string
-		invoke     func(w http.ResponseWriter)
-		wantStatus int
-		wantCode   string
-		wantTitle  string
-		wantDetail string
-		wantErrors map[string]string
+		name        string
+		invoke      func(w http.ResponseWriter)
+		wantStatus  int
+		wantCode    string
+		wantTitle   string
+		wantDetail  string
+		wantErrors  map[string]string
+		wantWWWAuth string
 	}{
 		{
 			name: "WriteProblem with nil fields omits errors",
@@ -63,6 +64,41 @@ func TestProblemHelpers(t *testing.T) {
 			wantCode:   "bad_request",
 			wantTitle:  "Bad Request",
 			wantDetail: "unknown query parameter \"sort\"",
+			wantErrors: nil,
+		},
+		{
+			name: "Unauthorized returns 401 with Bearer challenge",
+			invoke: func(w http.ResponseWriter) {
+				Unauthorized(w, "unauthorized", "Authentication is required.")
+			},
+			wantStatus:  http.StatusUnauthorized,
+			wantCode:    "unauthorized",
+			wantTitle:   "Unauthorized",
+			wantDetail:  "Authentication is required.",
+			wantErrors:  nil,
+			wantWWWAuth: `Bearer realm="fluencylab"`,
+		},
+		{
+			name: "UnauthorizedInvalidToken returns 401 with invalid_token challenge",
+			invoke: func(w http.ResponseWriter) {
+				UnauthorizedInvalidToken(w, "invalid_token", "The provided bearer token is invalid or expired.")
+			},
+			wantStatus:  http.StatusUnauthorized,
+			wantCode:    "invalid_token",
+			wantTitle:   "Unauthorized",
+			wantDetail:  "The provided bearer token is invalid or expired.",
+			wantErrors:  nil,
+			wantWWWAuth: `Bearer realm="fluencylab", error="invalid_token"`,
+		},
+		{
+			name: "Forbidden returns 403 without errors",
+			invoke: func(w http.ResponseWriter) {
+				Forbidden(w, "forbidden", "You do not have permission to access this resource.")
+			},
+			wantStatus: http.StatusForbidden,
+			wantCode:   "forbidden",
+			wantTitle:  "Forbidden",
+			wantDetail: "You do not have permission to access this resource.",
 			wantErrors: nil,
 		},
 		{
@@ -135,6 +171,9 @@ func TestProblemHelpers(t *testing.T) {
 			rec := httptest.NewRecorder()
 			tt.invoke(rec)
 
+			if got := rec.Header().Get("WWW-Authenticate"); got != tt.wantWWWAuth {
+				t.Fatalf("WWW-Authenticate = %q, want %q", got, tt.wantWWWAuth)
+			}
 			assertProblemResponse(t, rec, tt.wantStatus, tt.wantCode, tt.wantTitle, tt.wantDetail, tt.wantErrors)
 		})
 	}

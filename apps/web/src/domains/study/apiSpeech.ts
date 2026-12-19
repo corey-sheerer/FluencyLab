@@ -144,6 +144,10 @@ export function createApiSpeech(dependencies: ApiSpeechDependencies = {}): Speec
             if (stopped || abort.signal.aborted) {
               return;
             }
+            if (error instanceof ApiRequestError && error.status === 401) {
+              handlers.onSessionExpired?.();
+              return;
+            }
             const fallbackScope = fallbackScopeFor(error);
             if (fallbackScope) {
               handoff(fallbackScope === "permanent");

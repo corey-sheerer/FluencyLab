@@ -163,3 +163,20 @@ variable "tf_state_bucket" {
     error_message = "tf_state_bucket must be empty or a 3-63 character lowercase GCS bucket name."
   }
 }
+
+variable "manage_identity_platform_config" {
+  type        = bool
+  description = "Manage the project-singleton Identity Platform config from this state. Enable on at most one environment per shared GCP project."
+  default     = false
+}
+
+variable "extra_authorized_domains" {
+  type        = list(string)
+  description = "Additional hostnames or origins added to Identity Platform authorized_domains when manage_identity_platform_config is true."
+  default     = []
+
+  validation {
+    condition     = alltrue([for domain in var.extra_authorized_domains : can(regex("^[^\\s,]+$", domain))])
+    error_message = "extra_authorized_domains entries must not be empty or contain whitespace or commas."
+  }
+}

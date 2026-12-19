@@ -734,6 +734,7 @@ func TestEnableCORS(t *testing.T) {
 		"Access-Control-Allow-Origin",
 		"Access-Control-Allow-Methods",
 		"Access-Control-Allow-Headers",
+		"Access-Control-Expose-Headers",
 		"Vary",
 	}
 
@@ -822,10 +823,11 @@ func TestEnableCORS(t *testing.T) {
 
 			if tt.wantCORSHeaders {
 				want := map[string]string{
-					"Access-Control-Allow-Origin":  tt.origin,
-					"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-					"Access-Control-Allow-Headers": "Accept, Content-Type, Authorization",
-					"Vary":                         "Origin",
+					"Access-Control-Allow-Origin":   tt.origin,
+					"Access-Control-Allow-Methods":  "GET, POST, OPTIONS",
+					"Access-Control-Allow-Headers":  "Accept, Content-Type, Authorization",
+					"Access-Control-Expose-Headers": "WWW-Authenticate, Retry-After",
+					"Vary":                          "Origin",
 				}
 				for header, wantVal := range want {
 					if got := rec.Header().Get(header); got != wantVal {
@@ -841,4 +843,116 @@ func TestEnableCORS(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRateLimitByKey(t *testing.T) {
+	t.Parallel()
+
+	t.Run("isolates buckets by custom key across shared IP and shares across different IPs", func(t *testing.T) {
+		t.Parallel()
+
+		h := RateLimitByKey(2, time.Minute, func(r *http.Request) string {
+			return r.Header.Get("X-User-ID")
+		})(okHandler())
+
+		send := func(ip, userID string) int {
+			req := httptest.NewRequest(http.MethodGet, "/test", nil)
+			req.RemoteAddr = ip + ":1234"
+			if userID != "" {
+				req.Header.Set("X-User-ID", userID)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			return rec.Code
+		}
+
+		// User A consumes 2 requests across two different IPs -> 3rd is rate-limited.
+		if code := send("192.0.2.1", "user-a"); code != http.StatusOK {
+			t.Fatalf("user-a req 1 status = %d, want 200", code)
+		}
+		if code := send("192.0.2.2", "user-a"); code != http.StatusOK {
+			t.Fatalf("user-a req 2 status = %d, want 200", code)
+		}
+		if code := send("192.0.2.3", "user-a"); code != http.StatusTooManyRequests {
+			t.Fatalf("user-a req 3 status = %d, want 429", code)
+		}
+
+		// User B behind same IP as user-a's first request has an independent bucket.
+		if code := send("192.0.2.1", "user-b"); code != http.StatusOK {
+			t.Fatalf("user-b req 1 status = %d, want 200", code)
+		}
+	})
+
+	t.Run("falls back to client IP when keyFn returns empty string", func(t *testing.T) {
+		t.Parallel()
+
+		h := RateLimitByKey(1, time.Minute, func(r *http.Request) string {
+			return r.Header.Get("X-User-ID")
+		})(okHandler())
+
+		send := func(ip, userID string) int {
+			req := httptest.NewRequest(http.MethodGet, "/test", nil)
+			req.RemoteAddr = ip + ":1234"
+			if userID != "" {
+				req.Header.Set("X-User-ID", userID)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			return rec.Code
+		}
+
+		if code := send("192.0.2.10", ""); code != http.StatusOK {
+			t.Fatalf("anon ip1 req 1 status = %d, want 200", code)
+		}
+		if code := send("192.0.2.10", ""); code != http.StatusTooManyRequests {
+			t.Fatalf("anon ip1 req 2 status = %d, want 429", code)
+		}
+		if code := send("192.0.2.11", ""); code != http.StatusOK {
+			t.Fatalf("anon ip2 req 1 status = %d, want 200", code)
+		}
+	})
+
+	t.Run("falls back to client IP when keyFn is nil", func(t *testing.T) {
+		t.Parallel()
+
+		h := RateLimitByKey(1, time.Minute, nil)(okHandler())
+		if rec := performRequest(h, "192.0.2.20:1000"); rec.Code != http.StatusOK {
+			t.Fatalf("req 1 status = %d, want 200", rec.Code)
+		}
+		if rec := performRequest(h, "192.0.2.20:1000"); rec.Code != http.StatusTooManyRequests {
+			t.Fatalf("req 2 status = %d, want 429", rec.Code)
+		}
+	})
+
+	t.Run("namespaces custom keys separately from fallback IP keys", func(t *testing.T) {
+		t.Parallel()
+
+		h := RateLimitByKey(1, time.Minute, func(r *http.Request) string {
+			return r.Header.Get("X-Custom-Key")
+		})(okHandler())
+
+		// Fallback IP bucket for 192.0.2.30 consumes its quota.
+		reqIP := httptest.NewRequest(http.MethodGet, "/test", nil)
+		reqIP.RemoteAddr = "192.0.2.30:1000"
+		recIP1 := httptest.NewRecorder()
+		h.ServeHTTP(recIP1, reqIP)
+		if recIP1.Code != http.StatusOK {
+			t.Fatalf("ip fallback req 1 status = %d, want 200", recIP1.Code)
+		}
+		recIP2 := httptest.NewRecorder()
+		h.ServeHTTP(recIP2, reqIP)
+		if recIP2.Code != http.StatusTooManyRequests {
+			t.Fatalf("ip fallback req 2 status = %d, want 429", recIP2.Code)
+		}
+
+		// Custom key literally equal to "192.0.2.30" gets an independent bucket.
+		reqCustom := httptest.NewRequest(http.MethodGet, "/test", nil)
+		reqCustom.RemoteAddr = "192.0.2.30:1000"
+		reqCustom.Header.Set("X-Custom-Key", "192.0.2.30")
+		recCustom := httptest.NewRecorder()
+		h.ServeHTTP(recCustom, reqCustom)
+		if recCustom.Code != http.StatusOK {
+			t.Fatalf("custom key colliding with IP string status = %d, want 200", recCustom.Code)
+		}
+	})
 }

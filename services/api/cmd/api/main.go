@@ -12,6 +12,8 @@ import (
 
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/catalog"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/speech"
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/users"
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/auth"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/config"
 )
 
@@ -44,6 +46,12 @@ func run(logger *slog.Logger) error {
 		}
 	}()
 
+	verifier, err := auth.NewFirebaseTokenVerifier(ctx, cfg.AuthProjectID)
+	if err != nil {
+		return fmt.Errorf("cmd/api: auth verifier: %w", err)
+	}
+	logger.Info("auth verifier initialized", "auth_mode", authMode(cfg))
+
 	transcriber, closeSpeech, err := openSpeech(ctx, cfg, logger)
 	if err != nil {
 		return err
@@ -54,13 +62,26 @@ func run(logger *slog.Logger) error {
 		}
 	}()
 
+	usersRepo := users.NewFirestoreRepository(client)
+	usersService := users.NewService(usersRepo, nil)
+	usersHandler := users.NewHandler(usersService, logger)
+
 	app := &application{
-		config:  cfg,
-		logger:  logger,
-		catalog: catalog.NewHandler(catalog.NewService(catalog.NewFirestoreRepository(client))),
-		speech:  speech.NewHandler(speech.NewService(transcriber)),
+		config:       cfg,
+		logger:       logger,
+		verifier:     verifier,
+		catalog:      catalog.NewHandler(catalog.NewService(catalog.NewFirestoreRepository(client))),
+		usersHandler: usersHandler,
+		speech:       speech.NewHandler(speech.NewService(transcriber)),
 	}
 	return app.serve()
+}
+
+func authMode(cfg config.Config) string {
+	if cfg.FirebaseAuthEmulatorHost != "" {
+		return "emulator"
+	}
+	return "cloud"
 }
 
 func openSpeech(ctx context.Context, cfg config.Config, logger *slog.Logger) (speech.Transcriber, func() error, error) {

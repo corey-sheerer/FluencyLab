@@ -52,3 +52,23 @@ output "GITHUB_DEPLOY_SERVICE_ACCOUNT" {
   description = "Email of the GitHub Actions deploy service account."
   value       = module.github_deploy.deploy_service_account_email
 }
+
+output "VITE_FIREBASE_API_KEY" {
+  description = "Public Firebase Web App API key for the web client build."
+  value       = module.auth.firebase_api_key
+}
+
+output "VITE_FIREBASE_AUTH_DOMAIN" {
+  description = "Public Firebase Auth domain for the web client build."
+  value       = module.auth.firebase_auth_domain
+}
+
+output "VITE_FIREBASE_PROJECT_ID" {
+  description = "Public Firebase project id for the web client build."
+  value       = module.auth.firebase_project_id
+}
+
+output "VITE_FIREBASE_APP_ID" {
+  description = "Public Firebase Web App id for the web client build."
+  value       = module.auth.firebase_app_id
+}

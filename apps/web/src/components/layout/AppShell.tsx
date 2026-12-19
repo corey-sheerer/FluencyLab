@@ -13,6 +13,7 @@ export type AppView = "home" | "catalog" | "services";
 interface AppShellProps {
   view: AppView;
   headerTitle?: string | null;
+  accountSlot?: ReactNode;
   children: ReactNode;
 }
 
@@ -28,7 +29,7 @@ const HEADER_TITLE: Record<AppView, string> = {
   services: "Services",
 };
 
-export function AppShell({ view, headerTitle, children }: AppShellProps) {
+export function AppShell({ view, headerTitle, accountSlot, children }: AppShellProps) {
   const theme = useThemeStore((state) => state.theme);
   const setTheme = useThemeStore((state) => state.setTheme);
   const nextTheme = theme === "dark" ? "light" : "dark";
@@ -64,9 +65,7 @@ export function AppShell({ view, headerTitle, children }: AppShellProps) {
             {headerTitle ?? HEADER_TITLE[view]}
           </h1>
           <div className="flex items-center gap-1">
-            <Button type="button" variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Account">
-              <AppIcon icon="lucide:circle-user" />
-            </Button>
+            {accountSlot}
             <Button
               type="button"
               variant="ghost"

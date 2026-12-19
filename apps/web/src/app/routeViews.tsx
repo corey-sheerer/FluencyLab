@@ -1,31 +1,112 @@
 import { Outlet, useNavigate, useParams, useRouterState, useSearch } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 
-import { AppShell, type AppView } from "@/components/layout/AppShell";
 import { studyTools } from "@/app/studyTools";
+import { studySensesFromVocabulary, studySubtopicsFromVocabulary } from "@/app/toStudySenses";
+import { AppShell, type AppView } from "@/components/layout/AppShell";
+import { useAuth } from "@/domains/auth/authContext";
+import { AccountMenu } from "@/domains/auth/components/AccountMenu";
+import { LoginPage } from "@/domains/auth/components/LoginPage";
+import type { SignInBackLink } from "@/domains/auth/components/SignInPanel";
+import { buildLoginRedirectTarget, sanitizeRedirectPath } from "@/domains/auth/redirectPath";
+import { useCurrentUser } from "@/domains/auth/useCurrentUser";
 import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
 import { ModulePage } from "@/domains/catalog/components/ModulePage";
-import { studySensesFromVocabulary, studySubtopicsFromVocabulary } from "@/app/toStudySenses";
 import { useGlobalModules } from "@/domains/catalog/useModules";
 import { useVocabularyResource } from "@/domains/catalog/useVocabularyResource";
+import { HomePage } from "@/domains/home/HomePage";
 import { ApiRequestError } from "@/lib/http/errors";
 
 export function RootLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const { sessionExpired, clearSessionExpired } = useAuth();
   const modules = useGlobalModules();
   const view = shellView(pathname);
   const headerTitle = headerFor(pathname, modules.data);
 
+  useEffect(() => {
+    if (!sessionExpired) {
+      return;
+    }
+    toast("Your session expired. Sign in again to continue.");
+    clearSessionExpired();
+  }, [sessionExpired, clearSessionExpired]);
+
   return (
-    <AppShell view={view} headerTitle={headerTitle}>
+    <AppShell view={view} headerTitle={headerTitle} accountSlot={<AccountMenu />}>
       <Outlet />
     </AppShell>
   );
 }
 
+export function HomeRoute() {
+  const { status, user, signInWithGoogle, lastError } = useAuth();
+  const currentUser = useCurrentUser();
+  const [isSigningIn, setIsSigningIn] = useState(false);
+
+  const displayName = currentUser.data?.display_name ?? user?.displayName ?? null;
+
+  async function handleSignIn(mode: "popup" | "redirect") {
+    setIsSigningIn(true);
+    try {
+      await signInWithGoogle({ mode });
+    } finally {
+      setIsSigningIn(false);
+    }
+  }
+
+  let signInNotice: string | null = null;
+  let signInError: string | null = null;
+  let canRetryWithRedirect = false;
+
+  if (status === "unauthenticated" && lastError) {
+    if (lastError.code === "popup_closed") {
+      signInNotice = "Sign-in was cancelled. Try again when you're ready.";
+    } else if (lastError.code === "popup_blocked") {
+      signInNotice = "Your browser blocked the sign-in popup.";
+      canRetryWithRedirect = true;
+    } else if (lastError.code === "webview_disallowed") {
+      signInError = "Google sign-in isn't supported inside in-app browsers. Open FluencyLab in Safari or Chrome to continue.";
+    } else {
+      signInError = lastError.message;
+    }
+  }
+
+  return (
+    <HomePage
+      authStatus={status}
+      displayName={displayName}
+      isSigningIn={isSigningIn}
+      signInNotice={signInNotice}
+      signInError={signInError}
+      canRetryWithRedirect={canRetryWithRedirect}
+      onSignIn={() => {
+        void handleSignIn("popup");
+      }}
+      onSignInWithRedirect={() => {
+        void handleSignIn("redirect");
+      }}
+    />
+  );
+}
+
+export function LoginRoute() {
+  const rawSearch = useSearch({ strict: false });
+  const redirect = readStringSearch(rawSearch, "redirect");
+  const modulesQuery = useGlobalModules();
+  const { contextLabel, backLink } = useMemo(
+    () => resolveLoginContext(redirect, modulesQuery.data),
+    [redirect, modulesQuery.data],
+  );
+
+  return <LoginPage redirect={redirect} contextLabel={contextLabel} backLink={backLink} />;
+}
+
 export function ModuleRoute() {
   const { moduleId } = useParams({ strict: false });
   const navigate = useNavigate();
+  const { status } = useAuth();
   const modulesQuery = useGlobalModules();
   const module = modulesQuery.data?.find((item) => item.id === moduleId);
 
@@ -41,6 +122,7 @@ export function ModuleRoute() {
   return (
     <ModulePage
       module={module}
+      isAuthenticated={status === "authenticated"}
       onBack={() => {
         void navigate({ to: "/catalog" });
       }}
@@ -51,16 +133,41 @@ export function ModuleRoute() {
           search: { module: module.id },
         });
       }}
+      onRequireSignIn={(resourceId, launchId) => {
+        void navigate({
+          to: "/login",
+          search: {
+            redirect: `/resources/${encodeURIComponent(resourceId)}/${encodeURIComponent(launchId)}?module=${encodeURIComponent(module.id)}`,
+          },
+        });
+      }}
     />
   );
 }
 
 export function StudyRoute() {
   const { resourceId, toolId } = useParams({ strict: false });
-  const { module: moduleId } = useSearch({ strict: false }) as { module?: string };
+  const rawSearch = useSearch({ strict: false });
+  const moduleId = readStringSearch(rawSearch, "module");
   const navigate = useNavigate();
+  const location = useRouterState({ select: (state) => state.location });
+  const { status } = useAuth();
   const tool = toolId ? studyTools[toolId] : undefined;
-  const resourceQuery = useVocabularyResource(resourceId ?? "");
+  const shouldLoadResource = Boolean(tool) && status === "authenticated";
+  const resourceQuery = useVocabularyResource(resourceId ?? "", { enabled: shouldLoadResource });
+
+  useEffect(() => {
+    if (!tool || status !== "unauthenticated" || !location.pathname.startsWith("/resources/")) {
+      return;
+    }
+    const redirect = buildLoginRedirectTarget(location.pathname, location.searchStr);
+    void navigate({
+      to: "/login",
+      search: redirect !== "/" ? { redirect } : undefined,
+      replace: true,
+    });
+  }, [tool, status, location.pathname, location.searchStr, navigate]);
+
   const senses = useMemo(
     () => (resourceQuery.data ? studySensesFromVocabulary(resourceQuery.data) : []),
     [resourceQuery.data],
@@ -87,6 +194,21 @@ export function StudyRoute() {
   }
 
   const Page = tool.Page;
+
+  if (status !== "authenticated") {
+    return (
+      <Page
+        title=""
+        senses={[]}
+        subtopics={[]}
+        pending={true}
+        error={null}
+        onRetry={() => {}}
+        onBack={onBack}
+      />
+    );
+  }
+
   return (
     <Page
       title={resourceQuery.data?.title ?? ""}
@@ -113,6 +235,9 @@ function shellView(pathname: string): AppView {
 }
 
 function headerFor(pathname: string, modules: ReturnType<typeof useGlobalModules>["data"]): string | null {
+  if (pathname.startsWith("/login")) {
+    return "Sign in";
+  }
   if (pathname.startsWith("/modules/")) {
     const moduleId = pathname.split("/")[2] ?? "";
     return modules?.find((module) => module.id === moduleId)?.title ?? null;
@@ -122,6 +247,48 @@ function headerFor(pathname: string, modules: ReturnType<typeof useGlobalModules
     return studyTools[toolId]?.title ?? "Study";
   }
   return null;
+}
+
+function resolveLoginContext(
+  redirect: string | undefined,
+  modules: ReturnType<typeof useGlobalModules>["data"],
+): { contextLabel: string | null; backLink: SignInBackLink | null } {
+  const sanitized = sanitizeRedirectPath(redirect);
+  if (sanitized === "/") {
+    return { contextLabel: null, backLink: null };
+  }
+
+  const parsed = new URL(sanitized, "https://app.invalid");
+  if (parsed.pathname.startsWith("/resources/")) {
+    const toolId = parsed.pathname.split("/")[3] ?? "";
+    const toolTitle = toolId ? studyTools[toolId]?.title : undefined;
+    const moduleId = parsed.searchParams.get("module") ?? "";
+    const module = moduleId ? modules?.find((item) => item.id === moduleId) : undefined;
+    const parts = [toolTitle, module?.title].filter((part): part is string => Boolean(part));
+    return {
+      contextLabel: parts.length > 0 ? parts.join(" · ") : null,
+      backLink: module ? { moduleId: module.id, label: `Back to ${module.title}` } : null,
+    };
+  }
+
+  if (parsed.pathname.startsWith("/modules/")) {
+    const moduleId = parsed.pathname.split("/")[2] ?? "";
+    const module = moduleId ? modules?.find((item) => item.id === moduleId) : undefined;
+    return {
+      contextLabel: module?.title ?? null,
+      backLink: module ? { moduleId: module.id, label: `Back to ${module.title}` } : null,
+    };
+  }
+
+  return { contextLabel: null, backLink: null };
+}
+
+function readStringSearch(search: unknown, key: string): string | undefined {
+  if (typeof search !== "object" || search === null || !(key in search)) {
+    return undefined;
+  }
+  const value = Object.getOwnPropertyDescriptor(search, key)?.value;
+  return typeof value === "string" ? value : undefined;
 }
 
 function errorMessage(error: unknown): string {

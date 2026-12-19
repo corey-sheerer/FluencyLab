@@ -1,9 +1,8 @@
 import type { RouterHistory } from "@tanstack/history";
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 
-import { ModuleRoute, RootLayout, StudyRoute } from "@/app/routeViews";
+import { HomeRoute, LoginRoute, ModuleRoute, RootLayout, StudyRoute } from "@/app/routeViews";
 import { CatalogPage } from "@/domains/catalog/components/CatalogPage";
-import { HomePage } from "@/domains/home/HomePage";
 import { ServicesPage } from "@/domains/parsing/components/ServicesPage";
 
 const rootRoute = createRootRoute({
@@ -13,7 +12,7 @@ const rootRoute = createRootRoute({
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  component: HomePage,
+  component: HomeRoute,
 });
 
 const catalogRoute = createRoute({
@@ -43,7 +42,15 @@ const servicesRoute = createRoute({
   component: ServicesPage,
 });
 
-const routeTree = rootRoute.addChildren([homeRoute, catalogRoute, moduleRoute, studyRoute, servicesRoute]);
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/login",
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } =>
+    typeof search.redirect === "string" ? { redirect: search.redirect } : {},
+  component: LoginRoute,
+});
+
+const routeTree = rootRoute.addChildren([homeRoute, catalogRoute, moduleRoute, studyRoute, servicesRoute, loginRoute]);
 
 export function createAppRouter(history?: RouterHistory) {
   return createRouter({

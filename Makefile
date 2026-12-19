@@ -1,7 +1,7 @@
 .PHONY: emulator api seed-local openapi web
 
 emulator:
-	firebase emulators:start --only firestore --project hablacraft-local
+	firebase emulators:start --only firestore,auth --project hablacraft-local
 
 api: services/api/.env
 	cd services/api && go run ./cmd/api

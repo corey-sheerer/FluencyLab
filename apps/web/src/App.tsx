@@ -3,8 +3,22 @@ import { createBrowserHistory, RouterProvider } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { createAppRouter } from "@/app/router";
+import type { AuthAdapter } from "@/domains/auth/authAdapter";
+import { AuthProvider } from "@/domains/auth/authContext";
+import { createMemoryAuthAdapter } from "@/domains/auth/memoryAuthAdapter";
 
-export function App({ history }: { history?: RouterHistory }) {
+export interface AppProps {
+  history?: RouterHistory;
+  authAdapter?: AuthAdapter;
+}
+
+export function App({ history, authAdapter }: AppProps) {
   const [router] = useState(() => createAppRouter(history ?? createBrowserHistory()));
-  return <RouterProvider router={router} />;
+  const [fallbackAdapter] = useState(() => createMemoryAuthAdapter());
+
+  return (
+    <AuthProvider adapter={authAdapter ?? fallbackAdapter}>
+      <RouterProvider router={router} />
+    </AuthProvider>
+  );
 }

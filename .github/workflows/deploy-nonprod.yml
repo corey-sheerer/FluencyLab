@@ -151,6 +151,10 @@ jobs:
       hosting_site_suffix: dev
       vite_api_base_url: ${{ needs.deploy-infra.outputs.vite_api_base_url }}
       vite_media_base_url: ${{ needs.deploy-infra.outputs.vite_media_base_url }}
+      vite_firebase_api_key: ${{ needs.deploy-infra.outputs.vite_firebase_api_key }}
+      vite_firebase_auth_domain: ${{ needs.deploy-infra.outputs.vite_firebase_auth_domain }}
+      vite_firebase_project_id: ${{ needs.deploy-infra.outputs.vite_firebase_project_id }}
+      vite_firebase_app_id: ${{ needs.deploy-infra.outputs.vite_firebase_app_id }}
 
   smoke-test:
     name: Smoke Test (nonprod -> dev)

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/auth"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/httperr"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/jsonutil"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/validator"
@@ -35,9 +36,9 @@ func (h *Handler) ListModules(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	modules, err := h.service.ListModules(r.Context(), visibility, language)
+	modules, err := h.service.ListModules(r.Context(), callerUserIDFromRequest(r), visibility, language)
 	if err != nil {
-		httperr.ServerError(w, r, err)
+		writeServiceError(w, r, err, "")
 		return
 	}
 	writeJSON(w, r, http.StatusOK, modules)
@@ -45,7 +46,7 @@ func (h *Handler) ListModules(w http.ResponseWriter, r *http.Request) {
 
 // GetModule handles GET /v1/modules/{module_id}.
 func (h *Handler) GetModule(w http.ResponseWriter, r *http.Request) {
-	module, err := h.service.GetModule(r.Context(), r.PathValue("module_id"))
+	module, err := h.service.GetModule(r.Context(), callerUserIDFromRequest(r), r.PathValue("module_id"))
 	if err != nil {
 		writeServiceError(w, r, err, "module not found")
 		return
@@ -59,9 +60,9 @@ func (h *Handler) ListResources(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	resources, err := h.service.ListResources(r.Context(), visibility, resourceType, language)
+	resources, err := h.service.ListResources(r.Context(), callerUserIDFromRequest(r), visibility, resourceType, language)
 	if err != nil {
-		httperr.ServerError(w, r, err)
+		writeServiceError(w, r, err, "")
 		return
 	}
 	writeJSON(w, r, http.StatusOK, resources)
@@ -69,12 +70,20 @@ func (h *Handler) ListResources(w http.ResponseWriter, r *http.Request) {
 
 // GetResource handles GET /v1/resources/{resource_id}.
 func (h *Handler) GetResource(w http.ResponseWriter, r *http.Request) {
-	resource, err := h.service.GetResource(r.Context(), r.PathValue("resource_id"))
+	resource, err := h.service.GetResource(r.Context(), callerUserIDFromRequest(r), r.PathValue("resource_id"))
 	if err != nil {
 		writeServiceError(w, r, err, "resource not found")
 		return
 	}
 	writeJSON(w, r, http.StatusOK, resource)
+}
+
+func callerUserIDFromRequest(r *http.Request) string {
+	principal, ok := auth.PrincipalFromContext(r.Context())
+	if !ok {
+		return ""
+	}
+	return principal.UID
 }
 
 func moduleFilters(w http.ResponseWriter, r *http.Request) (string, string, bool) {
@@ -136,6 +145,10 @@ func knownQueryKeys(w http.ResponseWriter, r *http.Request, allowed map[string]s
 }
 
 func writeServiceError(w http.ResponseWriter, r *http.Request, err error, notFoundDetail string) {
+	if errors.Is(err, ErrUnauthorized) {
+		httperr.Unauthorized(w, "unauthorized", "authentication required")
+		return
+	}
 	if errors.Is(err, ErrRecordNotFound) {
 		httperr.NotFound(w, notFoundDetail)
 		return

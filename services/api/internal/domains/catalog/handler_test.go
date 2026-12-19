@@ -8,6 +8,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/auth"
 )
 
 func TestModuleValidate(t *testing.T) {
@@ -145,7 +147,7 @@ func TestDeleteResource(t *testing.T) {
 	if err := service.DeleteResource(t.Context(), resource.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.GetResource(t.Context(), resource.ID); !errors.Is(err, ErrRecordNotFound) {
+	if _, err := service.GetResource(t.Context(), "user-1", resource.ID); !errors.Is(err, ErrRecordNotFound) {
 		t.Fatalf("GetResource() error = %v", err)
 	}
 }
@@ -226,14 +228,14 @@ func TestListModulesRejectsInvalidLanguage(t *testing.T) {
 func TestListResourcesRejectsInvalidLanguage(t *testing.T) {
 	t.Parallel()
 
-	response := serve(newTestHandler(t), http.MethodGet, "/v1/resources?language=e")
+	response := serveAs(newTestHandler(t), http.MethodGet, "/v1/resources?language=e", "user-1")
 	assertProblem(t, response, http.StatusUnprocessableEntity, "validation_error")
 }
 
 func TestListResourcesLanguageFilter(t *testing.T) {
 	t.Parallel()
 
-	response := serve(newTestHandler(t), http.MethodGet, "/v1/resources?language=es-419")
+	response := serveAs(newTestHandler(t), http.MethodGet, "/v1/resources?language=es-419", "user-1")
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -256,7 +258,7 @@ func TestListModulesUnknownQuery(t *testing.T) {
 func TestListResourcesValidation(t *testing.T) {
 	t.Parallel()
 
-	response := serve(newTestHandler(t), http.MethodGet, "/v1/resources?visibility=secret")
+	response := serveAs(newTestHandler(t), http.MethodGet, "/v1/resources?visibility=secret", "user-1")
 	assertProblem(t, response, http.StatusUnprocessableEntity, "validation_error")
 	var problem struct {
 		Errors map[string]string `json:"errors"`
@@ -272,7 +274,7 @@ func TestListResourcesValidation(t *testing.T) {
 func TestGetResource(t *testing.T) {
 	t.Parallel()
 
-	response := serve(newTestHandler(t), http.MethodGet, "/v1/resources/VOCAB-8DFE31A04C92B7E1")
+	response := serveAs(newTestHandler(t), http.MethodGet, "/v1/resources/VOCAB-8DFE31A04C92B7E1", "user-1")
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -288,7 +290,7 @@ func TestGetResource(t *testing.T) {
 func TestListResourcesFilter(t *testing.T) {
 	t.Parallel()
 
-	response := serve(newTestHandler(t), http.MethodGet, "/v1/resources?visibility=global&resource_type=vocabulary")
+	response := serveAs(newTestHandler(t), http.MethodGet, "/v1/resources?visibility=global&resource_type=vocabulary", "user-1")
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -298,6 +300,99 @@ func TestListResourcesFilter(t *testing.T) {
 	}
 	if len(resources) != 1 {
 		t.Fatalf("len = %d", len(resources))
+	}
+}
+
+func TestCatalogHandlerAuthAndPersonalIsolation(t *testing.T) {
+	t.Parallel()
+
+	repo := NewMemoryRepository()
+	service := NewService(repo)
+	if err := service.SaveModule(t.Context(), sampleModule()); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SaveModule(t.Context(), personalModuleFor("user-1", "MOD-1111111111111111", "es", time.Now().UTC())); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SaveModule(t.Context(), personalModuleFor("user-2", "MOD-2222222222222222", "es", time.Now().UTC())); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SaveResource(t.Context(), sampleResource()); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SaveResource(t.Context(), personalResourceFor("user-1", "VOCAB-1111111111111111", "es", time.Now().UTC())); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SaveResource(t.Context(), personalResourceFor("user-2", "VOCAB-2222222222222222", "es", time.Now().UTC())); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	NewHandler(service).Register(mux)
+
+	// Unauthenticated modules with omitted visibility returns global only.
+	anonModsResp := serve(mux, http.MethodGet, "/v1/modules")
+	if anonModsResp.Code != http.StatusOK {
+		t.Fatalf("anon GET /v1/modules status = %d, body = %s", anonModsResp.Code, anonModsResp.Body.String())
+	}
+	var anonMods []Module
+	if err := json.Unmarshal(anonModsResp.Body.Bytes(), &anonMods); err != nil {
+		t.Fatal(err)
+	}
+	if ids := idsOfModules(anonMods); len(ids) != 1 || ids[0] != "MOD-A17C4E90B2D86F31" {
+		t.Fatalf("anon GET /v1/modules = %#v", ids)
+	}
+
+	// Unauthenticated modules?visibility=personal -> 401.
+	anonPersonalMods := serve(mux, http.MethodGet, "/v1/modules?visibility=personal")
+	assertProblem(t, anonPersonalMods, http.StatusUnauthorized, "unauthorized")
+	if anonPersonalMods.Header().Get("WWW-Authenticate") == "" {
+		t.Fatal("missing WWW-Authenticate header on 401")
+	}
+
+	// Authenticated personal modules returns only caller's own.
+	user1ModsResp := serveAs(mux, http.MethodGet, "/v1/modules?visibility=personal", "user-1")
+	if user1ModsResp.Code != http.StatusOK {
+		t.Fatalf("user1 GET /v1/modules?visibility=personal status = %d", user1ModsResp.Code)
+	}
+	var user1Mods []Module
+	if err := json.Unmarshal(user1ModsResp.Body.Bytes(), &user1Mods); err != nil {
+		t.Fatal(err)
+	}
+	if ids := idsOfModules(user1Mods); len(ids) != 1 || ids[0] != "MOD-1111111111111111" {
+		t.Fatalf("user1 personal modules = %#v", ids)
+	}
+
+	// Cross-user personal module GET -> 404.
+	crossMod := serveAs(mux, http.MethodGet, "/v1/modules/MOD-2222222222222222", "user-1")
+	assertProblem(t, crossMod, http.StatusNotFound, "not_found")
+	// Owner personal module GET -> 200.
+	ownMod := serveAs(mux, http.MethodGet, "/v1/modules/MOD-1111111111111111", "user-1")
+	if ownMod.Code != http.StatusOK {
+		t.Fatalf("owner GET personal module status = %d", ownMod.Code)
+	}
+
+	// Unauthenticated resources list & get -> 401.
+	assertProblem(t, serve(mux, http.MethodGet, "/v1/resources"), http.StatusUnauthorized, "unauthorized")
+	assertProblem(t, serve(mux, http.MethodGet, "/v1/resources/VOCAB-8DFE31A04C92B7E1"), http.StatusUnauthorized, "unauthorized")
+
+	// Authenticated personal resources returns only caller's own.
+	user1ResResp := serveAs(mux, http.MethodGet, "/v1/resources?visibility=personal", "user-1")
+	if user1ResResp.Code != http.StatusOK {
+		t.Fatalf("user1 GET /v1/resources?visibility=personal status = %d", user1ResResp.Code)
+	}
+	var user1Res []Resource
+	if err := json.Unmarshal(user1ResResp.Body.Bytes(), &user1Res); err != nil {
+		t.Fatal(err)
+	}
+	if ids := idsOfResources(user1Res); len(ids) != 1 || ids[0] != "VOCAB-1111111111111111" {
+		t.Fatalf("user1 personal resources = %#v", ids)
+	}
+
+	// Cross-user personal resource GET -> 404; owner -> 200.
+	assertProblem(t, serveAs(mux, http.MethodGet, "/v1/resources/VOCAB-2222222222222222", "user-1"), http.StatusNotFound, "not_found")
+	if ownRes := serveAs(mux, http.MethodGet, "/v1/resources/VOCAB-1111111111111111", "user-1"); ownRes.Code != http.StatusOK {
+		t.Fatalf("owner GET personal resource status = %d", ownRes.Code)
 	}
 }
 
@@ -318,6 +413,14 @@ func newTestHandler(t *testing.T) http.Handler {
 
 func serve(handler http.Handler, method, target string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, target, nil)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func serveAs(handler http.Handler, method, target, userID string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, target, nil)
+	request = request.WithContext(auth.WithPrincipal(request.Context(), auth.Principal{UID: userID}))
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
 	return recorder

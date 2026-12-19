@@ -69,6 +69,8 @@ cp "infra/envs/${ENV}/terraform.tfvars.example" "infra/envs/${ENV}/terraform.tfv
 
 Edit `infra/envs/${ENV}/terraform.tfvars` so `project_id`, `region`, `env`, and `firestore_database_id` match your environment. Set `media_bucket_name` to a globally unique bucket name and `media_curator_principal` to the CI or curator member (`user:`, `group:`, or `serviceAccount:`) that may upload illustrations. That principal receives `roles/storage.objectAdmin` on the media bucket only. The Cloud Run runtime service account does not. Leave `enable_media_cdn` false until you are ready to pay for a prod load balancer. Dev always serves illustrations from `https://storage.googleapis.com/<media_bucket_name>`. When prod sets `enable_media_cdn` and `media_cdn_domain`, create an A record for that domain at `MEDIA_CDN_ADDRESS` before the managed certificate becomes active. `VITE_MEDIA_BASE_URL` is then `https://<media_cdn_domain>`.
 
+For Identity Platform (`google_identity_platform_config`, a GCP project singleton), set `manage_identity_platform_config = true` in **only one** Terraform environment state (`dev` or `prod`) when both environments share a GCP project, and pass the sibling environment's bare Firebase Hosting hostname via `extra_authorized_domains` (for example `["<gcp-project>-prod.web.app"]` — no `https://`).
+
 ### 3. Initialize Terraform and bootstrap APIs + Artifact Registry
 
 ```bash
@@ -110,6 +112,13 @@ terraform -chdir="infra/envs/${ENV}" apply
 
 > First apply typically takes 5–10 minutes while Cloud Firestore builds all 17 composite indexes.
 
+#### One-time Auth Console bootstrap (required before testing `/login`)
+
+Terraform provisions the Firebase Web App and Identity Platform authorized domains, but keeps the Google OAuth `client_secret` out of Terraform state. Before testing `/login` on `dev` or `prod`:
+
+1. Configure the **Google Auth Platform / OAuth Consent Screen** in GCP Console for `$GCP_PROJECT_ID`.
+2. In Firebase Console (**Authentication → Sign-in method**) or Identity Platform Console (**Providers**), enable the **Google** sign-in provider and ensure the OAuth client's authorized redirect URI is `https://<authDomain>/__/auth/handler` (where `<authDomain>` is the `VITE_FIREBASE_AUTH_DOMAIN` Terraform output).
+
 ### 6. Publish the initial global catalog to Cloud Firestore
 
 See [Adding or Updating Objects in Cloud Firestore](#adding-or-updating-objects-in-cloud-firestore) for full details on `cmd/publish-catalog`.
@@ -137,9 +146,14 @@ Terraform creates an environment-scoped Firebase Hosting site (`${GCP_PROJECT_ID
 ```bash
 export VITE_API_BASE_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_API_BASE_URL)
 export VITE_MEDIA_BASE_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_MEDIA_BASE_URL)
+export VITE_FIREBASE_API_KEY=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_FIREBASE_API_KEY)
+export VITE_FIREBASE_AUTH_DOMAIN=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_FIREBASE_AUTH_DOMAIN)
+export VITE_FIREBASE_PROJECT_ID=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_FIREBASE_PROJECT_ID)
+export VITE_FIREBASE_APP_ID=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_FIREBASE_APP_ID)
 export WEB_APP_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw WEB_APP_URL)
 
-(cd apps/web && npm ci && npm run build)
+# Override repo-root .env so cloud builds never target the local Auth emulator (env.ts coerces "" to undefined).
+(cd apps/web && npm ci && VITE_FIREBASE_AUTH_EMULATOR_URL="" npm run build)
 
 node -e '
   const fs = require("fs");
@@ -169,11 +183,15 @@ curl -fsSI "${WEB_APP_URL}"
 
 curl -fsSI "${VITE_MEDIA_BASE_URL}/senses/editorial-v1/noun-spoon-17a8aa1a.webp" | grep -iE "HTTP/|content-type|cache-control"
 # Expect: HTTP 200, content-type: image/webp, cache-control: public, max-age=31536000, immutable
+
+curl -sSi -H "Origin: ${WEB_APP_URL}" "${VITE_API_BASE_URL}/v1/me"
+curl -sSi -H "Origin: ${WEB_APP_URL}" "${VITE_API_BASE_URL}/v1/resources"
+# Expect: HTTP 401 and RFC 7807 body with "error_code":"unauthorized"
 ```
 
 Open `$WEB_APP_URL` in a browser (desktop and mobile `375px` viewport) and verify **Cooking & Kitchen → Flashcards** works end-to-end.
 
-> **Note on `prod` in the same GCP project:** If `prod` shares the same GCP project as `dev`, `google_firebase_project.this` in `infra/modules/web_hosting` is a singleton per project. Before running `apply` in `infra/envs/prod`, import it into `prod` state (`terraform -chdir=infra/envs/prod import module.web_hosting.google_firebase_project.this "projects/${GCP_PROJECT_ID}"`) or use a separate GCP project for `prod`.
+> **Note on `prod` in the same GCP project:** If `prod` shares the same GCP project as `dev`, `google_firebase_project.this` in `infra/modules/web_hosting` and `google_identity_platform_config.this` in `infra/modules/auth` are project-level singletons. Before running `apply` in `infra/envs/prod`, import `google_firebase_project.this` (`terraform -chdir=infra/envs/prod import module.web_hosting.google_firebase_project.this "projects/${GCP_PROJECT_ID}"`), keep `manage_identity_platform_config = false` in `prod` (if `dev` already manages it), and add `prod`'s bare hosting hostname to `dev`'s `extra_authorized_domains`—or use a separate GCP project for `prod`.
 
 ---
 
@@ -210,6 +228,8 @@ terraform -chdir=infra/envs/dev output -raw GITHUB_DEPLOY_SERVICE_ACCOUNT
 ```
 
 > **30-day soft-delete caveat:** GCP retains deleted Workload Identity Pool IDs (`fluencylab-gh-<env>`) in a soft-deleted state for 30 days, blocking recreation with the same ID. Do not casually destroy and recreate the pool; leave `enable_github_deploy = true` once bootstrapped.
+>
+> **Operator IAM bootstrap for new deploy roles:** Whenever a feature adds new GCP roles to `infra/modules/github_deploy` (for example `roles/firebase.admin` and `roles/identityplatform.admin` for `module.auth`), an operator must run `terraform -chdir="infra/envs/${ENV}" apply` locally **before** CI applies the new infrastructure, so `fluencylab-deploy-<env>` holds the new roles before CI runs.
 
 #### 2. GitHub Environment `nonprod` setup
 
@@ -217,7 +237,7 @@ In the GitHub repository under **Settings → Environments**, create an environm
 
 - **Deployment branches and tags:** Set to **Selected branches** and restrict to `main`. *(During initial feature-branch validation, you can temporarily add the feature branch to `nonprod` and remove it as soon as validation is green.)*
 
-Add all **11 Environment Variables** and **1 Environment Secret** to the `nonprod` environment:
+Add all **11 required Environment Variables** (plus the 2 optional Auth singleton variables if configured) and **1 Environment Secret** to the `nonprod` environment:
 
 **Environment Variables (`vars.*`)**
 
@@ -234,6 +254,8 @@ Add all **11 Environment Variables** and **1 Environment Secret** to the `nonpro
 | `MAX_INSTANCE_COUNT` | `2` | Matches `max_instance_count` in `infra/envs/dev/terraform.tfvars` |
 | `DELETE_PROTECTION` | `false` | Matches `delete_protection` in `infra/envs/dev/terraform.tfvars` |
 | `MEDIA_BUCKET_NAME` | `<your-dev-media-bucket>` | Matches `media_bucket_name` in `infra/envs/dev/terraform.tfvars` |
+| `MANAGE_IDENTITY_PLATFORM_CONFIG` *(optional)* | `true` (or `false`) | Set only on the single owning state (`dev` or `prod`); matches `manage_identity_platform_config` |
+| `EXTRA_AUTHORIZED_DOMAINS` *(optional)* | `["<other-env-site>.web.app"]` | JSON/HCL list of bare hostnames; matches `extra_authorized_domains` |
 
 **Environment Secret (`secrets.*`)**
 
@@ -251,7 +273,7 @@ Important details:
 - **Modular reusable workflows:** [`.github/workflows/deploy-nonprod.yml`](../.github/workflows/deploy-nonprod.yml) acts as a thin orchestrator calling reusable `workflow_call` workflows ([`_verify.yml`](../.github/workflows/_verify.yml), [`_deploy-infra.yml`](../.github/workflows/_deploy-infra.yml), [`_deploy-api.yml`](../.github/workflows/_deploy-api.yml), [`_deploy-web.yml`](../.github/workflows/_deploy-web.yml), and [`_smoke-test.yml`](../.github/workflows/_smoke-test.yml)) plus the shared [`.github/actions/tf-outputs/action.yml`](../.github/actions/tf-outputs/action.yml) composite action. Future `prod` release and PR verification workflows can call these same reusable workflows with `prod` environment inputs (and optionally pass a pre-built `image_digest` to `_deploy-api.yml`).
 - **Triggers & path filtering:** On push/merge to `main`, `Deploy Nonprod` runs when changes touch `infra/**`, `services/api/**` (excluding `services/api/fixtures/**` and `services/api/**/*.md`), `apps/web/**`, or `firebase.json`. Documentation-only, `agents/**`, and fixture-only merges skip deployment.
 - **Pre-auth verification & ordering:** Affected layers run the `AGENTS.md` verification gates (`verify-infra`, `verify-api`, `verify-web` inside `_verify.yml`) **before** requesting GCP OIDC credentials. Deployments then execute in dependency order (`infra` → `api` → `web`); changes to `services/api/openapi.json` automatically couple `api` and `web` so both redeploy together.
-- **Smoke tests & summary:** After any deploy job succeeds, `smoke-test` runs read-only checks against `/health`, `/v1/modules` (including CORS `Access-Control-Allow-Origin`), the Firebase Hosting web origin, and a sample GCS media asset. A separate `summary` job (`if: always()`) then writes the overall run summary to `$GITHUB_STEP_SUMMARY`.
+- **Smoke tests & summary:** After any deploy job succeeds, `smoke-test` ([`_smoke-test.yml`](../.github/workflows/_smoke-test.yml)) verifies public `/health`, `/v1/modules?visibility=global&language=es` (with CORS `Access-Control-Allow-Origin`), the Firebase Hosting web origin, and a sample GCS media asset, plus unauthenticated `401` (`error_code: "unauthorized"` + CORS) on `/v1/me` and `/v1/resources`. A separate `summary` job (`if: always()`) writes the run summary to `$GITHUB_STEP_SUMMARY`.
 - **Concurrency:** The workflow uses `concurrency: { group: deploy-nonprod, cancel-in-progress: false }` so overlapping merges to `main` queue cleanly instead of canceling an in-progress Terraform or Cloud Run rollout.
 
 #### 4. Manual triggers & rollbacks (`workflow_dispatch`)
@@ -323,12 +345,17 @@ gcloud run services update fluencylab-api-dev \
    (cd apps/web && npm run typecheck && npm run lint && npm run test)
    ```
 
-2. Build with the target environment's API and media URLs and deploy to Firebase Hosting:
+2. Build with the target environment's API, media, and Firebase Auth config and deploy to Firebase Hosting:
    ```bash
    export VITE_API_BASE_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_API_BASE_URL)
    export VITE_MEDIA_BASE_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_MEDIA_BASE_URL)
+   export VITE_FIREBASE_API_KEY=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_FIREBASE_API_KEY)
+   export VITE_FIREBASE_AUTH_DOMAIN=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_FIREBASE_AUTH_DOMAIN)
+   export VITE_FIREBASE_PROJECT_ID=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_FIREBASE_PROJECT_ID)
+   export VITE_FIREBASE_APP_ID=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_FIREBASE_APP_ID)
 
-   (cd apps/web && npm run build)
+   # Override repo-root .env so cloud builds never target the local Auth emulator (env.ts coerces "" to undefined).
+   (cd apps/web && VITE_FIREBASE_AUTH_EMULATOR_URL="" npm run build)
 
    node -e '
      const fs = require("fs");
@@ -427,7 +454,8 @@ Use `services/api/fixtures/sample_cooking/mod_spanish_cooking.json` and `service
    VITE_API_BASE_URL=$(terraform -chdir="infra/envs/${ENV}" output -raw VITE_API_BASE_URL)
 
    curl -fsS "${VITE_API_BASE_URL}/v1/modules?visibility=global&language=es"
-   curl -fsS "${VITE_API_BASE_URL}/v1/resources/<RESOURCE-ID>"
+   # GET /v1/resources/{resource_id} requires an authenticated Firebase ID token (returns 401 without one):
+   curl -fsS -H "Authorization: Bearer <id-token>" "${VITE_API_BASE_URL}/v1/resources/<RESOURCE-ID>"
    ```
 
 ### Adding new query filters (composite indexes)

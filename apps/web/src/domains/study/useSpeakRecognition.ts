@@ -18,6 +18,7 @@ export const QUIET_PEAK_THRESHOLD = 0.012;
 
 const QUIET_MIC_NOTE = "Your microphone was very quiet. Check which mic is selected or turn on Mic boost.";
 const NO_WORDS_NOTE = "I didn't hear any words. Try again.";
+export const SESSION_EXPIRED_NOTE = "Session expired — sign in again to keep using voice recognition.";
 
 export function useSpeakRecognition({
   enabled,
@@ -494,6 +495,15 @@ export function useSpeakRecognition({
           setLevel(null);
           const names = found.length > 0 ? ` Microphones: ${found.join(", ")}.` : "";
           noteSpeech(`The microphone opened, then speech recognition failed before any words came back.${names}`);
+        },
+        onSessionExpired() {
+          if (!live()) {
+            return;
+          }
+          releaseEngine();
+          setListening(false);
+          setLevel(null);
+          noteSpeech(SESSION_EXPIRED_NOTE);
         },
         onEnd(info) {
           closePass(info);

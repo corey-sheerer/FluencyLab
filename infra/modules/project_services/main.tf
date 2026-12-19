@@ -6,6 +6,7 @@ locals {
     "firestore.googleapis.com",
     "firebaserules.googleapis.com",
     "firebasehosting.googleapis.com",
+    "identitytoolkit.googleapis.com",
     "run.googleapis.com",
     "artifactregistry.googleapis.com",
     "iam.googleapis.com",

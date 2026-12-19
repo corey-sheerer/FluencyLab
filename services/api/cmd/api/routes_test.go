@@ -11,9 +11,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/catalog"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/speech"
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/users"
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/auth"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/config"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/httperr"
 )
@@ -130,23 +133,194 @@ func TestOpenAPIDocumentsSpeechRoute(t *testing.T) {
 	}
 }
 
-func TestSpeechRouteRateLimit(t *testing.T) {
-	memory := &speech.MemoryTranscriber{Response: speech.TranscribeResponse{Transcript: "olla", Alternatives: []string{"olla"}}}
-	app := &application{
-		config:  config.Config{CORSOrigins: []string{"http://localhost:5173"}},
-		logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
-		catalog: catalog.NewHandler(catalog.NewService(catalog.NewMemoryRepository())),
-		speech:  speech.NewHandler(speech.NewService(memory)),
+func TestOpenAPIAuthSecurityContract(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("../../openapi.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	handler := app.routes()
+
+	type operationSpec struct {
+		OperationID string                     `json:"operationId"`
+		Security    []map[string][]string      `json:"security"`
+		Responses   map[string]json.RawMessage `json:"responses"`
+	}
+	var spec struct {
+		Paths map[string]struct {
+			Get  *operationSpec `json:"get"`
+			Post *operationSpec `json:"post"`
+		} `json:"paths"`
+		Components struct {
+			SecuritySchemes map[string]struct {
+				Type         string `json:"type"`
+				Scheme       string `json:"scheme"`
+				BearerFormat string `json:"bearerFormat"`
+			} `json:"securitySchemes"`
+			Schemas   map[string]json.RawMessage `json:"schemas"`
+			Responses map[string]json.RawMessage `json:"responses"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(data, &spec); err != nil {
+		t.Fatal(err)
+	}
+
+	bearer, ok := spec.Components.SecuritySchemes["bearerAuth"]
+	if !ok {
+		t.Fatal("components.securitySchemes.bearerAuth is missing")
+	}
+	if bearer.Type != "http" || bearer.Scheme != "bearer" || bearer.BearerFormat != "JWT" {
+		t.Fatalf("bearerAuth = %#v, want http/bearer/JWT", bearer)
+	}
+
+	for _, schemaName := range []string{"User", "UserStatus"} {
+		if len(spec.Components.Schemas[schemaName]) == 0 {
+			t.Fatalf("components.schemas.%s is missing", schemaName)
+		}
+	}
+	for _, responseName := range []string{"Unauthorized", "Forbidden"} {
+		if len(spec.Components.Responses[responseName]) == 0 {
+			t.Fatalf("components.responses.%s is missing", responseName)
+		}
+	}
+
+	tests := []struct {
+		name             string
+		method           string
+		path             string
+		wantOperationID  string
+		wantSecurityMode string // "none", "required", "optional"
+		wantStatuses     []string
+	}{
+		{
+			name:             "health is public",
+			method:           http.MethodGet,
+			path:             "/health",
+			wantOperationID:  "getHealth",
+			wantSecurityMode: "none",
+			wantStatuses:     []string{"200"},
+		},
+		{
+			name:             "getMe requires bearerAuth",
+			method:           http.MethodGet,
+			path:             "/v1/me",
+			wantOperationID:  "getMe",
+			wantSecurityMode: "required",
+			wantStatuses:     []string{"200", "401", "403", "500"},
+		},
+		{
+			name:             "listModules has optional bearerAuth",
+			method:           http.MethodGet,
+			path:             "/v1/modules",
+			wantOperationID:  "listModules",
+			wantSecurityMode: "optional",
+			wantStatuses:     []string{"200", "401"},
+		},
+		{
+			name:             "getModule has optional bearerAuth",
+			method:           http.MethodGet,
+			path:             "/v1/modules/{module_id}",
+			wantOperationID:  "getModule",
+			wantSecurityMode: "optional",
+			wantStatuses:     []string{"200", "401"},
+		},
+		{
+			name:             "listResources requires bearerAuth",
+			method:           http.MethodGet,
+			path:             "/v1/resources",
+			wantOperationID:  "listResources",
+			wantSecurityMode: "required",
+			wantStatuses:     []string{"200", "401"},
+		},
+		{
+			name:             "getResource requires bearerAuth",
+			method:           http.MethodGet,
+			path:             "/v1/resources/{resource_id}",
+			wantOperationID:  "getResource",
+			wantSecurityMode: "required",
+			wantStatuses:     []string{"200", "401"},
+		},
+		{
+			name:             "transcribeSpeech requires bearerAuth",
+			method:           http.MethodPost,
+			path:             "/v1/speech/transcribe",
+			wantOperationID:  "transcribeSpeech",
+			wantSecurityMode: "required",
+			wantStatuses:     []string{"200", "401"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pathItem, ok := spec.Paths[tt.path]
+			if !ok {
+				t.Fatalf("path %s missing from openapi.json", tt.path)
+			}
+			var op *operationSpec
+			switch tt.method {
+			case http.MethodGet:
+				op = pathItem.Get
+			case http.MethodPost:
+				op = pathItem.Post
+			}
+			if op == nil {
+				t.Fatalf("%s %s missing from openapi.json", tt.method, tt.path)
+			}
+			if op.OperationID != tt.wantOperationID {
+				t.Fatalf("operationId = %q, want %q", op.OperationID, tt.wantOperationID)
+			}
+			for _, status := range tt.wantStatuses {
+				if len(op.Responses[status]) == 0 {
+					t.Fatalf("%s %s missing response %s", tt.method, tt.path, status)
+				}
+			}
+			assertSecurityMode(t, tt.method, tt.path, op.Security, tt.wantSecurityMode)
+		})
+	}
+}
+
+func assertSecurityMode(t *testing.T, method, path string, security []map[string][]string, wantMode string) {
+	t.Helper()
+	hasEmpty := false
+	hasBearer := false
+	for _, entry := range security {
+		if len(entry) == 0 {
+			hasEmpty = true
+		}
+		if _, ok := entry["bearerAuth"]; ok && len(entry) == 1 {
+			hasBearer = true
+		}
+	}
+	switch wantMode {
+	case "none":
+		if len(security) != 0 {
+			t.Fatalf("%s %s security = %#v, want empty", method, path, security)
+		}
+	case "required":
+		if len(security) != 1 || hasEmpty || !hasBearer {
+			t.Fatalf("%s %s security = %#v, want required bearerAuth only", method, path, security)
+		}
+	case "optional":
+		if len(security) != 2 || !hasEmpty || !hasBearer {
+			t.Fatalf("%s %s security = %#v, want optional bearerAuth ([{}, {bearerAuth: []}])", method, path, security)
+		}
+	default:
+		t.Fatalf("unknown security mode %q", wantMode)
+	}
+}
+
+func TestSpeechRouteRateLimit(t *testing.T) {
+	t.Parallel()
+
+	env := newTestRoutesEnv(t)
 	body := `{"audio_base64":"` + base64.StdEncoding.EncodeToString([]byte("clip")) + `","mime_type":"audio/webm","language":"es-419"}`
 	for i := 0; i < speechRatePerMinute; i++ {
-		recorder := postSpeech(handler, body)
+		recorder := postSpeech(env.handler, body, "token-user-1", "203.0.113.10")
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("request %d status = %d body = %s", i, recorder.Code, recorder.Body.String())
 		}
 	}
-	limited := postSpeech(handler, body)
+	limited := postSpeech(env.handler, body, "token-user-1", "203.0.113.10")
 	if limited.Code != http.StatusTooManyRequests {
 		t.Fatalf("status = %d body = %s", limited.Code, limited.Body.String())
 	}
@@ -164,12 +338,346 @@ func TestSpeechRouteRateLimit(t *testing.T) {
 	if problem.Status != http.StatusTooManyRequests || problem.ErrorCode != "rate_limited" {
 		t.Fatalf("problem = %#v, want status=429 error_code=rate_limited", problem)
 	}
+
+	// Distinct user behind the SAME IP has an independent speech rate-limit bucket.
+	otherUser := postSpeech(env.handler, body, "token-user-2", "203.0.113.10")
+	if otherUser.Code != http.StatusOK {
+		t.Fatalf("distinct user from same IP status = %d, body = %s", otherUser.Code, otherUser.Body.String())
+	}
 }
 
-func postSpeech(handler http.Handler, body string) *httptest.ResponseRecorder {
+func TestRouteCORSPreflightWithAuthorization(t *testing.T) {
+	t.Parallel()
+
+	env := newTestRoutesEnv(t)
+	for _, path := range []string{"/v1/me", "/v1/modules", "/v1/resources", "/v1/speech/transcribe"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			req := httptest.NewRequest(http.MethodOptions, path, nil)
+			req.Header.Set("Origin", "http://localhost:5173")
+			req.Header.Set("Authorization", "Bearer invalid-should-not-block-preflight")
+			req.Header.Set("Access-Control-Request-Headers", "Authorization, Content-Type")
+			rec := httptest.NewRecorder()
+			env.handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("OPTIONS %s status = %d, want 204", path, rec.Code)
+			}
+			if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
+				t.Fatalf("Access-Control-Allow-Origin = %q", got)
+			}
+			if !strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "Authorization") {
+				t.Fatalf("Access-Control-Allow-Headers = %q, want Authorization", rec.Header().Get("Access-Control-Allow-Headers"))
+			}
+		})
+	}
+}
+
+func TestRouteUnauthenticatedResponses(t *testing.T) {
+	t.Parallel()
+
+	env := newTestRoutesEnv(t)
+	speechBody := `{"audio_base64":"` + base64.StdEncoding.EncodeToString([]byte("clip")) + `","mime_type":"audio/webm","language":"es-419"}`
+
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+	}{
+		{name: "getMe", method: http.MethodGet, path: "/v1/me"},
+		{name: "listResources", method: http.MethodGet, path: "/v1/resources"},
+		{name: "getResource", method: http.MethodGet, path: "/v1/resources/VOCAB-8DFE31A04C92B7E1"},
+		{name: "transcribeSpeech", method: http.MethodPost, path: "/v1/speech/transcribe", body: speechBody},
+		{name: "listPersonalModules", method: http.MethodGet, path: "/v1/modules?visibility=personal"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var bodyReader io.Reader
+			if tt.body != "" {
+				bodyReader = strings.NewReader(tt.body)
+			}
+			req := httptest.NewRequest(tt.method, tt.path, bodyReader)
+			req.Header.Set("Origin", "http://localhost:5173")
+			if tt.body != "" {
+				req.Header.Set("Content-Type", "application/json")
+			}
+			rec := httptest.NewRecorder()
+			env.handler.ServeHTTP(rec, req)
+
+			assertUnauthorizedProblem(t, rec, "unauthorized")
+			if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
+				t.Fatalf("Access-Control-Allow-Origin = %q, want http://localhost:5173", got)
+			}
+		})
+	}
+}
+
+func TestRouteInvalidBearerOnOptionalAuthModules(t *testing.T) {
+	t.Parallel()
+
+	env := newTestRoutesEnv(t)
+
+	for _, tc := range []struct {
+		name      string
+		authValue string
+		wantCode  string
+	}{
+		{name: "invalid token", authValue: "Bearer unknown-token", wantCode: "invalid_token"},
+		{name: "malformed scheme", authValue: "Basic abc", wantCode: "unauthorized"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			req := httptest.NewRequest(http.MethodGet, "/v1/modules", nil)
+			req.Header.Set("Origin", "http://localhost:5173")
+			req.Header.Set("Authorization", tc.authValue)
+			rec := httptest.NewRecorder()
+			env.handler.ServeHTTP(rec, req)
+
+			assertUnauthorizedProblem(t, rec, tc.wantCode)
+			if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
+				t.Fatalf("Access-Control-Allow-Origin = %q", got)
+			}
+		})
+	}
+}
+
+func TestRouteGetMeCreatesAndRespectsDisabledStatus(t *testing.T) {
+	t.Parallel()
+
+	env := newTestRoutesEnv(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/me", nil)
+	req.Header.Set("Authorization", "Bearer token-user-1")
+	rec := httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/me status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var user users.User
+	if err := json.Unmarshal(rec.Body.Bytes(), &user); err != nil {
+		t.Fatal(err)
+	}
+	if user.ID != "user-1" || user.Status != users.UserStatusActive {
+		t.Fatalf("user = %#v", user)
+	}
+
+	disabledReq := httptest.NewRequest(http.MethodGet, "/v1/me", nil)
+	disabledReq.Header.Set("Authorization", "Bearer token-disabled")
+	disabledRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(disabledRec, disabledReq)
+	if disabledRec.Code != http.StatusForbidden {
+		t.Fatalf("disabled GET /v1/me status = %d, body = %s", disabledRec.Code, disabledRec.Body.String())
+	}
+	var problem httperr.ProblemDetail
+	if err := json.Unmarshal(disabledRec.Body.Bytes(), &problem); err != nil {
+		t.Fatal(err)
+	}
+	if problem.ErrorCode != "account_disabled" {
+		t.Fatalf("problem = %#v, want account_disabled", problem)
+	}
+}
+
+func TestRouteCrossUserPersonalCatalogReturns404(t *testing.T) {
+	t.Parallel()
+
+	env := newTestRoutesEnv(t)
+
+	owner1 := "user-1"
+	owner2 := "user-2"
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+
+	mod1 := sampleRouteModule("MOD-1111111111111111", catalog.VisibilityPersonal, &owner1, now)
+	mod2 := sampleRouteModule("MOD-2222222222222222", catalog.VisibilityPersonal, &owner2, now)
+	res1 := sampleRouteResource("VOCAB-1111111111111111", catalog.VisibilityPersonal, &owner1, now)
+	res2 := sampleRouteResource("VOCAB-2222222222222222", catalog.VisibilityPersonal, &owner2, now)
+
+	for _, mod := range []catalog.Module{mod1, mod2} {
+		if err := env.catalogRepo.UpsertModule(t.Context(), mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, res := range []catalog.Resource{res1, res2} {
+		if err := env.catalogRepo.UpsertResource(t.Context(), res); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Owner can read own personal module and resource.
+	for _, path := range []string{"/v1/modules/" + mod1.ID, "/v1/resources/" + res1.ID} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer token-user-1")
+		rec := httptest.NewRecorder()
+		env.handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("owner GET %s status = %d, body = %s", path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// User-1 cannot read User-2's personal module or resource (404, no existence leak).
+	for _, path := range []string{"/v1/modules/" + mod2.ID, "/v1/resources/" + res2.ID} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer token-user-1")
+		rec := httptest.NewRecorder()
+		env.handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("cross-user GET %s status = %d, body = %s", path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+type testRoutesEnv struct {
+	handler     http.Handler
+	catalogRepo *catalog.MemoryRepository
+	usersRepo   *users.MemoryRepository
+	verifier    *auth.MemoryTokenVerifier
+}
+
+func newTestRoutesEnv(t *testing.T) testRoutesEnv {
+	t.Helper()
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	email1 := "user1@example.com"
+	emailDisabled := "disabled@example.com"
+
+	verifier := auth.NewMemoryTokenVerifier(map[string]auth.Principal{
+		"token-user-1": {
+			UID:           "user-1",
+			Email:         &email1,
+			EmailVerified: true,
+			AuthProviders: []string{"google.com"},
+		},
+		"token-user-2": {
+			UID:           "user-2",
+			EmailVerified: true,
+			AuthProviders: []string{"google.com"},
+		},
+		"token-disabled": {
+			UID:           "user-disabled",
+			Email:         &emailDisabled,
+			EmailVerified: true,
+			AuthProviders: []string{"google.com"},
+		},
+	})
+
+	usersRepo := users.NewMemoryRepository()
+	usersRepo.Seed(users.User{
+		ID:            "user-disabled",
+		Email:         &emailDisabled,
+		EmailVerified: true,
+		AuthProviders: []string{"google.com"},
+		Status:        users.UserStatusDisabled,
+		CreatedAt:     time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
+		UpdatedAt:     time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
+		LastSeenAt:    time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
+	})
+
+	catalogRepo := catalog.NewMemoryRepository()
+	memorySpeech := &speech.MemoryTranscriber{Response: speech.TranscribeResponse{Transcript: "olla", Alternatives: []string{"olla"}}}
+
+	app := &application{
+		config:       config.Config{CORSOrigins: []string{"http://localhost:5173"}},
+		logger:       logger,
+		verifier:     verifier,
+		catalog:      catalog.NewHandler(catalog.NewService(catalogRepo)),
+		usersHandler: users.NewHandler(users.NewService(usersRepo, nil), logger),
+		speech:       speech.NewHandler(speech.NewService(memorySpeech)),
+	}
+	return testRoutesEnv{
+		handler:     app.routes(),
+		catalogRepo: catalogRepo,
+		usersRepo:   usersRepo,
+		verifier:    verifier,
+	}
+}
+
+func assertUnauthorizedProblem(t *testing.T, rec *httptest.ResponseRecorder, wantErrorCode string) {
+	t.Helper()
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401, body = %s", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("WWW-Authenticate") == "" {
+		t.Fatal("missing WWW-Authenticate header on 401")
+	}
+	var problem httperr.ProblemDetail
+	if err := json.Unmarshal(rec.Body.Bytes(), &problem); err != nil {
+		t.Fatalf("unmarshal ProblemDetail: %v", err)
+	}
+	if problem.Status != http.StatusUnauthorized || problem.ErrorCode != wantErrorCode {
+		t.Fatalf("problem = %#v, want status=401 error_code=%q", problem, wantErrorCode)
+	}
+}
+
+func postSpeech(handler http.Handler, body, token, forwardedFor string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodPost, "/v1/speech/transcribe", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	if forwardedFor != "" {
+		request.Header.Set("X-Forwarded-For", forwardedFor)
+	}
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
 	return recorder
+}
+
+func sampleRouteModule(id string, visibility catalog.Visibility, owner *string, updatedAt time.Time) catalog.Module {
+	curation := catalog.CurationApproved
+	if visibility == catalog.VisibilityPersonal {
+		curation = catalog.CurationPrivate
+	}
+	return catalog.Module{
+		Envelope: catalog.Envelope{
+			SchemaVersion:  catalog.SchemaVersionV1,
+			ID:             id,
+			Language:       "es",
+			Visibility:     visibility,
+			OwnerUserID:    owner,
+			CurationStatus: curation,
+			Title:          "Test Module",
+			VisualIcon:     "tabler:book",
+			UpdatedAt:      updatedAt,
+		},
+		Slug:        "test-module",
+		Description: "Test module description",
+		Resources:   []catalog.ResourceRef{},
+	}
+}
+
+func sampleRouteResource(id string, visibility catalog.Visibility, owner *string, updatedAt time.Time) catalog.Resource {
+	curation := catalog.CurationApproved
+	if visibility == catalog.VisibilityPersonal {
+		curation = catalog.CurationPrivate
+	}
+	return catalog.Resource{
+		Envelope: catalog.Envelope{
+			SchemaVersion:  catalog.SchemaVersionV1,
+			ID:             id,
+			Language:       "es",
+			Visibility:     visibility,
+			OwnerUserID:    owner,
+			CurationStatus: curation,
+			Title:          "Test Resource",
+			VisualIcon:     "tabler:vocabulary",
+			UpdatedAt:      updatedAt,
+		},
+		ResourceType: catalog.ResourceTypeVocabulary,
+		Body: []byte(`{"items":[{
+			"lexeme_id": "LEX-4B81C902F3A188D0",
+			"term": "picar",
+			"part_of_speech": "verb",
+			"senses": [{
+				"sense_id": "SENSE-7E12D4F910B8C3E5",
+				"context_tag": "food_prep",
+				"translation": "to chop",
+				"definition": "To cut food into fine pieces.",
+				"frequency": "common",
+				"visual_icon": "fluent-emoji-flat:kitchen-knife",
+				"seed_examples": [{"target": "Pica la cebolla.", "english": "Chop the onion."}]
+			}]
+		}]}`),
+	}
 }

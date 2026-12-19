@@ -402,6 +402,19 @@ describe("speak flashcard session", () => {
     expect(screen.getByRole("heading", { name: "mezclar" })).toBeInTheDocument();
   });
 
+  it("shows a session-expired notice and keeps the active card when speech auth fails", async () => {
+    const user = userEvent.setup();
+    render(
+      <FlashcardSession cards={[mix]} mode="speak" onBack={() => undefined} speech={sessionExpiredSpeech()} />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Allow using mic" }));
+    expect(
+      await screen.findByText("Session expired — sign in again to keep using voice recognition."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "mezclar" })).toBeInTheDocument();
+  });
+
   it("says when a pass ends without words", async () => {
     const user = userEvent.setup();
     render(<FlashcardSession cards={[mix]} mode="speak" onBack={() => undefined} speech={silentListen()} />);
@@ -1153,6 +1166,17 @@ function failedSpeech(microphones: string[]): SpeechListener {
     requestMicrophone: () => Promise.resolve("granted"),
     listen(_language, handlers) {
       handlers.onService(microphones);
+      return { stop() {} };
+    },
+  };
+}
+
+function sessionExpiredSpeech(): SpeechListener {
+  return {
+    microphoneState: () => Promise.resolve("unknown"),
+    requestMicrophone: () => Promise.resolve("granted"),
+    listen(_language, handlers) {
+      handlers.onSessionExpired?.();
       return { stop() {} };
     },
   };

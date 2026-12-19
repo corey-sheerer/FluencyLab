@@ -38,15 +38,17 @@ var (
 
 // Config is the runtime configuration for the API process.
 type Config struct {
-	AppEnv                string
-	Port                  string
-	GCPProjectID          string
-	FirestoreDatabaseID   string
-	FirestoreEmulatorHost string
-	CORSOrigins           []string
-	GCPRegion             string
-	SpeechModel           string
-	SpeechProvider        string
+	AppEnv                   string
+	Port                     string
+	GCPProjectID             string
+	AuthProjectID            string
+	FirebaseAuthEmulatorHost string
+	FirestoreDatabaseID      string
+	FirestoreEmulatorHost    string
+	CORSOrigins              []string
+	GCPRegion                string
+	SpeechModel              string
+	SpeechProvider           string
 }
 
 // Load reads .env when present, without overriding variables already set,
@@ -92,22 +94,36 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("config.Load: SPEECH_PROVIDER must be %s or %s", SpeechProviderGoogle, SpeechProviderDisabled)
 	}
 
-	cfg := Config{
-		AppEnv:                os.Getenv("APP_ENV"),
-		Port:                  port,
-		GCPProjectID:          os.Getenv("GCP_PROJECT_ID"),
-		FirestoreDatabaseID:   databaseID,
-		FirestoreEmulatorHost: os.Getenv("FIRESTORE_EMULATOR_HOST"),
-		CORSOrigins:           origins,
-		GCPRegion:             region,
-		SpeechModel:           model,
-		SpeechProvider:        provider,
-	}
-	if cfg.GCPProjectID == "" {
+	gcpProjectID := os.Getenv("GCP_PROJECT_ID")
+	if gcpProjectID == "" {
 		return Config{}, fmt.Errorf("config.Load: GCP_PROJECT_ID is required")
 	}
-	if cfg.AppEnv == "" {
-		cfg.AppEnv = "local"
+	authProjectID := os.Getenv("AUTH_PROJECT_ID")
+	if authProjectID == "" {
+		authProjectID = gcpProjectID
+	}
+
+	appEnv := os.Getenv("APP_ENV")
+	if appEnv == "" {
+		appEnv = "local"
+	}
+	firebaseAuthEmulatorHost := os.Getenv("FIREBASE_AUTH_EMULATOR_HOST")
+	if firebaseAuthEmulatorHost != "" && appEnv != "local" {
+		return Config{}, fmt.Errorf("config.Load: FIREBASE_AUTH_EMULATOR_HOST is only allowed when APP_ENV=local (got %q)", appEnv)
+	}
+
+	cfg := Config{
+		AppEnv:                   appEnv,
+		Port:                     port,
+		GCPProjectID:             gcpProjectID,
+		AuthProjectID:            authProjectID,
+		FirebaseAuthEmulatorHost: firebaseAuthEmulatorHost,
+		FirestoreDatabaseID:      databaseID,
+		FirestoreEmulatorHost:    os.Getenv("FIRESTORE_EMULATOR_HOST"),
+		CORSOrigins:              origins,
+		GCPRegion:                region,
+		SpeechModel:              model,
+		SpeechProvider:           provider,
 	}
 	return cfg, nil
 }

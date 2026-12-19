@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/modules": {
         parameters: {
             query?: never;
@@ -110,6 +126,23 @@ export interface components {
             status: "ok";
             /** @enum {string} */
             firestore_mode: "emulator" | "cloud";
+        };
+        /** @enum {string} */
+        UserStatus: "active" | "disabled" | "deleted";
+        User: {
+            id: string;
+            email: string | null;
+            email_verified: boolean;
+            display_name: string | null;
+            avatar_url: string | null;
+            auth_providers: string[];
+            status: components["schemas"]["UserStatus"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            last_seen_at: string;
         };
         /** @enum {string} */
         Visibility: "global" | "personal";
@@ -244,6 +277,26 @@ export interface components {
                 "application/json": components["schemas"]["ProblemDetail"];
             };
         };
+        /** @description Authentication credentials were missing or invalid. */
+        Unauthorized: {
+            headers: {
+                /** @description Bearer authentication challenge. */
+                "WWW-Authenticate"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description The authenticated user is not permitted to perform this operation. */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ProblemDetail"];
+            };
+        };
         /** @description No document exists for the id. */
         NotFound: {
             headers: {
@@ -326,6 +379,29 @@ export interface operations {
             };
         };
     };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The authenticated user profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     listModules: {
         parameters: {
             query?: {
@@ -349,6 +425,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalError"];
         };
@@ -373,6 +450,7 @@ export interface operations {
                     "application/json": components["schemas"]["Module"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
@@ -401,6 +479,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalError"];
         };
@@ -425,6 +504,7 @@ export interface operations {
                     "application/json": components["schemas"]["Resource"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
@@ -452,6 +532,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             413: components["responses"]["PayloadTooLarge"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["ServiceUnavailable"];

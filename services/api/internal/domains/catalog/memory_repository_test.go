@@ -203,6 +203,89 @@ func TestMemoryRepositoryListResourcesByOwner(t *testing.T) {
 	}
 }
 
+func TestMemoryRepositoryPersonalModulesAndResources(t *testing.T) {
+	t.Parallel()
+
+	repo := NewMemoryRepository()
+	ctx := t.Context()
+	user1 := "user-1"
+	user2 := "user-2"
+
+	globalMod := sampleModule()
+	mod1 := personalModuleFor(user1, "MOD-1111111111111111", "es", globalMod.UpdatedAt.Add(time.Hour))
+	mod2 := personalModuleFor(user1, "MOD-2222222222222222", "fr", globalMod.UpdatedAt.Add(2*time.Hour))
+	otherMod := personalModuleFor(user2, "MOD-3333333333333333", "es", globalMod.UpdatedAt.Add(3*time.Hour))
+
+	for _, mod := range []Module{globalMod, mod1, mod2, otherMod} {
+		if err := repo.UpsertModule(ctx, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	user1Mods, err := repo.ListPersonalModules(ctx, user1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := idsOfModules(user1Mods); len(ids) != 2 || ids[0] != mod2.ID || ids[1] != mod1.ID {
+		t.Fatalf("ListPersonalModules(user1) = %#v", ids)
+	}
+	user1EsMods, err := repo.ListPersonalModules(ctx, user1, "es")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := idsOfModules(user1EsMods); len(ids) != 1 || ids[0] != mod1.ID {
+		t.Fatalf("ListPersonalModules(user1, es) = %#v", ids)
+	}
+	if got, err := repo.GetPersonalModule(ctx, user1, mod1.ID); err != nil || got.ID != mod1.ID {
+		t.Fatalf("GetPersonalModule(user1, mod1) = (%v, %v)", got.ID, err)
+	}
+	if _, err := repo.GetPersonalModule(ctx, user1, otherMod.ID); !errors.Is(err, ErrRecordNotFound) {
+		t.Fatalf("cross-user GetPersonalModule err = %v, want ErrRecordNotFound", err)
+	}
+	if _, err := repo.GetPersonalModule(ctx, user1, globalMod.ID); !errors.Is(err, ErrRecordNotFound) {
+		t.Fatalf("global via GetPersonalModule err = %v, want ErrRecordNotFound", err)
+	}
+
+	globalRes := sampleResource()
+	res1 := personalResourceFor(user1, "VOCAB-1111111111111111", "es", globalRes.UpdatedAt.Add(time.Hour))
+	res2 := personalResourceFor(user1, "SONG-2222222222222222", "fr", globalRes.UpdatedAt.Add(2*time.Hour))
+	res2.ResourceType = ResourceTypeSong
+	otherRes := personalResourceFor(user2, "VOCAB-3333333333333333", "es", globalRes.UpdatedAt.Add(3*time.Hour))
+
+	for _, res := range []Resource{globalRes, res1, res2, otherRes} {
+		if err := repo.UpsertResource(ctx, res); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	user1Res, err := repo.ListPersonalResources(ctx, user1, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := idsOfResources(user1Res); len(ids) != 2 || ids[0] != res2.ID || ids[1] != res1.ID {
+		t.Fatalf("ListPersonalResources(user1) = %#v", ids)
+	}
+	user1Songs, err := repo.ListPersonalResources(ctx, user1, ResourceTypeSong, "fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := idsOfResources(user1Songs); len(ids) != 1 || ids[0] != res2.ID {
+		t.Fatalf("ListPersonalResources(user1, song, fr) = %#v", ids)
+	}
+	if got, err := repo.GetPersonalResource(ctx, user1, res1.ID); err != nil || got.ID != res1.ID {
+		t.Fatalf("GetPersonalResource(user1, res1) = (%v, %v)", got.ID, err)
+	}
+	if _, err := repo.GetPersonalResource(ctx, user1, otherRes.ID); !errors.Is(err, ErrRecordNotFound) {
+		t.Fatalf("cross-user GetPersonalResource err = %v, want ErrRecordNotFound", err)
+	}
+	if _, err := repo.ListPersonalModules(ctx, "../bad", ""); err == nil {
+		t.Fatal("expected invalid ownerUserID error for ListPersonalModules")
+	}
+	if _, err := repo.ListPersonalResources(ctx, "", "", ""); err == nil {
+		t.Fatal("expected invalid ownerUserID error for ListPersonalResources")
+	}
+}
+
 func idsOfModules(modules []Module) []string {
 	ids := make([]string, len(modules))
 	for i, module := range modules {
