@@ -125,7 +125,7 @@ jobs:
           WEB_APP_URL: ${{ steps.urls.outputs.web_app_url }}
         run: |
           set -euo pipefail
-          trap 'rm -f "$RUNNER_TEMP/modules-headers.txt" "$RUNNER_TEMP/modules-body.json"' EXIT
+          trap 'rm -f "$RUNNER_TEMP/modules-headers.txt" "$RUNNER_TEMP/modules-body.json" "$RUNNER_TEMP/auth-headers.txt" "$RUNNER_TEMP/auth-body.json"' EXIT
 
           echo "1. Checking API /health..."
           HEALTH_BODY=$(curl -fsS --retry 3 --retry-delay 5 --retry-all-errors --max-time 15 "${VITE_API_BASE_URL}/health")
@@ -178,3 +178,26 @@ jobs:
             echo "::error::Expected media cache-control to include immutable."
             exit 1
           fi
+
+          echo "5. Checking unauthenticated 401 enforcement and CORS on protected endpoints..."
+          for protected_path in "/v1/me" "/v1/resources"; do
+            AUTH_STATUS=$(curl -sS --retry 3 --retry-delay 5 --max-time 15 \
+              -D "$RUNNER_TEMP/auth-headers.txt" \
+              -o "$RUNNER_TEMP/auth-body.json" \
+              -w '%{http_code}' \
+              -H "Origin: ${WEB_APP_URL}" \
+              "${VITE_API_BASE_URL}${protected_path}")
+            if [ "$AUTH_STATUS" != "401" ]; then
+              echo "::error::Expected HTTP 401 for unauthenticated ${protected_path}, got '${AUTH_STATUS}'."
+              exit 1
+            fi
+            AUTH_ACAO=$(tr -d '\r' < "$RUNNER_TEMP/auth-headers.txt" | awk 'match(tolower($0), /^access-control-allow-origin:[[:space:]]*/) { print substr($0, RLENGTH + 1) }' | tail -n1)
+            if [ "$AUTH_ACAO" != "$WEB_APP_URL" ]; then
+              echo "::error::Expected access-control-allow-origin '${WEB_APP_URL}' on 401 for ${protected_path}, got '${AUTH_ACAO}'."
+              exit 1
+            fi
+            if ! jq -e '.error_code == "unauthorized"' "$RUNNER_TEMP/auth-body.json" > /dev/null; then
+              echo "::error::Expected RFC 7807 error_code 'unauthorized' for ${protected_path}, got: $(cat "$RUNNER_TEMP/auth-body.json")"
+              exit 1
+            fi
+          done

@@ -16,3 +16,8 @@ enable_github_deploy = false
 github_repository    = ""
 github_environment   = ""
 tf_state_bucket      = ""
+# Identity Platform config is a project-wide singleton. Set manage_identity_platform_config = true
+# on only ONE environment (e.g. dev or prod) when sharing a GCP project, and include sibling hosting
+# domains in extra_authorized_domains.
+manage_identity_platform_config = false
+extra_authorized_domains        = []

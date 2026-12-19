@@ -32,6 +32,18 @@ on:
       artifact_registry_url:
         description: Artifact Registry repository URL
         value: ${{ jobs.deploy-infra.outputs.artifact_registry_url }}
+      vite_firebase_api_key:
+        description: Public Firebase Web App API key
+        value: ${{ jobs.deploy-infra.outputs.vite_firebase_api_key }}
+      vite_firebase_auth_domain:
+        description: Public Firebase Auth domain
+        value: ${{ jobs.deploy-infra.outputs.vite_firebase_auth_domain }}
+      vite_firebase_project_id:
+        description: Public Firebase project id
+        value: ${{ jobs.deploy-infra.outputs.vite_firebase_project_id }}
+      vite_firebase_app_id:
+        description: Public Firebase Web App id
+        value: ${{ jobs.deploy-infra.outputs.vite_firebase_app_id }}
 
 jobs:
   deploy-infra:
@@ -46,6 +58,10 @@ jobs:
       vite_media_base_url: ${{ steps.tf_outputs.outputs.vite_media_base_url }}
       web_app_url: ${{ steps.tf_outputs.outputs.web_app_url }}
       artifact_registry_url: ${{ steps.tf_outputs.outputs.artifact_registry_url }}
+      vite_firebase_api_key: ${{ steps.tf_outputs.outputs.vite_firebase_api_key }}
+      vite_firebase_auth_domain: ${{ steps.tf_outputs.outputs.vite_firebase_auth_domain }}
+      vite_firebase_project_id: ${{ steps.tf_outputs.outputs.vite_firebase_project_id }}
+      vite_firebase_app_id: ${{ steps.tf_outputs.outputs.vite_firebase_app_id }}
     steps:
       - name: Validate required environment configuration
         env:
@@ -147,8 +163,16 @@ jobs:
           TF_VAR_github_repository: ${{ github.repository }}
           TF_VAR_github_environment: ${{ inputs.github_environment }}
           TF_VAR_tf_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+          GH_MANAGE_IDENTITY_PLATFORM_CONFIG: ${{ vars.MANAGE_IDENTITY_PLATFORM_CONFIG }}
+          GH_EXTRA_AUTHORIZED_DOMAINS: ${{ vars.EXTRA_AUTHORIZED_DOMAINS }}
         run: |
           set -euo pipefail
+          if [ -n "${GH_MANAGE_IDENTITY_PLATFORM_CONFIG:-}" ]; then
+            export TF_VAR_manage_identity_platform_config="$GH_MANAGE_IDENTITY_PLATFORM_CONFIG"
+          fi
+          if [ -n "${GH_EXTRA_AUTHORIZED_DOMAINS:-}" ]; then
+            export TF_VAR_extra_authorized_domains="$GH_EXTRA_AUTHORIZED_DOMAINS"
+          fi
           terraform -chdir="$TF_ENV_DIR" init -reconfigure -input=false -backend-config="bucket=${TF_STATE_BUCKET}"
           terraform -chdir="$TF_ENV_DIR" plan -input=false -out=tfplan
           terraform -chdir="$TF_ENV_DIR" apply -input=false tfplan
@@ -163,5 +187,10 @@ jobs:
           VITE_MEDIA_BASE_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_MEDIA_BASE_URL)
           WEB_APP_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw WEB_APP_URL)
           ARTIFACT_REGISTRY_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw ARTIFACT_REGISTRY_URL)
-          printf 'vite_api_base_url=%s\nvite_media_base_url=%s\nweb_app_url=%s\nartifact_registry_url=%s\n' \
-            "$VITE_API_BASE_URL" "$VITE_MEDIA_BASE_URL" "$WEB_APP_URL" "$ARTIFACT_REGISTRY_URL" >> "$GITHUB_OUTPUT"
+          VITE_FIREBASE_API_KEY=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_FIREBASE_API_KEY)
+          VITE_FIREBASE_AUTH_DOMAIN=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_FIREBASE_AUTH_DOMAIN)
+          VITE_FIREBASE_PROJECT_ID=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_FIREBASE_PROJECT_ID)
+          VITE_FIREBASE_APP_ID=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_FIREBASE_APP_ID)
+          printf 'vite_api_base_url=%s\nvite_media_base_url=%s\nweb_app_url=%s\nartifact_registry_url=%s\nvite_firebase_api_key=%s\nvite_firebase_auth_domain=%s\nvite_firebase_project_id=%s\nvite_firebase_app_id=%s\n' \
+            "$VITE_API_BASE_URL" "$VITE_MEDIA_BASE_URL" "$WEB_APP_URL" "$ARTIFACT_REGISTRY_URL" \
+            "$VITE_FIREBASE_API_KEY" "$VITE_FIREBASE_AUTH_DOMAIN" "$VITE_FIREBASE_PROJECT_ID" "$VITE_FIREBASE_APP_ID" >> "$GITHUB_OUTPUT"

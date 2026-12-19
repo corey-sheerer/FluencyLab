@@ -25,6 +25,26 @@ on:
         required: false
         type: string
         default: ""
+      vite_firebase_api_key:
+        description: Optional pre-resolved Firebase Web App API key
+        required: false
+        type: string
+        default: ""
+      vite_firebase_auth_domain:
+        description: Optional pre-resolved Firebase Auth domain
+        required: false
+        type: string
+        default: ""
+      vite_firebase_project_id:
+        description: Optional pre-resolved Firebase project id
+        required: false
+        type: string
+        default: ""
+      vite_firebase_app_id:
+        description: Optional pre-resolved Firebase Web App id
+        required: false
+        type: string
+        default: ""
 
 jobs:
   deploy-web:
@@ -43,6 +63,10 @@ jobs:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
           INPUT_VITE_API_BASE_URL: ${{ inputs.vite_api_base_url }}
           INPUT_VITE_MEDIA_BASE_URL: ${{ inputs.vite_media_base_url }}
+          INPUT_VITE_FIREBASE_API_KEY: ${{ inputs.vite_firebase_api_key }}
+          INPUT_VITE_FIREBASE_AUTH_DOMAIN: ${{ inputs.vite_firebase_auth_domain }}
+          INPUT_VITE_FIREBASE_PROJECT_ID: ${{ inputs.vite_firebase_project_id }}
+          INPUT_VITE_FIREBASE_APP_ID: ${{ inputs.vite_firebase_app_id }}
         run: |
           set -euo pipefail
           missing=0
@@ -55,7 +79,12 @@ jobs:
               missing=1
             fi
           done
-          if [ -z "${INPUT_VITE_API_BASE_URL:-}" ] || [ -z "${INPUT_VITE_MEDIA_BASE_URL:-}" ]; then
+          if [ -z "${INPUT_VITE_API_BASE_URL:-}" ] \
+            || [ -z "${INPUT_VITE_MEDIA_BASE_URL:-}" ] \
+            || [ -z "${INPUT_VITE_FIREBASE_API_KEY:-}" ] \
+            || [ -z "${INPUT_VITE_FIREBASE_AUTH_DOMAIN:-}" ] \
+            || [ -z "${INPUT_VITE_FIREBASE_PROJECT_ID:-}" ] \
+            || [ -z "${INPUT_VITE_FIREBASE_APP_ID:-}" ]; then
             if [ -z "${TF_STATE_BUCKET:-}" ]; then
               echo "::error::Missing required GitHub environment variable: TF_STATE_BUCKET"
               missing=1
@@ -84,24 +113,42 @@ jobs:
 
       - name: Lookup Terraform outputs
         id: tf_outputs
-        if: inputs.vite_api_base_url == '' || inputs.vite_media_base_url == ''
+        if: inputs.vite_api_base_url == '' || inputs.vite_media_base_url == '' || inputs.vite_firebase_api_key == '' || inputs.vite_firebase_auth_domain == '' || inputs.vite_firebase_project_id == '' || inputs.vite_firebase_app_id == ''
         uses: ./.github/actions/tf-outputs
         with:
           tf_env_dir: ${{ inputs.tf_env_dir }}
           tf_state_bucket: ${{ vars.TF_STATE_BUCKET }}
 
-      - name: Resolve and guard URLs before Vite build
+      - name: Resolve and guard URLs and auth config before Vite build
         id: urls
         env:
           INPUT_VITE_API_BASE_URL: ${{ inputs.vite_api_base_url }}
           INPUT_VITE_MEDIA_BASE_URL: ${{ inputs.vite_media_base_url }}
+          INPUT_VITE_FIREBASE_API_KEY: ${{ inputs.vite_firebase_api_key }}
+          INPUT_VITE_FIREBASE_AUTH_DOMAIN: ${{ inputs.vite_firebase_auth_domain }}
+          INPUT_VITE_FIREBASE_PROJECT_ID: ${{ inputs.vite_firebase_project_id }}
+          INPUT_VITE_FIREBASE_APP_ID: ${{ inputs.vite_firebase_app_id }}
           TF_VITE_API_BASE_URL: ${{ steps.tf_outputs.outputs.vite_api_base_url }}
           TF_VITE_MEDIA_BASE_URL: ${{ steps.tf_outputs.outputs.vite_media_base_url }}
+          TF_VITE_FIREBASE_API_KEY: ${{ steps.tf_outputs.outputs.vite_firebase_api_key }}
+          TF_VITE_FIREBASE_AUTH_DOMAIN: ${{ steps.tf_outputs.outputs.vite_firebase_auth_domain }}
+          TF_VITE_FIREBASE_PROJECT_ID: ${{ steps.tf_outputs.outputs.vite_firebase_project_id }}
+          TF_VITE_FIREBASE_APP_ID: ${{ steps.tf_outputs.outputs.vite_firebase_app_id }}
+          GH_VAR_FIREBASE_AUTH_EMULATOR_URL: ${{ vars.VITE_FIREBASE_AUTH_EMULATOR_URL }}
           GITHUB_ENV_NAME: ${{ inputs.github_environment }}
         run: |
           set -euo pipefail
+          if [ -n "${VITE_FIREBASE_AUTH_EMULATOR_URL:-}" ] || [ -n "${GH_VAR_FIREBASE_AUTH_EMULATOR_URL:-}" ]; then
+            echo "::error::VITE_FIREBASE_AUTH_EMULATOR_URL must be empty for ${GITHUB_ENV_NAME} builds."
+            exit 1
+          fi
+
           API_URL="${INPUT_VITE_API_BASE_URL:-${TF_VITE_API_BASE_URL:-}}"
           MEDIA_URL="${INPUT_VITE_MEDIA_BASE_URL:-${TF_VITE_MEDIA_BASE_URL:-}}"
+          FIREBASE_API_KEY="${INPUT_VITE_FIREBASE_API_KEY:-${TF_VITE_FIREBASE_API_KEY:-}}"
+          FIREBASE_AUTH_DOMAIN="${INPUT_VITE_FIREBASE_AUTH_DOMAIN:-${TF_VITE_FIREBASE_AUTH_DOMAIN:-}}"
+          FIREBASE_PROJECT_ID="${INPUT_VITE_FIREBASE_PROJECT_ID:-${TF_VITE_FIREBASE_PROJECT_ID:-}}"
+          FIREBASE_APP_ID="${INPUT_VITE_FIREBASE_APP_ID:-${TF_VITE_FIREBASE_APP_ID:-}}"
 
           if [ -z "$API_URL" ] || [[ ! "$API_URL" =~ ^https:// ]] || [[ "$API_URL" =~ (localhost|127\.0\.0\.1) ]]; then
             echo "::error::Invalid VITE_API_BASE_URL for ${GITHUB_ENV_NAME} build: '${API_URL}'."
@@ -111,10 +158,30 @@ jobs:
             echo "::error::Invalid VITE_MEDIA_BASE_URL for ${GITHUB_ENV_NAME} build: '${MEDIA_URL}'."
             exit 1
           fi
+          if [ -z "${FIREBASE_API_KEY//[[:space:]]/}" ]; then
+            echo "::error::Missing or empty VITE_FIREBASE_API_KEY for ${GITHUB_ENV_NAME} build."
+            exit 1
+          fi
+          if [ -z "${FIREBASE_AUTH_DOMAIN//[[:space:]]/}" ]; then
+            echo "::error::Missing or empty VITE_FIREBASE_AUTH_DOMAIN for ${GITHUB_ENV_NAME} build."
+            exit 1
+          fi
+          if [ -z "${FIREBASE_PROJECT_ID//[[:space:]]/}" ]; then
+            echo "::error::Missing or empty VITE_FIREBASE_PROJECT_ID for ${GITHUB_ENV_NAME} build."
+            exit 1
+          fi
+          if [ -z "${FIREBASE_APP_ID//[[:space:]]/}" ]; then
+            echo "::error::Missing or empty VITE_FIREBASE_APP_ID for ${GITHUB_ENV_NAME} build."
+            exit 1
+          fi
 
           {
             echo "vite_api_base_url=${API_URL}"
             echo "vite_media_base_url=${MEDIA_URL}"
+            echo "vite_firebase_api_key=${FIREBASE_API_KEY}"
+            echo "vite_firebase_auth_domain=${FIREBASE_AUTH_DOMAIN}"
+            echo "vite_firebase_project_id=${FIREBASE_PROJECT_ID}"
+            echo "vite_firebase_app_id=${FIREBASE_APP_ID}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Build web app
@@ -122,6 +189,10 @@ jobs:
         env:
           VITE_API_BASE_URL: ${{ steps.urls.outputs.vite_api_base_url }}
           VITE_MEDIA_BASE_URL: ${{ steps.urls.outputs.vite_media_base_url }}
+          VITE_FIREBASE_API_KEY: ${{ steps.urls.outputs.vite_firebase_api_key }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ steps.urls.outputs.vite_firebase_auth_domain }}
+          VITE_FIREBASE_PROJECT_ID: ${{ steps.urls.outputs.vite_firebase_project_id }}
+          VITE_FIREBASE_APP_ID: ${{ steps.urls.outputs.vite_firebase_app_id }}
         run: npm ci --legacy-peer-deps && npm run build
 
       - name: Deploy to Firebase Hosting

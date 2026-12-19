@@ -26,6 +26,18 @@ outputs:
   artifact_registry_url:
     description: Artifact Registry repository URL
     value: ${{ steps.read_outputs.outputs.artifact_registry_url }}
+  vite_firebase_api_key:
+    description: Public Firebase Web App API key
+    value: ${{ steps.read_outputs.outputs.vite_firebase_api_key }}
+  vite_firebase_auth_domain:
+    description: Public Firebase Auth domain
+    value: ${{ steps.read_outputs.outputs.vite_firebase_auth_domain }}
+  vite_firebase_project_id:
+    description: Public Firebase project id
+    value: ${{ steps.read_outputs.outputs.vite_firebase_project_id }}
+  vite_firebase_app_id:
+    description: Public Firebase Web App id
+    value: ${{ steps.read_outputs.outputs.vite_firebase_app_id }}
 
 runs:
   using: composite
@@ -49,5 +61,10 @@ runs:
         VITE_MEDIA_BASE_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_MEDIA_BASE_URL)
         WEB_APP_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw WEB_APP_URL)
         ARTIFACT_REGISTRY_URL=$(terraform -chdir="$TF_ENV_DIR" output -raw ARTIFACT_REGISTRY_URL)
-        printf 'vite_api_base_url=%s\nvite_media_base_url=%s\nweb_app_url=%s\nartifact_registry_url=%s\n' \
-          "$VITE_API_BASE_URL" "$VITE_MEDIA_BASE_URL" "$WEB_APP_URL" "$ARTIFACT_REGISTRY_URL" >> "$GITHUB_OUTPUT"
+        VITE_FIREBASE_API_KEY=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_FIREBASE_API_KEY)
+        VITE_FIREBASE_AUTH_DOMAIN=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_FIREBASE_AUTH_DOMAIN)
+        VITE_FIREBASE_PROJECT_ID=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_FIREBASE_PROJECT_ID)
+        VITE_FIREBASE_APP_ID=$(terraform -chdir="$TF_ENV_DIR" output -raw VITE_FIREBASE_APP_ID)
+        printf 'vite_api_base_url=%s\nvite_media_base_url=%s\nweb_app_url=%s\nartifact_registry_url=%s\nvite_firebase_api_key=%s\nvite_firebase_auth_domain=%s\nvite_firebase_project_id=%s\nvite_firebase_app_id=%s\n' \
+          "$VITE_API_BASE_URL" "$VITE_MEDIA_BASE_URL" "$WEB_APP_URL" "$ARTIFACT_REGISTRY_URL" \
+          "$VITE_FIREBASE_API_KEY" "$VITE_FIREBASE_AUTH_DOMAIN" "$VITE_FIREBASE_PROJECT_ID" "$VITE_FIREBASE_APP_ID" >> "$GITHUB_OUTPUT"

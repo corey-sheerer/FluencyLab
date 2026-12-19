@@ -33,6 +33,18 @@ module "web_hosting" {
   depends_on = [module.project_services]
 }
 
+module "auth" {
+  source = "../../modules/auth"
+
+  project_id                      = var.project_id
+  env                             = var.env
+  web_origin                      = module.web_hosting.web_origin
+  manage_identity_platform_config = var.manage_identity_platform_config
+  extra_authorized_domains        = var.extra_authorized_domains
+
+  depends_on = [module.project_services, module.web_hosting]
+}
+
 module "media_assets" {
   source = "../../modules/media_assets"
 
