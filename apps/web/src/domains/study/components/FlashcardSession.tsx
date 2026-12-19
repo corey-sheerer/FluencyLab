@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/button";
@@ -8,17 +8,25 @@ import { SessionProgress } from "@/domains/study/components/SessionProgress";
 import { SessionSummary } from "@/domains/study/components/SessionSummary";
 import { WriteAnswerForm } from "@/domains/study/components/WriteAnswerForm";
 import { answersMatch, readAnswer } from "@/domains/language/answerEvaluation";
-import type { FlashcardMode, SessionCard } from "@/domains/study/deckBuilder";
+import type { FlashcardMode, SessionCard, SpanishSide } from "@/domains/study/deckBuilder";
 import {
+  createInitialFlashcardSession,
   flashcardSessionReducer,
-  initialFlashcardSession,
   type GradeMap,
   type SessionGrade,
 } from "@/domains/study/flashcardSessionReducer";
 import { sharedMicPreferences, type MicPreferenceStore } from "@/domains/study/micPreferences";
+import { buildSessionResult, type FlashcardSessionResult } from "@/domains/study/sessionMetrics";
 import { apiSpeech } from "@/domains/study/apiSpeech";
 import type { SpeechListener } from "@/domains/study/speech";
-import { browserTimer, type Timer } from "@/domains/study/timer";
+import {
+  browserClock,
+  browserTimer,
+  browserVisibility,
+  type Clock,
+  type Timer,
+  type VisibilityObserver,
+} from "@/domains/study/timer";
 import { useSpeakRecognition } from "@/domains/study/useSpeakRecognition";
 import { env } from "@/config/env";
 import { browserMediaPreloader, preloadNextVisual, type MediaPreloader } from "@/lib/media/mediaPreloader";
@@ -26,13 +34,18 @@ import { browserMediaPreloader, preloadNextVisual, type MediaPreloader } from "@
 interface FlashcardSessionProps {
   cards: readonly SessionCard[];
   mode: FlashcardMode;
+  spanishSide?: SpanishSide;
+  isRetryRound?: boolean;
   onBack: () => void;
   onPracticeMissed?: (cards: readonly SessionCard[]) => void;
   onNewDeck?: () => void;
+  onComplete?: (result: FlashcardSessionResult) => void;
   speech?: SpeechListener;
   speechLocale?: string;
   micPreferences?: MicPreferenceStore;
   timer?: Timer;
+  clock?: Clock;
+  visibility?: VisibilityObserver;
   mediaBaseUrl?: string;
   mediaPreloader?: MediaPreloader;
 }
@@ -49,25 +62,49 @@ const ALT_ACCENTS: Readonly<Record<string, string>> = {
 export function FlashcardSession({
   cards,
   mode,
+  spanishSide,
+  isRetryRound = false,
   onBack,
   onPracticeMissed,
   onNewDeck,
+  onComplete,
   speech = apiSpeech,
   speechLocale,
   micPreferences = sharedMicPreferences(),
   timer = browserTimer,
+  clock = browserClock,
+  visibility = browserVisibility,
   mediaBaseUrl = env.VITE_MEDIA_BASE_URL,
   mediaPreloader = browserMediaPreloader,
 }: FlashcardSessionProps) {
-  const [session, dispatch] = useReducer(flashcardSessionReducer, initialFlashcardSession);
-  const { index, grades, attempts, flipped, revealed, finished } = session;
+  const [session, dispatch] = useReducer(flashcardSessionReducer, undefined, () =>
+    createInitialFlashcardSession(clock.now(), visibility.isHidden()),
+  );
+  const {
+    index,
+    grades,
+    firstGrades,
+    retriedCards,
+    attempts,
+    cardElapsedMs,
+    sessionActiveMs,
+    startedAtMs,
+    completedAtMs,
+    flipped,
+    revealed,
+    finished,
+  } = session;
   const [typed, setTyped] = useState("");
   const [accentsOpen, setAccentsOpen] = useState(false);
   const [nudge, setNudge] = useState<string | null>(null);
   const answerRef = useRef<HTMLInputElement>(null);
   const continueRef = useRef<(fromIndex: number) => void>(() => undefined);
+  const currentCardIdRef = useRef<string | undefined>(cards[0]?.id);
+  const onCompleteRef = useRef(onComplete);
+  const completedEmittedRef = useRef(false);
   const card = cards[index];
   const correct = card !== undefined && grades[card.id] === "correct";
+  const effectiveSpanishSide: SpanishSide = spanishSide ?? (cards[0]?.answerLanguage === "es" ? "back" : "front");
   const speaking = useSpeakRecognition({
     enabled: mode === "speak",
     cards,
@@ -78,12 +115,71 @@ export function FlashcardSession({
     dispatch,
     speech,
     timer,
+    clock,
     locale: speechLocale,
     preferences: micPreferences,
     onContinue: (fromIndex) => {
       continueRef.current(fromIndex);
     },
   });
+
+  useEffect(() => {
+    currentCardIdRef.current = card?.id;
+    onCompleteRef.current = onComplete;
+  }, [card?.id, onComplete]);
+
+  useEffect(() => {
+    return visibility.subscribe((hidden) => {
+      dispatch({
+        type: "setVisibility",
+        hidden,
+        currentCardId: currentCardIdRef.current,
+        now: clock.now(),
+      });
+    });
+  }, [visibility, clock]);
+
+  const sessionResult = useMemo<FlashcardSessionResult | null>(() => {
+    if (!finished) {
+      return null;
+    }
+    return buildSessionResult({
+      cards,
+      grades,
+      firstGrades,
+      retriedCards,
+      attempts,
+      cardElapsedMs,
+      sessionActiveMs,
+      startedAtMs,
+      completedAtMs: completedAtMs ?? startedAtMs,
+      mode,
+      spanishSide: effectiveSpanishSide,
+      isRetryRound,
+    });
+  }, [
+    finished,
+    cards,
+    grades,
+    firstGrades,
+    retriedCards,
+    attempts,
+    cardElapsedMs,
+    sessionActiveMs,
+    startedAtMs,
+    completedAtMs,
+    mode,
+    effectiveSpanishSide,
+    isRetryRound,
+  ]);
+
+  useEffect(() => {
+    if (!sessionResult || completedEmittedRef.current) {
+      return;
+    }
+    completedEmittedRef.current = true;
+    onCompleteRef.current?.(sessionResult);
+  }, [sessionResult]);
 
   useEffect(() => {
     if (mode !== "write" || finished) {
@@ -103,18 +199,18 @@ export function FlashcardSession({
     continueRef.current = (fromIndex) => {
       if (fromIndex >= cards.length - 1) {
         speaking.stop();
-        dispatch({ type: "finish" });
+        dispatch({ type: "finish", currentCardId: cards[fromIndex]?.id, now: clock.now() });
         return;
       }
       show(fromIndex + 1);
     };
   });
 
-  if (finished) {
+  if (finished && sessionResult) {
     return (
       <SessionSummary
+        result={sessionResult}
         cards={cards}
-        grades={grades}
         onBack={onBack}
         onPracticeMissed={onPracticeMissed}
         onNewDeck={onNewDeck}
@@ -126,7 +222,7 @@ export function FlashcardSession({
     return null;
   }
 
-  function show(nextIndex: number, nextGrades?: GradeMap) {
+  function show(nextIndex: number, nextGrades?: GradeMap, gradedCardId?: string, now = clock.now()) {
     speaking.stop();
     const knownGrades = nextGrades ?? grades;
     const next = cards[nextIndex];
@@ -135,9 +231,12 @@ export function FlashcardSession({
     dispatch({
       type: "show",
       index: nextIndex,
+      currentCardId: card?.id,
       ...(nextGrades ? { grades: nextGrades } : {}),
+      ...(gradedCardId ? { gradedCardId } : {}),
       mode,
       graded: Boolean(nextGrade),
+      now,
     });
     setAccentsOpen(false);
     setNudge(null);
@@ -152,7 +251,7 @@ export function FlashcardSession({
     if (!card) {
       return;
     }
-    dispatch({ type: "record", cardId: card.id, grade: next, attempt, reveal: true });
+    dispatch({ type: "record", cardId: card.id, grade: next, attempt, reveal: true, now: clock.now() });
     setNudge(null);
     if (attempt === null) {
       setTyped("");
@@ -180,7 +279,7 @@ export function FlashcardSession({
     const value = answerRef.current?.value ?? typed;
     if (grades[card.id] && (attempts[card.id] ?? "") === value) {
       if (index >= cards.length - 1) {
-        dispatch({ type: "finish" });
+        dispatch({ type: "finish", currentCardId: card.id, now: clock.now() });
         return;
       }
       show(index + 1);
@@ -188,6 +287,7 @@ export function FlashcardSession({
     }
     const reading = readAnswer(value, card.answer);
     if ((reading === "accent" || reading === "typo" || reading === "partial") && nudge !== value) {
+      dispatch({ type: "nudge", cardId: card.id });
       setNudge(value);
       return;
     }
@@ -224,13 +324,14 @@ export function FlashcardSession({
       return;
     }
     const nextGrades = { ...grades, [card.id]: next };
+    const now = clock.now();
     if (index === cards.length - 1) {
       speaking.stop();
-      dispatch({ type: "replaceGrades", grades: nextGrades });
-      dispatch({ type: "finish" });
+      dispatch({ type: "replaceGrades", cardId: card.id, grades: nextGrades, now });
+      dispatch({ type: "finish", currentCardId: card.id, now });
       return;
     }
-    show(index + 1, nextGrades);
+    show(index + 1, nextGrades, card.id, now);
   }
 
   function flip() {
@@ -298,7 +399,12 @@ export function FlashcardSession({
           showTranslation={showTranslation}
           grade={gradeForCard}
           onGrade={(next) => {
-            dispatch({ type: "replaceGrades", grades: { ...grades, [card.id]: next } });
+            dispatch({
+              type: "replaceGrades",
+              cardId: card.id,
+              grades: { ...grades, [card.id]: next },
+              now: clock.now(),
+            });
           }}
         />
       )}
@@ -386,7 +492,7 @@ export function FlashcardSession({
         onShowSpeakAnswer={speaking.revealMiss}
         onSummary={() => {
           speaking.stop();
-          dispatch({ type: "finish" });
+          dispatch({ type: "finish", currentCardId: card.id, now: clock.now() });
         }}
       />
     </div>

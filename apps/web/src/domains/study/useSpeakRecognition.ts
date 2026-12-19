@@ -7,7 +7,7 @@ import type { FlashcardSessionAction } from "@/domains/study/flashcardSessionRed
 import type { MicBoostLevel, MicPreferenceStore, MicPreferences, SpanishLocale } from "@/domains/study/micPreferences";
 import { sharedMicPreferences } from "@/domains/study/micPreferences";
 import type { MicAccess, SpeechListener, SpeechPassInfo } from "@/domains/study/speech";
-import type { Timer } from "@/domains/study/timer";
+import { browserClock, type Clock, type Timer } from "@/domains/study/timer";
 
 export const SPEAK_IDLE_MS = 10000;
 export const SPEAK_ACTIVE_GRACE_MS = 3500;
@@ -29,6 +29,7 @@ export function useSpeakRecognition({
   dispatch,
   speech,
   timer,
+  clock = browserClock,
   locale,
   onContinue,
   preferences = sharedMicPreferences(),
@@ -42,6 +43,7 @@ export function useSpeakRecognition({
   dispatch: Dispatch<FlashcardSessionAction>;
   speech: SpeechListener;
   timer: Timer;
+  clock?: Clock;
   locale?: string;
   onContinue: (fromIndex: number) => void;
   preferences?: MicPreferenceStore;
@@ -313,6 +315,7 @@ export function useSpeakRecognition({
         grade: matched ? "correct" : "missed",
         attempt: heard,
         reveal: cardsRef.current[indexRef.current]?.id === cardId,
+        now: clock.now(),
       });
       if (matched) {
         scheduleAdvance(cardId, fromIndex);
@@ -540,7 +543,7 @@ export function useSpeakRecognition({
       return;
     }
     stop();
-    dispatch({ type: "record", cardId: card.id, grade: "missed", attempt: null, reveal: true });
+    dispatch({ type: "record", cardId: card.id, grade: "missed", attempt: null, reveal: true, now: clock.now() });
   }
 
   return {
