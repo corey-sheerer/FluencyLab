@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/catalog"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/speech"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/config"
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/httperr"
 )
 
 func TestHealthReportsEmulatorMode(t *testing.T) {
@@ -147,6 +149,20 @@ func TestSpeechRouteRateLimit(t *testing.T) {
 	limited := postSpeech(handler, body)
 	if limited.Code != http.StatusTooManyRequests {
 		t.Fatalf("status = %d body = %s", limited.Code, limited.Body.String())
+	}
+	retryAfter, err := strconv.ParseInt(limited.Header().Get("Retry-After"), 10, 64)
+	if err != nil || retryAfter < 1 || retryAfter > 60 {
+		t.Fatalf("Retry-After = %q (err=%v), want integer in [1, 60]", limited.Header().Get("Retry-After"), err)
+	}
+	if got := limited.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
+		t.Fatalf("Content-Type = %q, want %q", got, "application/json; charset=utf-8")
+	}
+	var problem httperr.ProblemDetail
+	if err := json.Unmarshal(limited.Body.Bytes(), &problem); err != nil {
+		t.Fatalf("unmarshal ProblemDetail: %v", err)
+	}
+	if problem.Status != http.StatusTooManyRequests || problem.ErrorCode != "rate_limited" {
+		t.Fatalf("problem = %#v, want status=429 error_code=rate_limited", problem)
 	}
 }
 

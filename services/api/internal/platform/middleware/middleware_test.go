@@ -1,11 +1,14 @@
 package middleware
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -66,38 +69,17 @@ func TestRateLimitEnforcementAndProblemDetail(t *testing.T) {
 
 	clock.Advance(10 * time.Second)
 	rec := performRequest(h, "192.0.2.10:1234")
-	if rec.Code != http.StatusTooManyRequests {
-		t.Fatalf("status = %d, want %d", rec.Code, http.StatusTooManyRequests)
-	}
-	if got := rec.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
-		t.Fatalf("Content-Type = %q, want %q", got, "application/json; charset=utf-8")
-	}
 	if got := rec.Header().Get("Retry-After"); got != "50" {
 		t.Fatalf("Retry-After = %q, want %q", got, "50")
 	}
-
-	var raw map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
-		t.Fatalf("unmarshal ProblemDetail: %v", err)
-	}
-	if _, hasErrors := raw["errors"]; hasErrors {
-		t.Fatalf("expected errors key to be omitted, got %v", raw)
-	}
-	wantFields := map[string]any{
-		"type":       "about:blank",
-		"title":      "Too Many Requests",
-		"status":     float64(http.StatusTooManyRequests),
-		"detail":     "Request rate limit exceeded.",
-		"error_code": "rate_limited",
-	}
-	if len(raw) != len(wantFields) {
-		t.Fatalf("field count = %d, want %d (%v)", len(raw), len(wantFields), raw)
-	}
-	for k, want := range wantFields {
-		if raw[k] != want {
-			t.Fatalf("raw[%q] = %v, want %v", k, raw[k], want)
-		}
-	}
+	assertProblemDetail(
+		t,
+		rec,
+		http.StatusTooManyRequests,
+		"rate_limited",
+		"Too Many Requests",
+		"Request rate limit exceeded.",
+	)
 }
 
 func TestRetryAfterSecondsAndHeader(t *testing.T) {
@@ -222,6 +204,18 @@ func TestClientIPParsingAndIsolation(t *testing.T) {
 			want:       "203.0.113.10",
 		},
 		{
+			name:       "empty/whitespace-only trailing XFF header line skipped",
+			remoteAddr: "127.0.0.1:8080",
+			xff:        []string{"203.0.113.10", " , "},
+			want:       "203.0.113.10",
+		},
+		{
+			name:       "XFF token with port falls back to RemoteAddr",
+			remoteAddr: "192.0.2.55:4321",
+			xff:        []string{"203.0.113.10:8080"},
+			want:       "192.0.2.55",
+		},
+		{
 			name:       "IPv6 canonicalized",
 			remoteAddr: "127.0.0.1:8080",
 			xff:        []string{"2001:0db8::1"},
@@ -254,6 +248,11 @@ func TestClientIPParsingAndIsolation(t *testing.T) {
 			name:       "missing header IPv6 with port",
 			remoteAddr: "[2001:0db8::1]:8080",
 			want:       "2001:db8::1",
+		},
+		{
+			name:       "missing header IPv4-mapped IPv6 with port unmapped",
+			remoteAddr: "[::ffff:192.0.2.1]:8080",
+			want:       "192.0.2.1",
 		},
 		{
 			name:       "missing header bare IPv4",
@@ -424,8 +423,26 @@ func TestHardCapMaxVisitors(t *testing.T) {
 		t.Fatalf("C2 Retry-After = %q, want %q", got, "2")
 	}
 
+	rl.mu.Lock()
+	sweepBefore := rl.lastSweep
+	rl.mu.Unlock()
+
+	// At T=11.5s, now.Before(rl.earliestReset) is true; a second cap-exhausted request
+	// must not advance rl.lastSweep.
+	clock.Advance(500 * time.Millisecond)
+	recD := performRequest(h, "192.0.2.4:1000")
+	if recD.Code != http.StatusTooManyRequests {
+		t.Fatalf("D status = %d, want 429", recD.Code)
+	}
+	rl.mu.Lock()
+	sweepAfter := rl.lastSweep
+	rl.mu.Unlock()
+	if !sweepAfter.Equal(sweepBefore) {
+		t.Fatalf("lastSweep advanced on cap-exhausted request before earliestReset: got %v, want %v", sweepAfter, sweepBefore)
+	}
+
 	// At T=13s, B's bucket has expired; new visitor C evicts B and succeeds with 200.
-	clock.Advance(2 * time.Second)
+	clock.Advance(1500 * time.Millisecond)
 	if rec := performRequest(h, "192.0.2.3:1000"); rec.Code != http.StatusOK {
 		t.Fatalf("C3 after expiry status = %d, want 200", rec.Code)
 	}
@@ -515,5 +532,313 @@ func TestRateLimitPublicSignatureSmoke(t *testing.T) {
 	retryAfter, err := strconv.ParseInt(rec.Header().Get("Retry-After"), 10, 64)
 	if err != nil || retryAfter < 1 {
 		t.Fatalf("Retry-After = %q (err=%v), want integer >= 1", rec.Header().Get("Retry-After"), err)
+	}
+}
+
+func assertProblemDetail(t *testing.T, rec *httptest.ResponseRecorder, wantStatus int, wantCode, wantTitle, wantDetail string) {
+	t.Helper()
+
+	if rec.Code != wantStatus {
+		t.Fatalf("status = %d, want %d", rec.Code, wantStatus)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
+		t.Fatalf("Content-Type = %q, want %q", got, "application/json; charset=utf-8")
+	}
+
+	var raw map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("unmarshal ProblemDetail: %v", err)
+	}
+	if _, hasErrors := raw["errors"]; hasErrors {
+		t.Fatalf("expected errors key to be omitted, got %v", raw)
+	}
+	wantFields := map[string]any{
+		"type":       "about:blank",
+		"title":      wantTitle,
+		"status":     float64(wantStatus),
+		"detail":     wantDetail,
+		"error_code": wantCode,
+	}
+	if len(raw) != len(wantFields) {
+		t.Fatalf("field count = %d, want %d (%v)", len(raw), len(wantFields), raw)
+	}
+	for k, want := range wantFields {
+		if raw[k] != want {
+			t.Fatalf("raw[%q] = %v, want %v", k, raw[k], want)
+		}
+	}
+}
+
+func TestRecoverPanic(t *testing.T) {
+	t.Run("passes through 200 response unchanged", func(t *testing.T) {
+		h := RecoverPanic(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("healthy"))
+		}))
+
+		req := httptest.NewRequest(http.MethodGet, "/ok", nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+		}
+		if rec.Body.String() != "healthy" {
+			t.Fatalf("body = %q, want %q", rec.Body.String(), "healthy")
+		}
+	})
+
+	t.Run("recovers panic, logs via slog, and returns generic 500 ProblemDetail", func(t *testing.T) {
+		origLogger := slog.Default()
+		t.Cleanup(func() { slog.SetDefault(origLogger) })
+
+		var logBuf bytes.Buffer
+		slog.SetDefault(slog.New(slog.NewJSONHandler(&logBuf, nil)))
+
+		const panicSecret = "boom: secret internal database DSN"
+		h := RecoverPanic(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+			panic(panicSecret)
+		}))
+
+		req := httptest.NewRequest(http.MethodPost, "/v1/panic?debug=1", nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if strings.Contains(rec.Body.String(), panicSecret) {
+			t.Fatalf("response body leaked panic string: %s", rec.Body.String())
+		}
+		assertProblemDetail(
+			t,
+			rec,
+			http.StatusInternalServerError,
+			"internal_error",
+			"Internal Server Error",
+			"The server encountered an unexpected error.",
+		)
+
+		var logEntry map[string]any
+		if err := json.Unmarshal(logBuf.Bytes(), &logEntry); err != nil {
+			t.Fatalf("unmarshal log entry: %v (raw=%q)", err, logBuf.String())
+		}
+		if logEntry["level"] != "ERROR" {
+			t.Fatalf("log level = %v, want ERROR", logEntry["level"])
+		}
+		if logEntry["msg"] != "panic recovered" {
+			t.Fatalf("log msg = %v, want %q", logEntry["msg"], "panic recovered")
+		}
+		if logEntry["error"] != panicSecret {
+			t.Fatalf("log error = %v, want %q", logEntry["error"], panicSecret)
+		}
+		if logEntry["method"] != http.MethodPost {
+			t.Fatalf("log method = %v, want %q", logEntry["method"], http.MethodPost)
+		}
+		if logEntry["uri"] != "/v1/panic?debug=1" {
+			t.Fatalf("log uri = %v, want %q", logEntry["uri"], "/v1/panic?debug=1")
+		}
+	})
+}
+
+func TestLogRequest(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		method     string
+		target     string
+		handler    http.HandlerFunc
+		wantStatus int
+		wantBody   string
+	}{
+		{
+			name:   "implicit 200 when body written without WriteHeader",
+			method: http.MethodGet,
+			target: "/v1/modules",
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(`{"ok":true}`))
+			},
+			wantStatus: http.StatusOK,
+			wantBody:   `{"ok":true}`,
+		},
+		{
+			name:   "explicit 201",
+			method: http.MethodPost,
+			target: "/v1/resources",
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte("created"))
+			},
+			wantStatus: http.StatusCreated,
+			wantBody:   "created",
+		},
+		{
+			name:   "404 with query string",
+			method: http.MethodGet,
+			target: "/v1/resources/missing?language=es&limit=10",
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte("not found"))
+			},
+			wantStatus: http.StatusNotFound,
+			wantBody:   "not found",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var buf bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&buf, nil))
+			h := LogRequest(logger)(tt.handler)
+
+			req := httptest.NewRequest(tt.method, tt.target, nil)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if rec.Body.String() != tt.wantBody {
+				t.Fatalf("body = %q, want %q", rec.Body.String(), tt.wantBody)
+			}
+
+			var logEntry map[string]any
+			if err := json.Unmarshal(buf.Bytes(), &logEntry); err != nil {
+				t.Fatalf("unmarshal log line: %v (raw=%q)", err, buf.String())
+			}
+			if logEntry["msg"] != "request" {
+				t.Fatalf("log msg = %v, want %q", logEntry["msg"], "request")
+			}
+			if logEntry["method"] != tt.method {
+				t.Fatalf("log method = %v, want %q", logEntry["method"], tt.method)
+			}
+			if logEntry["uri"] != tt.target {
+				t.Fatalf("log uri = %v, want %q", logEntry["uri"], tt.target)
+			}
+			if logEntry["status"] != float64(tt.wantStatus) {
+				t.Fatalf("log status = %v, want %d", logEntry["status"], tt.wantStatus)
+			}
+			duration, ok := logEntry["duration_ms"].(float64)
+			if !ok || duration < 0 {
+				t.Fatalf("log duration_ms = %v (%T), want non-negative number", logEntry["duration_ms"], logEntry["duration_ms"])
+			}
+		})
+	}
+}
+
+func TestEnableCORS(t *testing.T) {
+	t.Parallel()
+
+	allowedOrigins := []string{"http://localhost:5173"}
+	corsHeaders := []string{
+		"Access-Control-Allow-Origin",
+		"Access-Control-Allow-Methods",
+		"Access-Control-Allow-Headers",
+		"Vary",
+	}
+
+	tests := []struct {
+		name            string
+		method          string
+		origin          string
+		wantStatus      int
+		wantCORSHeaders bool
+		wantNextCalled  bool
+	}{
+		{
+			name:            "allowed origin GET sets CORS headers and calls next",
+			method:          http.MethodGet,
+			origin:          "http://localhost:5173",
+			wantStatus:      http.StatusOK,
+			wantCORSHeaders: true,
+			wantNextCalled:  true,
+		},
+		{
+			name:            "disallowed origin GET omits CORS headers and calls next",
+			method:          http.MethodGet,
+			origin:          "https://evil.example.com",
+			wantStatus:      http.StatusOK,
+			wantCORSHeaders: false,
+			wantNextCalled:  true,
+		},
+		{
+			name:            "missing Origin GET omits CORS headers and calls next",
+			method:          http.MethodGet,
+			origin:          "",
+			wantStatus:      http.StatusOK,
+			wantCORSHeaders: false,
+			wantNextCalled:  true,
+		},
+		{
+			name:            "OPTIONS preflight with allowed origin returns 204 with CORS headers and skips next",
+			method:          http.MethodOptions,
+			origin:          "http://localhost:5173",
+			wantStatus:      http.StatusNoContent,
+			wantCORSHeaders: true,
+			wantNextCalled:  false,
+		},
+		{
+			name:            "OPTIONS preflight with disallowed origin returns 204 without CORS headers and skips next",
+			method:          http.MethodOptions,
+			origin:          "https://evil.example.com",
+			wantStatus:      http.StatusNoContent,
+			wantCORSHeaders: false,
+			wantNextCalled:  false,
+		},
+		{
+			name:            "exact origin match rejects prefix spoof",
+			method:          http.MethodGet,
+			origin:          "http://localhost:5173.evil.com",
+			wantStatus:      http.StatusOK,
+			wantCORSHeaders: false,
+			wantNextCalled:  true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			nextCalled := false
+			h := EnableCORS(allowedOrigins)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				nextCalled = true
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte("ok"))
+			}))
+
+			req := httptest.NewRequest(tt.method, "/v1/modules", nil)
+			if tt.origin != "" {
+				req.Header.Set("Origin", tt.origin)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if nextCalled != tt.wantNextCalled {
+				t.Fatalf("nextCalled = %v, want %v", nextCalled, tt.wantNextCalled)
+			}
+
+			if tt.wantCORSHeaders {
+				want := map[string]string{
+					"Access-Control-Allow-Origin":  tt.origin,
+					"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+					"Access-Control-Allow-Headers": "Accept, Content-Type, Authorization",
+					"Vary":                         "Origin",
+				}
+				for header, wantVal := range want {
+					if got := rec.Header().Get(header); got != wantVal {
+						t.Fatalf("header %s = %q, want %q", header, got, wantVal)
+					}
+				}
+			} else {
+				for _, header := range corsHeaders {
+					if got := rec.Header().Get(header); got != "" {
+						t.Fatalf("expected header %s to be empty, got %q", header, got)
+					}
+				}
+			}
+		})
 	}
 }
