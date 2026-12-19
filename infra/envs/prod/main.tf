@@ -64,3 +64,17 @@ module "cloud_run" {
 
   depends_on = [module.project_services]
 }
+
+module "github_deploy" {
+  source = "../../modules/github_deploy"
+
+  project_id                 = var.project_id
+  env                        = var.env
+  enable_github_deploy       = var.enable_github_deploy
+  github_repository          = var.github_repository
+  github_environment         = var.github_environment
+  tf_state_bucket            = var.tf_state_bucket
+  runtime_service_account_id = module.iam.service_account_name
+
+  depends_on = [module.project_services]
+}

@@ -42,3 +42,13 @@ output "MEDIA_CDN_ADDRESS" {
   description = "Anycast address for the media CDN. Empty while CDN is off. Point media_cdn_domain at this address before the managed certificate becomes active."
   value       = module.media_assets.cdn_ip_address
 }
+
+output "GITHUB_WIF_PROVIDER" {
+  description = "Full resource name of the GitHub Actions Workload Identity Pool Provider."
+  value       = module.github_deploy.workload_identity_provider
+}
+
+output "GITHUB_DEPLOY_SERVICE_ACCOUNT" {
+  description = "Email of the GitHub Actions deploy service account."
+  value       = module.github_deploy.deploy_service_account_email
+}
