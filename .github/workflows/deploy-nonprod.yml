@@ -1,10 +1,10 @@
-name: Deploy Dev
+name: Deploy Nonprod
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-dev
+  group: deploy-nonprod
   cancel-in-progress: false
 
 on:
@@ -220,10 +220,10 @@ jobs:
         run: npm run test
 
   deploy-infra:
-    name: Deploy Infra (dev)
+    name: Deploy Infra (nonprod -> dev)
     needs: [changes, verify-infra]
     if: "!cancelled() && needs.changes.outputs.infra == 'true' && needs.verify-infra.result == 'success'"
-    environment: dev
+    environment: nonprod
     permissions:
       contents: read
       id-token: write
@@ -329,7 +329,7 @@ jobs:
           TF_VAR_media_curator_principal: ${{ secrets.MEDIA_CURATOR_PRINCIPAL }}
           TF_VAR_enable_github_deploy: "true"
           TF_VAR_github_repository: ${{ github.repository }}
-          TF_VAR_github_environment: dev
+          TF_VAR_github_environment: nonprod
           TF_VAR_tf_state_bucket: ${{ vars.TF_STATE_BUCKET }}
         run: |
           set -euo pipefail
@@ -349,10 +349,10 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   deploy-api:
-    name: Deploy API (dev)
+    name: Deploy API (nonprod -> dev)
     needs: [changes, verify-api, deploy-infra]
     if: "!cancelled() && needs.changes.outputs.api == 'true' && needs.verify-api.result == 'success' && (needs.changes.outputs.infra != 'true' || needs.deploy-infra.result == 'success')"
-    environment: dev
+    environment: nonprod
     permissions:
       contents: read
       id-token: write
@@ -480,10 +480,10 @@ jobs:
             --image="${ARTIFACT_REGISTRY_URL}/api@${IMAGE_DIGEST}"
 
   deploy-web:
-    name: Deploy Web (dev)
+    name: Deploy Web (nonprod -> dev)
     needs: [changes, verify-web, deploy-infra, deploy-api]
     if: "!cancelled() && needs.changes.outputs.web == 'true' && needs.verify-web.result == 'success' && (needs.changes.outputs.infra != 'true' || needs.deploy-infra.result == 'success') && (needs.changes.outputs.api != 'true' || needs.deploy-api.result == 'success')"
-    environment: dev
+    environment: nonprod
     permissions:
       contents: read
       id-token: write
@@ -576,11 +576,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$VITE_API_BASE_URL" ] || [[ ! "$VITE_API_BASE_URL" =~ ^https:// ]] || [[ "$VITE_API_BASE_URL" =~ (localhost|127\.0\.0\.1) ]]; then
-            echo "::error::Invalid VITE_API_BASE_URL for dev build: '${VITE_API_BASE_URL}'."
+            echo "::error::Invalid VITE_API_BASE_URL for nonprod (dev stack) build: '${VITE_API_BASE_URL}'."
             exit 1
           fi
           if [ -z "$VITE_MEDIA_BASE_URL" ] || [[ ! "$VITE_MEDIA_BASE_URL" =~ ^https:// ]] || [[ "$VITE_MEDIA_BASE_URL" =~ (localhost|127\.0\.0\.1) ]]; then
-            echo "::error::Invalid VITE_MEDIA_BASE_URL for dev build: '${VITE_MEDIA_BASE_URL}'."
+            echo "::error::Invalid VITE_MEDIA_BASE_URL for nonprod (dev stack) build: '${VITE_MEDIA_BASE_URL}'."
             exit 1
           fi
 
@@ -613,10 +613,10 @@ jobs:
         run: rm -f "$RUNNER_TEMP/firebase-deploy.json"
 
   smoke-test:
-    name: Smoke Test (dev)
+    name: Smoke Test (nonprod -> dev)
     needs: [changes, deploy-infra, deploy-api, deploy-web]
     if: "!cancelled() && (needs.changes.outputs.infra == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true') && (needs.changes.outputs.infra != 'true' || needs.deploy-infra.result == 'success') && (needs.changes.outputs.api != 'true' || needs.deploy-api.result == 'success') && (needs.changes.outputs.web != 'true' || needs.deploy-web.result == 'success')"
-    environment: dev
+    environment: nonprod
     permissions:
       contents: read
       id-token: write
@@ -787,8 +787,9 @@ jobs:
         run: |
           set -euo pipefail
           {
-            echo "## Deploy Dev Summary"
+            echo "## Deploy Nonprod Summary"
             echo ""
+            echo "- **Target:** GitHub Environment \`nonprod\` (deploying \`infra/envs/dev\` stack)"
             echo "- **Commit:** \`${SHA}\`"
             echo "- **Ref:** \`${REF}\`"
             echo "- **Trigger:** \`${EVENT_NAME}\`"
