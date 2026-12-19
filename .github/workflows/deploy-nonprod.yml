@@ -9,8 +9,14 @@ concurrency:
 
 on:
   push:
-    # TODO(post-validation): lock back to main + paths
-    branches: [feat/15-github-actions-dev-deploy]
+    branches: [main]
+    paths:
+      - "infra/**"
+      - "services/api/**"
+      - "!services/api/fixtures/**"
+      - "!services/api/**/*.md"
+      - "apps/web/**"
+      - "firebase.json"
   workflow_dispatch:
     inputs:
       full_deploy:
@@ -52,7 +58,6 @@ jobs:
         id: detect
         env:
           EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref_name }}
           BEFORE: ${{ github.event.before }}
           SHA: ${{ github.sha }}
           INPUT_FULL_DEPLOY: ${{ inputs.full_deploy }}
@@ -73,10 +78,6 @@ jobs:
               api="${INPUT_DEPLOY_API:-false}"
               web="${INPUT_DEPLOY_WEB:-false}"
             fi
-          # TODO(post-validation): remove non-main branch override once workflow validation passes
-          elif [ "$EVENT_NAME" = "push" ] && [ "$REF_NAME" != "main" ]; then
-            echo "Validation push on '${REF_NAME}'; selecting all layers."
-            infra=true; api=true; web=true
           elif [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
             echo "Base commit unavailable (${BEFORE:-empty}); defaulting all layers to true."
             infra=true; api=true; web=true
