@@ -103,7 +103,7 @@ Use `update_steps` to track the approved tasks. For each `Task k` in order:
 
 ---
 
-### Step 10: Full-Feature Review
+### Step 10: Full-Feature Review & Living Docs Check
 Once all tasks are committed:
 1. Run `verifier` (`Model: "flash"`) across **every** stack touched anywhere in `git diff --name-only main...HEAD`.
 2. Invoke `reviewer` (`Model: "pro"`) for a **full-feature review** of `git diff main...HEAD` against:
@@ -111,7 +111,9 @@ Once all tasks are committed:
    - Every applicable rule file in `.agents/rules/` and `docs/design-principles.md`
    - Cross-service contract consistency (`services/api/openapi.json` <-> Go handlers <-> `apps/web/src/api/`)
    - Overall cohesion, security, test coverage, and coding best practices
+   - **Living docs freshness (`docs/`):** Evaluate whether any high-value living doc under `docs/` needs a brief update per [references/review-checklist.md](./references/review-checklist.md). Default to skipping for minor fixes, UI polish, or internal refactors; avoid bloat or low-level code walkthroughs.
 3. If `reviewer` returns `CHANGES_REQUESTED`, invoke `developer` (`Model: "flash"`) to address the findings, re-verify (`verifier`), re-review (`reviewer`), and create a follow-up fix commit before moving on.
+4. **Docs update (only if warranted):** If the full-feature review identifies a meaningful `docs/` update (and if creating a new `docs/app_*.md` file, confirm briefly with the user first), invoke `developer` (`Model: "flash"`) for the minimal doc edit, have `reviewer` verify it stays concise and accurate, and commit it as a scoped `docs:` commit. Otherwise, record `"Docs check: no updates needed"`.
 
 ### Step 11: Final Commit Check & Push
 - Confirm `git status --short` is clean and all commits are verified and approved.
@@ -124,4 +126,4 @@ Once all tasks are committed:
   gh project item-edit --id "<project-item-id>" --project-id "PVT_kwHOFUlAGM4BwV0g" \
     --field-id "PVTSSF_lAHOFUlAGM4BwV0gzhuShkE" --single-select-option-id "df73e18b"
   ```
-- Present a concise final summary: branch name, commits created, verification results, and ask if the user wants a pull request opened with `gh pr create`.
+- Present a concise final summary: branch name, commits created, verification results, docs check outcome (updated files or "no updates needed"), and ask if the user wants a pull request opened with `gh pr create`.
