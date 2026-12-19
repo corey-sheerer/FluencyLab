@@ -62,6 +62,27 @@ terraform -chdir=infra/envs/prod init -backend=false && terraform -chdir=infra/e
 
 A shared module change validates both `dev` and `prod`.
 
-## Delegation
+## Steering Documents
 
-Subagent `model` values in `.cursor/agents/*.md` are fixed. Delegate by subagent name and leave that model unchanged.
+Read the relevant steering docs in `docs/` before designing features, schemas, or cross-service refactors:
+
+- `docs/design-principles.md`: non-negotiable architectural invariants and canonical ubiquitous language (`Module`, `Resource`, `ResourceType`, `Lexeme`, `Sense`, `StudySense`, `SessionCard`).
+- `docs/project-overview.md`: product aim and the three development paths (catalog resources, study tools, shared services).
+- `docs/features/`: feature-level design specs.
+- `docs/local-development.md` & `docs/deployments.md`: local emulators and GCP deployment procedures.
+
+## Antigravity Customizations & Delegation
+
+- **Stack Rules (`.agents/rules/`):** Glob-scoped and always-on standards for monorepo boundaries, design principles, React/TypeScript (`apps/web`), Go & FastAPI (`services/api`), Vertex AI (`agents/`), and Terraform (`infra/`). Both implementation and review must follow the rule files matching every touched stack.
+- **Playbook Skills (`.agents/skills/`):**
+  - **`feature-planning` (`.agents/skills/feature-planning/SKILL.md`):** Use when designing a new feature/bug from an idea through UX & codebase-fit analysis (`feature-designer` + `architect`), user approval, creating GitHub issue(s) in `corey-sheerer/FluencyLab`, pinning to Project `#1` (*FluencyLab Features and Bugs*), and linking native `blocked_by` dependencies.
+  - **`feature-delivery` (`.agents/skills/feature-delivery/SKILL.md`):** Use when implementing an issue or Project `#1` card end-to-end (fetch issue -> refresh `main` -> feature branch -> `architect` plan with user approval -> per-task `developer` / `verifier` / `reviewer` loop with scoped commits -> full-feature review -> push).
+- **Subagents (`.agents/agents/`) & Model Tiers:**
+  - `feature-designer` (`Model: "pro"`): read-only product, learner UX, mobile-first ergonomics, and efficiency designer.
+  - `architect` (`Model: "pro"`): read-only cross-service planning, dependency mapping, and task breakdown.
+  - `developer` (`Model: "flash"`): scoped task implementation and addressing review feedback (never commits or pushes).
+  - `verifier` (`Model: "flash"`): runs the verification commands above plus the frontend design-system scan.
+  - `reviewer` (`Model: "pro"`): read-only per-task approval gate and full-feature diff review.
+  - `scout` (`Model: "flash_lite"`): fast read-only symbol and call-path tracing.
+  - `log-triage` (`Model: "flash"`): read-only failure log root-cause summary.
+- Only the primary orchestrator runs mutating git/GitHub commands (`checkout`, `pull`, `commit`, `push`, `gh issue create`, `gh project item-add/edit`, `gh api` dependency writes).

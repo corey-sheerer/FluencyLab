@@ -1,7 +1,7 @@
 ---
+trigger: glob
+globs: "**/agents/**/*, **/vertex/**/*"
 description: "google-genai Vertex client, typed Pydantic tools, structured tool errors, 429/503 retries, typed streaming chunks, and deterministic tool-calling tests"
-globs: ["agents/**/*", "**/vertex/**/*"]
-alwaysApply: false
 ---
 
 # 1. Tooling, SDK & Quality Gates

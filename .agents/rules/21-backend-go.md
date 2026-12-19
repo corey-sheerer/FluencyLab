@@ -1,13 +1,13 @@
 ---
+trigger: glob
+globs: "**/services/api/**/*.go, **/services/api/go.mod"
 description: "Comprehensive Domain-Driven Design (DDD), Let's Go Further patterns, OpenAPI alignment, error handling, and testing standards for services/api in Go"
-globs: ["services/api/**/*.go", "services/api/go.mod"]
-alwaysApply: false
 ---
 
 # 1. Tooling, Linting & Quality Gates
 - **Go Version & Modules:** Use modern Go (1.23+) with standard library `net/http` enhanced routing (`GET /v1/sessions/{id}`). Minimize external dependencies.
 - **Quality Gates (Must pass before completing any task):**
-  - `gofmt -s -w .`
+  - `gofmt -s -l .` (must return empty output; run `gofmt -s -w .` to fix)
   - `go vet ./...`
   - `golangci-lint run ./...`
   - `go test -race -v ./...`
@@ -15,7 +15,7 @@ alwaysApply: false
 ---
 
 # 2. Mandatory Domain-Driven Directory Layout
-Organize `services/api/` into vertical domain slices under `internal/domains/` that mirror the FastAPI layout 1:1, paired with shared HTTP/JSON helpers from *Let's Go Further* under `internal/platform/`:
+Organize `services/api/` into vertical domain slices under `internal/domains/` that mirror the OpenAPI domains 1:1, paired with shared HTTP/JSON helpers from *Let's Go Further* under `internal/platform/`:
 
 ```text
 services/api/
@@ -34,7 +34,7 @@ services/api/
 │   │   ├── middleware/                  # RecoverPanic, LogRequest (slog), EnableCORS, RateLimit
 │   │   └── vertex/                      # Shared Google Vertex AI / GenAI client adapter
 │   └── domains/
-│       └── <domain_name>/               # e.g., chat/, sessions/, documents/ (mirrors Python 1:1)
+│       └── <domain_name>/               # e.g., chat/, sessions/, documents/
 │           ├── handler.go               # HTTP handlers, request decoding, validator checks, WriteJSON
 │           ├── dto.go                   # Request/Response structs (`json` tags) & Validator rules
 │           ├── model.go                 # Core domain entities & sentinel errors (ErrRecordNotFound, etc.)
@@ -55,7 +55,7 @@ services/api/
 # 3. Let's Go Further HTTP, JSON & Validation Standards
 - **Strict JSON Decoding (`jsonutil.ReadJSON`):**
   - Limit request body size with `http.MaxBytesReader(w, r.Body, 1_048_576)` (1 MB).
-  - Configure `dec := json.NewDecoder(r.Body)` with `dec.DisallowUnknownFields()` so unexpected JSON keys fail with `400 Bad Request` (mirroring Pydantic's `extra="forbid"`).
+  - Configure `dec := json.NewDecoder(r.Body)` with `dec.DisallowUnknownFields()` so unexpected JSON keys fail with `400 Bad Request`.
   - Ensure only a single JSON value exists in the body (`err := dec.Decode(&struct{}{})` must return `io.EOF`).
   - Translate raw `json.SyntaxError`, `json.UnmarshalTypeError`, and `http.MaxBytesError` into clean, actionable client messages—never leak raw Go reflection errors.
 - **Structured Validation (`internal/platform/validator`):**
@@ -82,7 +82,7 @@ services/api/
 ---
 
 # 5. OpenAPI / Swagger Contract Alignment
-- Because `services/api` replaces FastAPI without breaking `apps/web`, every Go handler route, HTTP status code, JSON field name (`snake_case` or `camelCase` matching `openapi.json`), and error status MUST match `openapi.json` verbatim.
+- Every Go handler route, HTTP status code, JSON field name (`snake_case` or `camelCase` matching `openapi.json`), and error status MUST match `openapi.json` verbatim.
 - Annotate handlers with `swaggo/swag` comments (`@Summary`, `@ID`, `@Tags`, `@Accept json`, `@Produce json`, `@Param`, `@Success`, `@Failure`) if regenerating OpenAPI specs from Go.
 
 ---
@@ -109,7 +109,8 @@ package sessions
 import (
 	"errors"
 	"time"
-	"[github.com/google/uuid](https://github.com/google/uuid)"
+
+	"github.com/google/uuid"
 )
 
 var (
@@ -129,7 +130,8 @@ package sessions
 
 import (
 	"time"
-	"[github.com/google/uuid](https://github.com/google/uuid)"
+
+	"github.com/google/uuid"
 	"yourmodule/internal/platform/validator"
 )
 
@@ -165,7 +167,8 @@ import (
 	"context"
 	"fmt"
 	"time"
-	"[github.com/google/uuid](https://github.com/google/uuid)"
+
+	"github.com/google/uuid"
 )
 
 type Repository interface {
@@ -209,7 +212,8 @@ package sessions
 import (
 	"errors"
 	"net/http"
-	"[github.com/google/uuid](https://github.com/google/uuid)"
+
+	"github.com/google/uuid"
 	"yourmodule/internal/platform/httperr"
 	"yourmodule/internal/platform/jsonutil"
 	"yourmodule/internal/platform/validator"
@@ -220,3 +224,6 @@ type Handler struct {
 }
 
 func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+```

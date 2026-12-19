@@ -1,7 +1,7 @@
 ---
+trigger: glob
+globs: "**/infra/**/*.tf, **/infra/**/*.tfvars"
 description: "Terraform modules vs envs, pinned providers, API enablement, least-privilege IAM, Cloud Run ingress, immutable images, and fmt/validate/tflint gates"
-globs: ["infra/**/*.tf", "infra/**/*.tfvars"]
-alwaysApply: false
 ---
 
 # 1. Tooling & Quality Gates
@@ -156,7 +156,6 @@ resource "google_cloud_run_v2_service" "api" {
       managed_by  = "terraform"
     }
   }
-
 }
 
 # Callers in envs/{dev,prod}/main.tf order the module after API enablement:
