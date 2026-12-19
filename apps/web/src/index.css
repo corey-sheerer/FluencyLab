@@ -111,6 +111,27 @@
   }
 }
 
+@keyframes summary-ring-fill {
+  from {
+    stroke-dashoffset: 226.2;
+  }
+}
+
+@keyframes summary-sparkle {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 @layer base {
   * {
     border-color: var(--border);

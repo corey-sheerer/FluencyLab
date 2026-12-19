@@ -256,10 +256,10 @@ describe("normal flashcard session", () => {
     expect(screen.queryByRole("button", { name: "Summary" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Summary" }));
-    expect(screen.getByRole("heading", { name: "Summary" })).toBeInTheDocument();
-    expect(screen.getByText("0% accuracy")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Good warm-up" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "0% accuracy" })).toBeInTheDocument();
     expect(screen.getByText("2 skipped")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Practice missed cards" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Practice .* missed/i })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "New deck" }));
     expect(decks).toBe(1);
     skipped.unmount();
@@ -278,7 +278,7 @@ describe("normal flashcard session", () => {
     await user.click(screen.getByRole("button", { name: "Thumbs down" }));
     expect(screen.getByText("La olla es grande.")).toBeInTheDocument();
     expect(screen.getByText(/The pot is big/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Practice missed cards" }));
+    await user.click(screen.getByRole("button", { name: "Practice 1 missed card" }));
     expect(practiced).toEqual(["pot"]);
   });
 
