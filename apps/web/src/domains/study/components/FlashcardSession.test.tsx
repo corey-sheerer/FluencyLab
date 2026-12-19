@@ -1,12 +1,16 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ListeningBars } from "@/domains/study/components/FlashcardFace";
 import { FlashcardSession } from "@/domains/study/components/FlashcardSession";
+import { FlashcardsPage } from "@/domains/study/components/FlashcardsPage";
 import type { SessionCard } from "@/domains/study/deckBuilder";
 import type { MicPreferenceStore, MicPreferences } from "@/domains/study/micPreferences";
+import { MAX_CARD_ACTIVE_MS, type FlashcardSessionResult } from "@/domains/study/sessionMetrics";
 import type { SpeechListenOptions, SpeechListener } from "@/domains/study/speech";
+import type { StudySense } from "@/domains/study/studySense";
+import type { Clock, VisibilityObserver } from "@/domains/study/timer";
 import { phraseHints, SPEAK_ACTIVE_GRACE_MS, SPEAK_ADVANCE_MS, SPEAK_IDLE_MS, SPEAK_MAX_MS } from "@/domains/study/useSpeakRecognition";
 
 function card(id: string, prompt: string, answer: string, answerLanguage: "es" | "en" = "en"): SessionCard {
@@ -879,6 +883,223 @@ describe("flashcard illustrations", () => {
   });
 });
 
+describe("session metrics and rich summary integration", () => {
+  it("emits a typed FlashcardSessionResult once via onComplete using an injected Clock", async () => {
+    const user = userEvent.setup();
+    const fakeClock = manualClock(Date.UTC(2026, 2, 10, 15, 0, 0));
+    const onComplete = vi.fn<(result: FlashcardSessionResult) => void>();
+    const conjugated: SessionCard = {
+      ...card("SENSE-mix:present:tu", "to mix", "mezclas", "es"),
+      senseId: "SENSE-mix",
+      term: "mezclar",
+      tense: "present",
+      person: "tu",
+      detail: "tú · Present",
+    };
+    const garlic: SessionCard = {
+      ...card("SENSE-ajo", "garlic", "ajo", "es"),
+      senseId: "SENSE-ajo",
+      term: "ajo",
+    };
+
+    render(
+      <FlashcardSession
+        cards={[conjugated, garlic]}
+        mode="normal"
+        spanishSide="back"
+        clock={fakeClock.clock}
+        onComplete={onComplete}
+        onBack={() => undefined}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /to mix/ }));
+    fakeClock.advance(2500);
+    await user.click(screen.getByRole("button", { name: "Thumbs up" }));
+
+    await user.click(screen.getByRole("button", { name: /garlic/ }));
+    fakeClock.advance(1500);
+    await user.click(screen.getByRole("button", { name: "Thumbs up" }));
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    const result = onComplete.mock.calls[0]?.[0];
+    expect(result).toEqual({
+      mode: "normal",
+      spanishSide: "back",
+      isRetryRound: false,
+      totalCards: 2,
+      correctCount: 2,
+      missedCount: 0,
+      skippedCount: 0,
+      accuracy: 100,
+      totalDurationMs: 4000,
+      avgTimePerCardMs: 2000,
+      bestStreak: 2,
+      startedAt: "2026-03-10T15:00:00.000Z",
+      completedAt: "2026-03-10T15:00:04.000Z",
+      cards: [
+        {
+          cardId: "SENSE-mix:present:tu",
+          senseId: "SENSE-mix",
+          tense: "present",
+          person: "tu",
+          term: "mezclar",
+          prompt: "to mix",
+          answer: "mezclas",
+          grade: "correct",
+          responseTimeMs: 2500,
+          firstTryCorrect: true,
+          attempt: null,
+        },
+        {
+          cardId: "SENSE-ajo",
+          senseId: "SENSE-ajo",
+          term: "ajo",
+          prompt: "garlic",
+          answer: "ajo",
+          grade: "correct",
+          responseTimeMs: 1500,
+          firstTryCorrect: true,
+          attempt: null,
+        },
+      ],
+    });
+    expect(screen.getByRole("heading", { name: "Perfect deck" })).toBeInTheDocument();
+    expect(screen.getByText("4s")).toBeInTheDocument();
+    expect(screen.getByText("2.0s")).toBeInTheDocument();
+    expect(screen.getByText("2 in a row")).toBeInTheDocument();
+    expect(screen.getByText("ajo · 1.5s")).toBeInTheDocument();
+  });
+
+  it("pauses timing when hidden via VisibilityObserver and caps long visible idle gaps", async () => {
+    const user = userEvent.setup();
+    const fakeClock = manualClock(0);
+    const fakeVisibility = manualVisibility(false);
+    const onComplete = vi.fn<(result: FlashcardSessionResult) => void>();
+
+    render(
+      <FlashcardSession
+        cards={[mix, pot]}
+        mode="normal"
+        clock={fakeClock.clock}
+        visibility={fakeVisibility.observer}
+        onComplete={onComplete}
+        onBack={() => undefined}
+      />,
+    );
+
+    // Spend 2s on card 1, hide tab for 10 minutes, return, spend 1s, then grade
+    fakeClock.advance(2000);
+    act(() => {
+      fakeVisibility.setHidden(true);
+    });
+    fakeClock.advance(600_000);
+    act(() => {
+      fakeVisibility.setHidden(false);
+    });
+    fakeClock.advance(1000);
+    await user.click(screen.getByRole("button", { name: /mezclar/ }));
+    await user.click(screen.getByRole("button", { name: "Thumbs up" }));
+
+    // Leave tab visible for 5 minutes on card 2 before grading (capped at MAX_CARD_ACTIVE_MS)
+    fakeClock.advance(300_000);
+    await user.click(screen.getByRole("button", { name: /olla/ }));
+    await user.click(screen.getByRole("button", { name: "Thumbs up" }));
+
+    const result = onComplete.mock.calls[0]?.[0];
+    expect(result?.cards[0]?.responseTimeMs).toBe(3000);
+    expect(result?.cards[1]?.responseTimeMs).toBe(MAX_CARD_ACTIVE_MS);
+    expect(result?.totalDurationMs).toBe(3000 + MAX_CARD_ACTIVE_MS);
+    expect(result?.avgTimePerCardMs).toBe(Math.round((3000 + MAX_CARD_ACTIVE_MS) / 2));
+  });
+
+  it("records firstTryCorrect as false after a Write nudge, a Write retry, or a thumb toggle", async () => {
+    const user = userEvent.setup();
+    const fakeClock = manualClock(0);
+    const onComplete = vi.fn<(result: FlashcardSessionResult) => void>();
+    const coffee = card("coffee", "coffee", "café", "es");
+    const potCard = card("pot", "pot", "olla", "es");
+
+    render(
+      <FlashcardSession
+        cards={[coffee, potCard]}
+        mode="write"
+        spanishSide="back"
+        clock={fakeClock.clock}
+        onComplete={onComplete}
+        onBack={() => undefined}
+      />,
+    );
+
+    // Card 1: accent nudge, then corrected
+    const input = screen.getByLabelText("Answer");
+    await user.type(input, "cafe");
+    fakeClock.advance(1500);
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("Close. Check the accents.")).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, "café");
+    fakeClock.advance(1000);
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
+
+    // Card 2: missed first, then toggled to Thumbs up
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    fakeClock.advance(2000);
+    await user.click(screen.getByRole("button", { name: "Show answer" }));
+    await user.click(screen.getByRole("button", { name: "Thumbs up" }));
+    await user.click(screen.getByRole("button", { name: "Summary" }));
+
+    const result = onComplete.mock.calls[0]?.[0];
+    expect(result?.correctCount).toBe(2);
+    expect(result?.cards[0]?.firstTryCorrect).toBe(false);
+    expect(result?.cards[1]?.firstTryCorrect).toBe(false);
+  });
+
+  it("tracks a Practice missed cards retry round in FlashcardsPage and shows the retry-cleared callout", async () => {
+    const user = userEvent.setup();
+    const senses: StudySense[] = [
+      {
+        senseId: "SENSE-olla",
+        term: "olla",
+        partOfSpeech: "noun",
+        translation: "pot",
+        definition: "A pot.",
+        exampleTarget: null,
+        exampleEnglish: null,
+        icon: "lucide:cooking-pot",
+        visualAsset: null,
+        frequency: "common",
+      },
+    ];
+
+    render(
+      <FlashcardsPage
+        title="Cooking & Kitchen"
+        senses={senses}
+        pending={false}
+        error={null}
+        onRetry={() => undefined}
+        onBack={() => undefined}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    await user.click(screen.getByRole("button", { name: /olla/ }));
+    await user.click(screen.getByRole("button", { name: "Thumbs down" }));
+
+    expect(screen.getByRole("heading", { name: "Good warm-up" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Practice 1 missed card" }));
+
+    await user.click(screen.getByRole("button", { name: /olla/ }));
+    await user.click(screen.getByRole("button", { name: "Thumbs up" }));
+
+    expect(screen.getByRole("heading", { name: "Perfect deck" })).toBeInTheDocument();
+    expect(screen.getByText("Retry round cleared")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Practice .* missed/i })).not.toBeInTheDocument();
+  });
+});
+
 function openMic(): SpeechListener {
   return {
     microphoneState: () => Promise.resolve("granted"),
@@ -1019,6 +1240,42 @@ function manualTimer() {
       }
       for (const [, task] of due) {
         task.cb();
+      }
+    },
+  };
+}
+
+function manualClock(initialMs: number) {
+  let current = initialMs;
+  const clock: Clock = {
+    now: () => current,
+  };
+  return {
+    clock,
+    advance(ms: number) {
+      current += ms;
+    },
+  };
+}
+
+function manualVisibility(initialHidden = false) {
+  let hidden = initialHidden;
+  const listeners = new Set<(next: boolean) => void>();
+  const observer: VisibilityObserver = {
+    isHidden: () => hidden,
+    subscribe(onChange) {
+      listeners.add(onChange);
+      return () => {
+        listeners.delete(onChange);
+      };
+    },
+  };
+  return {
+    observer,
+    setHidden(next: boolean) {
+      hidden = next;
+      for (const listener of listeners) {
+        listener(next);
       }
     },
   };
