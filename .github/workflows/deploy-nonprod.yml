@@ -205,7 +205,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: apps/web
-        run: npm ci
+        run: npm ci --legacy-peer-deps
 
       - name: Typecheck
         working-directory: apps/web
@@ -589,7 +589,7 @@ jobs:
         env:
           VITE_API_BASE_URL: ${{ steps.urls.outputs.vite_api_base_url }}
           VITE_MEDIA_BASE_URL: ${{ steps.urls.outputs.vite_media_base_url }}
-        run: npm ci && npm run build
+        run: npm ci --legacy-peer-deps && npm run build
 
       - name: Deploy to Firebase Hosting
         env:
