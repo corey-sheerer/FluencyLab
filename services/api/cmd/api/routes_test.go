@@ -130,6 +130,182 @@ func TestOpenAPIDocumentsSpeechRoute(t *testing.T) {
 	}
 }
 
+func TestOpenAPIAuthSecurityContract(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("../../openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	type operationSpec struct {
+		OperationID string                     `json:"operationId"`
+		Security    []map[string][]string      `json:"security"`
+		Responses   map[string]json.RawMessage `json:"responses"`
+	}
+	var spec struct {
+		Paths map[string]struct {
+			Get  *operationSpec `json:"get"`
+			Post *operationSpec `json:"post"`
+		} `json:"paths"`
+		Components struct {
+			SecuritySchemes map[string]struct {
+				Type         string `json:"type"`
+				Scheme       string `json:"scheme"`
+				BearerFormat string `json:"bearerFormat"`
+			} `json:"securitySchemes"`
+			Schemas   map[string]json.RawMessage `json:"schemas"`
+			Responses map[string]json.RawMessage `json:"responses"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(data, &spec); err != nil {
+		t.Fatal(err)
+	}
+
+	bearer, ok := spec.Components.SecuritySchemes["bearerAuth"]
+	if !ok {
+		t.Fatal("components.securitySchemes.bearerAuth is missing")
+	}
+	if bearer.Type != "http" || bearer.Scheme != "bearer" || bearer.BearerFormat != "JWT" {
+		t.Fatalf("bearerAuth = %#v, want http/bearer/JWT", bearer)
+	}
+
+	for _, schemaName := range []string{"User", "UserStatus"} {
+		if len(spec.Components.Schemas[schemaName]) == 0 {
+			t.Fatalf("components.schemas.%s is missing", schemaName)
+		}
+	}
+	for _, responseName := range []string{"Unauthorized", "Forbidden"} {
+		if len(spec.Components.Responses[responseName]) == 0 {
+			t.Fatalf("components.responses.%s is missing", responseName)
+		}
+	}
+
+	tests := []struct {
+		name             string
+		method           string
+		path             string
+		wantOperationID  string
+		wantSecurityMode string // "none", "required", "optional"
+		wantStatuses     []string
+	}{
+		{
+			name:             "health is public",
+			method:           http.MethodGet,
+			path:             "/health",
+			wantOperationID:  "getHealth",
+			wantSecurityMode: "none",
+			wantStatuses:     []string{"200"},
+		},
+		{
+			name:             "getMe requires bearerAuth",
+			method:           http.MethodGet,
+			path:             "/v1/me",
+			wantOperationID:  "getMe",
+			wantSecurityMode: "required",
+			wantStatuses:     []string{"200", "401", "403", "500"},
+		},
+		{
+			name:             "listModules has optional bearerAuth",
+			method:           http.MethodGet,
+			path:             "/v1/modules",
+			wantOperationID:  "listModules",
+			wantSecurityMode: "optional",
+			wantStatuses:     []string{"200", "401"},
+		},
+		{
+			name:             "getModule has optional bearerAuth",
+			method:           http.MethodGet,
+			path:             "/v1/modules/{module_id}",
+			wantOperationID:  "getModule",
+			wantSecurityMode: "optional",
+			wantStatuses:     []string{"200", "401"},
+		},
+		{
+			name:             "listResources requires bearerAuth",
+			method:           http.MethodGet,
+			path:             "/v1/resources",
+			wantOperationID:  "listResources",
+			wantSecurityMode: "required",
+			wantStatuses:     []string{"200", "401"},
+		},
+		{
+			name:             "getResource requires bearerAuth",
+			method:           http.MethodGet,
+			path:             "/v1/resources/{resource_id}",
+			wantOperationID:  "getResource",
+			wantSecurityMode: "required",
+			wantStatuses:     []string{"200", "401"},
+		},
+		{
+			name:             "transcribeSpeech requires bearerAuth",
+			method:           http.MethodPost,
+			path:             "/v1/speech/transcribe",
+			wantOperationID:  "transcribeSpeech",
+			wantSecurityMode: "required",
+			wantStatuses:     []string{"200", "401"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pathItem, ok := spec.Paths[tt.path]
+			if !ok {
+				t.Fatalf("path %s missing from openapi.json", tt.path)
+			}
+			var op *operationSpec
+			switch tt.method {
+			case http.MethodGet:
+				op = pathItem.Get
+			case http.MethodPost:
+				op = pathItem.Post
+			}
+			if op == nil {
+				t.Fatalf("%s %s missing from openapi.json", tt.method, tt.path)
+			}
+			if op.OperationID != tt.wantOperationID {
+				t.Fatalf("operationId = %q, want %q", op.OperationID, tt.wantOperationID)
+			}
+			for _, status := range tt.wantStatuses {
+				if len(op.Responses[status]) == 0 {
+					t.Fatalf("%s %s missing response %s", tt.method, tt.path, status)
+				}
+			}
+			assertSecurityMode(t, tt.method, tt.path, op.Security, tt.wantSecurityMode)
+		})
+	}
+}
+
+func assertSecurityMode(t *testing.T, method, path string, security []map[string][]string, wantMode string) {
+	t.Helper()
+	hasEmpty := false
+	hasBearer := false
+	for _, entry := range security {
+		if len(entry) == 0 {
+			hasEmpty = true
+		}
+		if _, ok := entry["bearerAuth"]; ok && len(entry) == 1 {
+			hasBearer = true
+		}
+	}
+	switch wantMode {
+	case "none":
+		if len(security) != 0 {
+			t.Fatalf("%s %s security = %#v, want empty", method, path, security)
+		}
+	case "required":
+		if len(security) != 1 || hasEmpty || !hasBearer {
+			t.Fatalf("%s %s security = %#v, want required bearerAuth only", method, path, security)
+		}
+	case "optional":
+		if len(security) != 2 || !hasEmpty || !hasBearer {
+			t.Fatalf("%s %s security = %#v, want optional bearerAuth ([{}, {bearerAuth: []}])", method, path, security)
+		}
+	default:
+		t.Fatalf("unknown security mode %q", wantMode)
+	}
+}
+
 func TestSpeechRouteRateLimit(t *testing.T) {
 	memory := &speech.MemoryTranscriber{Response: speech.TranscribeResponse{Transcript: "olla", Alternatives: []string{"olla"}}}
 	app := &application{

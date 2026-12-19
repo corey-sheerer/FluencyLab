@@ -28,10 +28,39 @@
         }
       }
     },
+    "/v1/me": {
+      "get": {
+        "operationId": "getMe",
+        "tags": ["users"],
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "The authenticated user profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/modules": {
       "get": {
         "operationId": "listModules",
         "tags": ["catalog"],
+        "security": [{}, { "bearerAuth": [] }],
         "parameters": [
           {
             "name": "visibility",
@@ -70,6 +99,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
           },
@@ -83,6 +115,7 @@
       "get": {
         "operationId": "getModule",
         "tags": ["catalog"],
+        "security": [{}, { "bearerAuth": [] }],
         "parameters": [
           {
             "name": "module_id",
@@ -104,6 +137,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -117,6 +153,7 @@
       "get": {
         "operationId": "listResources",
         "tags": ["catalog"],
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
           {
             "name": "visibility",
@@ -163,6 +200,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "422": {
             "$ref": "#/components/responses/UnprocessableEntity"
           },
@@ -176,6 +216,7 @@
       "get": {
         "operationId": "getResource",
         "tags": ["catalog"],
+        "security": [{ "bearerAuth": [] }],
         "parameters": [
           {
             "name": "resource_id",
@@ -197,6 +238,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -210,6 +254,7 @@
       "post": {
         "operationId": "transcribeSpeech",
         "tags": ["speech"],
+        "security": [{ "bearerAuth": [] }],
         "description": "Transcribes a short Speak clip with Cloud Speech-to-Text v2.",
         "requestBody": {
           "required": true,
@@ -235,6 +280,9 @@
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
           },
@@ -249,6 +297,14 @@
     }
   },
   "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Firebase ID token (JWT) issued via Google Sign-In."
+      }
+    },
     "schemas": {
       "Health": {
         "type": "object",
@@ -262,6 +318,41 @@
             "type": "string",
             "enum": ["emulator", "cloud"]
           }
+        },
+        "additionalProperties": false
+      },
+      "UserStatus": {
+        "type": "string",
+        "enum": ["active", "disabled", "deleted"]
+      },
+      "User": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "email_verified",
+          "display_name",
+          "avatar_url",
+          "auth_providers",
+          "status",
+          "created_at",
+          "updated_at",
+          "last_seen_at"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "email": { "type": ["string", "null"] },
+          "email_verified": { "type": "boolean" },
+          "display_name": { "type": ["string", "null"] },
+          "avatar_url": { "type": ["string", "null"] },
+          "auth_providers": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "status": { "$ref": "#/components/schemas/UserStatus" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "last_seen_at": { "type": "string", "format": "date-time" }
         },
         "additionalProperties": false
       },
@@ -544,6 +635,28 @@
     "responses": {
       "BadRequest": {
         "description": "The query string could not be understood.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ProblemDetail" }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Authentication credentials were missing or invalid.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Bearer authentication challenge.",
+            "schema": { "type": "string" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ProblemDetail" }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The authenticated user is not permitted to perform this operation.",
         "content": {
           "application/json": {
             "schema": { "$ref": "#/components/schemas/ProblemDetail" }
