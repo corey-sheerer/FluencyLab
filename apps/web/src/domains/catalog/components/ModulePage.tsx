@@ -7,13 +7,21 @@ import { resourceTypeIcon, resourceTypeLabel } from "@/domains/catalog/resourceT
 import type { CatalogModule } from "@/domains/catalog/schemas";
 import { studyLaunchesFor } from "@/domains/catalog/studyLaunches";
 
-interface ModulePageProps {
+export interface ModulePageProps {
   module: CatalogModule;
+  isAuthenticated?: boolean;
   onBack: () => void;
   onOpenLaunch: (resourceId: string, launchId: string) => void;
+  onRequireSignIn?: (resourceId: string, launchId: string) => void;
 }
 
-export function ModulePage({ module, onBack, onOpenLaunch }: ModulePageProps) {
+export function ModulePage({
+  module,
+  isAuthenticated = true,
+  onBack,
+  onOpenLaunch,
+  onRequireSignIn,
+}: ModulePageProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const resourceCount = module.resources.length;
 
@@ -55,31 +63,60 @@ export function ModulePage({ module, onBack, onOpenLaunch }: ModulePageProps) {
                   </div>
                   {launches.length > 0 ? (
                     <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {launches.map((launch) => (
-                        <li key={launch.id}>
-                          <button
-                            type="button"
-                            aria-label={`Open ${launch.label}`}
-                            className="relative flex min-h-11 min-w-11 w-full flex-col rounded-lg bg-background p-3 pr-14 text-left ring-1 ring-foreground/10 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                            onClick={() => {
-                              if (!launch.ready) {
-                                setNotice(`${launch.label} is planned for later.`);
-                                return;
-                              }
-                              onOpenLaunch(resource.id, launch.id);
-                            }}
-                          >
-                            <span className="absolute top-1 right-1 flex size-11 items-center justify-center" aria-hidden="true">
-                              <AppIcon icon="lucide:arrow-up-right" />
-                            </span>
-                            <span className="flex items-center gap-2 text-base font-medium text-foreground">
-                              <AppIcon icon={launch.icon} />
-                              {launch.label}
-                            </span>
-                            <span className="mt-1 block text-sm text-muted-foreground">{launch.detail}</span>
-                          </button>
-                        </li>
-                      ))}
+                      {launches.map((launch) => {
+                        const requiresSignIn = launch.ready && !isAuthenticated;
+                        const ariaLabel = requiresSignIn
+                          ? `Sign in to open ${launch.label}`
+                          : `Open ${launch.label}`;
+
+                        return (
+                          <li key={launch.id}>
+                            <button
+                              type="button"
+                              aria-label={ariaLabel}
+                              className="flex min-h-11 min-w-11 w-full flex-col rounded-lg bg-background p-3 text-left ring-1 ring-foreground/10 transition-colors hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                              onClick={() => {
+                                if (!launch.ready) {
+                                  setNotice(`${launch.label} is planned for later.`);
+                                  return;
+                                }
+                                if (requiresSignIn && onRequireSignIn) {
+                                  onRequireSignIn(resource.id, launch.id);
+                                  return;
+                                }
+                                onOpenLaunch(resource.id, launch.id);
+                              }}
+                            >
+                              <span className="flex w-full items-center justify-between gap-2">
+                                <span className="flex items-center gap-2 text-base font-medium text-foreground">
+                                  <AppIcon icon={launch.icon} />
+                                  {launch.label}
+                                </span>
+                                {launch.ready ? (
+                                  isAuthenticated ? (
+                                    <span
+                                      className="flex size-7 shrink-0 items-center justify-center text-muted-foreground"
+                                      aria-hidden="true"
+                                    >
+                                      <AppIcon icon="lucide:arrow-up-right" />
+                                    </span>
+                                  ) : (
+                                    <Badge variant="secondary" className="shrink-0 gap-1">
+                                      <AppIcon icon="lucide:lock" size={12} />
+                                      Sign in
+                                    </Badge>
+                                  )
+                                ) : (
+                                  <Badge variant="outline" className="shrink-0">
+                                    Coming soon
+                                  </Badge>
+                                )}
+                              </span>
+                              <span className="mt-1 block text-sm text-muted-foreground">{launch.detail}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
                     </ul>
                   ) : (
                     <p className="text-sm text-muted-foreground">
