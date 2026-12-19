@@ -1,7 +1,7 @@
 ---
-description: "Comprehensive Domain-Driven Design (DDD), strict typing, Pydantic v2, OpenAPI/Swagger, error handling, and testing standards for services/api"
-globs: ["services/api/**/*.py", "services/api/pyproject.toml"]
-alwaysApply: false
+trigger: glob
+globs: "**/services/api/**/*.py, **/services/api/pyproject.toml"
+description: "Comprehensive Domain-Driven Design (DDD), strict typing, Pydantic v2, OpenAPI/Swagger, error handling, and testing standards for services/api in Python/FastAPI"
 ---
 
 # 1. Tooling, Linting & Static Analysis
@@ -165,4 +165,7 @@ class SessionResponse(BaseModel):
             ]
         },
     )
-    id: UUID = Field(
+    id: UUID = Field(description="Unique session identifier")
+    title: str = Field(description="Display title for the session")
+    created_at: datetime = Field(description="Creation timestamp in UTC")
+```

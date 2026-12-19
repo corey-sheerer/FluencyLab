@@ -1,7 +1,7 @@
 ---
+trigger: glob
+globs: "**/apps/web/**/*.ts, **/apps/web/**/*.tsx, **/apps/web/**/*.css, **/apps/web/package.json, **/apps/web/components.json"
 description: "Hybrid DDD, shadcn/ui + Tailwind CSS v4 tokens, mobile-first reactivity, request-sheet retries, Zustand/TanStack Query separation, and high-signal Vitest standards for apps/web"
-globs: ["apps/web/**/*.ts", "apps/web/**/*.tsx", "apps/web/**/*.css", "apps/web/package.json", "apps/web/components.json"]
-alwaysApply: false
 ---
 
 # 1. Tooling, Vite & Quality Gates
@@ -97,7 +97,7 @@ Tests must protect real user workflows and state transitions—NEVER pad the rep
 - **Component Foundation:** Use `shadcn/ui` primitives (`new-york` style, React 19 compatible without `forwardRef`) installed into `src/components/ui/` alongside `lucide-react` icons and `sonner` for toasts. Add new primitives via `npx shadcn@latest add <component>` rather than building accessible dialogs, popovers, tabs, or progress bars from scratch.
 - **CSS-Native Theme Tokens (`src/index.css`):** Configure Tailwind CSS v4 via `@import "tailwindcss";` and define all brand colors (OKLCH), surface tokens, border radii, and font scales inside `@theme` / `:root` and `.dark` blocks—never use a legacy `tailwind.config.js` file.
 - **Semantic Token Enforcement:** NEVER hardcode hex colors or raw palette utilities (e.g., `bg-blue-500`, `text-slate-700`) inside domain components. Always use semantic tokens (`bg-background`, `bg-card`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-primary`) so light/dark modes and module themes switch cleanly.
-- **Domain Learning Widgets (`src/domains/<domain>/components/`):** Build interactive learning UI (3D flashcard flip containers, inline cloze-deletion inputs, mastery progress rings, audio playback bars) by composing `src/components/ui/` primitives with the `cn` utility (`import { cn } from "cn"` or `@/lib/utils`) and `motion` (`framer-motion`) for tactile feedback.
+- **Domain Learning Widgets (`src/domains/<domain>/components/`):** Build interactive learning UI (3D flashcard flip containers, inline cloze-deletion inputs, mastery progress rings, audio playback bars) by composing `src/components/ui/` primitives with the `cn` utility (`import { cn } from "@/lib/utils"`) and `motion` (`framer-motion`) for tactile feedback.
 - **Banned Styling Patterns:** NEVER install Ant Design, Material UI, or CSS-in-JS runtime libraries (`styled-components`, `@emotion/*`), and NEVER create per-component `.css` or `.module.css` files.
 
 ```css
@@ -182,3 +182,6 @@ export class ApiRequestError extends Error {
     this.title = payload.title;
     this.detail = payload.detail;
     this.fieldErrors = payload.errors ?? {};
+  }
+}
+```
