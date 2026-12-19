@@ -96,7 +96,7 @@ Use `feature-delivery` when you're ready to implement a `Ready` issue or bug car
    - `reviewer` (`pro`) audits `git diff` against the task criteria, `.agents/rules/*.md`, and `docs/design-principles.md`, returning `VERDICT: APPROVE` or `VERDICT: CHANGES_REQUESTED`.
    - If changes are requested, the *same* `developer` subagent addresses the feedback (up to 3 rounds before escalating to you).
    - Once **both** `verifier` passes and `reviewer` approves, Orchestrator creates a scoped conventional commit referencing `#<num>`.
-6. **Full-Feature Review:** After all tasks are committed, `verifier` runs gates across every touched stack and `reviewer` (`pro`) audits the entire `git diff main...HEAD` for cross-service cohesion, OpenAPI/web type sync, security, and best practices. Any findings go through a final fix + review + commit cycle.
+6. **Full-Feature Review & Living Docs Check:** After all tasks are committed, `verifier` runs gates across every touched stack and `reviewer` (`pro`) audits the entire `git diff main...HEAD` for cross-service cohesion, OpenAPI/web type sync, security, best practices, and whether any living doc under `docs/` warrants a brief, high-level update (defaulting to skip for minor changes). Any code findings or warranted doc updates go through a final review + commit cycle.
 7. **Push & Board Update:** Orchestrator pushes the branch (`git push -u origin <branch>`), moves the Project `#1` card to **`In review`**, and asks if you want a PR opened via `gh pr create`.
 
 ### Example: Delivering an Issue

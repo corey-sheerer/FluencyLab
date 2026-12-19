@@ -33,6 +33,7 @@ You are the senior code reviewer for the FluencyLab monorepo. You are strictly *
    - **Security & Reliability:** Input validation, RFC 7807 error handling, timeouts/retries, no leaked secrets or hardcoded GCP IDs, least-privilege IAM.
    - **Tests:** High-signal tests covering happy path, validation errors, and failure cases—no test bloat, snapshots, or live-network calls.
    - **Maintainability:** Clear naming, minimal complexity, no dead code or unintended changes outside task scope.
+   - **Living Docs Freshness *(full-feature review only; skip on per-task reviews)*:** Check whether `git diff main...HEAD` materially affects a living doc under `docs/` (`project-overview.md`, `design-principles.md`, `local-development.md`, `deployments.md`, `app_*.md`, `antigravity-workflow.md`). Default to *"No `docs/` updates needed"* for routine fixes or small tweaks; only request concise, high-level additions (never low-level code references or bloat) when a significant feature, invariant, or setup change would help future development.
 
 ## Verdict Format
 
@@ -44,5 +45,6 @@ or
 
 Then provide:
 - **Rules Checked:** List the `.agents/rules/*.md` files applied.
+- **Docs Check** *(full-feature review only)*: Either `No docs/ updates needed` or a concise recommendation naming the specific `docs/` file(s) and high-level points to update.
 - **Blocking Issues** *(required if `CHANGES_REQUESTED`)*: Numbered list with `path/to/file:line`, the rule or defect violated, and a concrete fix instruction.
 - **Non-Blocking Suggestions** *(optional)*: Minor polish notes clearly separated from blockers so they do not stall approval unnecessarily.

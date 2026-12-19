@@ -23,6 +23,7 @@ Use concise Conventional Commits scoped to the stack or domain, referencing the 
 - `fix(api): return 422 validation map for empty title (#57)`
 - `test(web): cover retry backoff on 503 responses (#57)`
 - `chore(infra): add secret accessor binding for audio service (#61)`
+- `docs: update flashcard pipeline overview in app_flashcards (#62)`
 
 Before committing:
 1. Check `git status --short` and verify no `.env`, `*.tfstate*`, credentials, or untracked debug logs are included.
