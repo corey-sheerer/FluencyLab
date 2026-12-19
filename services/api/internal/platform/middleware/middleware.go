@@ -5,6 +5,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -82,35 +85,68 @@ func EnableCORS(origins []string) func(http.Handler) http.Handler {
 	}
 }
 
+const defaultMaxVisitors = 10_000
+
+type bucket struct {
+	count int
+	reset time.Time
+}
+
+type rateLimitOptions struct {
+	now           func() time.Time
+	maxVisitors   int
+	sweepInterval time.Duration
+}
+
+type rateLimiter struct {
+	limit         int
+	window        time.Duration
+	now           func() time.Time
+	maxVisitors   int
+	sweepInterval time.Duration
+
+	mu            sync.Mutex
+	visitors      map[string]bucket
+	lastSweep     time.Time
+	earliestReset time.Time
+}
+
+func newRateLimiter(limit int, window time.Duration, opts rateLimitOptions) *rateLimiter {
+	if opts.now == nil {
+		opts.now = time.Now
+	}
+	if opts.maxVisitors <= 0 {
+		opts.maxVisitors = defaultMaxVisitors
+	}
+	if opts.sweepInterval <= 0 {
+		opts.sweepInterval = window
+	}
+	return &rateLimiter{
+		limit:         limit,
+		window:        window,
+		now:           opts.now,
+		maxVisitors:   opts.maxVisitors,
+		sweepInterval: opts.sweepInterval,
+		visitors:      make(map[string]bucket),
+	}
+}
+
 // RateLimit rejects clients that exceed limit requests inside window.
 func RateLimit(limit int, window time.Duration) func(http.Handler) http.Handler {
-	type bucket struct {
-		count int
-		reset time.Time
+	return newRateLimiter(limit, window, rateLimitOptions{}).handler()
+}
+
+func (rl *rateLimiter) handler() func(http.Handler) http.Handler {
+	if rl.limit <= 0 || rl.window <= 0 {
+		return func(next http.Handler) http.Handler {
+			return next
+		}
 	}
-	var (
-		mu       sync.Mutex
-		visitors = map[string]bucket{}
-	)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if limit <= 0 {
-				next.ServeHTTP(w, r)
-				return
-			}
-			host := clientHost(r.RemoteAddr)
-			now := time.Now()
-			mu.Lock()
-			state := visitors[host]
-			if now.After(state.reset) {
-				state = bucket{reset: now.Add(window)}
-			}
-			state.count++
-			visitors[host] = state
-			over := state.count > limit
-			mu.Unlock()
-			if over {
-				w.Header().Set("Retry-After", "1")
+			allowed, resetAt, now := rl.allow(clientIP(r))
+			if !allowed {
+				w.Header().Set("Retry-After", strconv.FormatInt(retryAfterSeconds(resetAt, now), 10))
 				httperr.WriteProblem(
 					w,
 					http.StatusTooManyRequests,
@@ -126,10 +162,107 @@ func RateLimit(limit int, window time.Duration) func(http.Handler) http.Handler 
 	}
 }
 
-func clientHost(remoteAddr string) string {
-	host, _, err := net.SplitHostPort(remoteAddr)
-	if err != nil {
-		return remoteAddr
+func (rl *rateLimiter) allow(ip string) (allowed bool, resetAt, now time.Time) {
+	now = rl.now()
+
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+
+	if rl.lastSweep.IsZero() {
+		rl.lastSweep = now
 	}
-	return host
+	swept := false
+	if now.Sub(rl.lastSweep) >= rl.sweepInterval {
+		rl.evictExpiredLocked(now)
+		swept = true
+	}
+
+	state, exists := rl.visitors[ip]
+	if !exists && len(rl.visitors) >= rl.maxVisitors {
+		if !swept && (rl.earliestReset.IsZero() || !now.Before(rl.earliestReset)) {
+			rl.evictExpiredLocked(now)
+		}
+		if len(rl.visitors) >= rl.maxVisitors {
+			resetAt = rl.earliestReset
+			if resetAt.IsZero() {
+				resetAt = now.Add(rl.window)
+			}
+			return false, resetAt, now
+		}
+	}
+
+	if !exists || !now.Before(state.reset) {
+		state = bucket{reset: now.Add(rl.window)}
+		if rl.earliestReset.IsZero() || state.reset.Before(rl.earliestReset) {
+			rl.earliestReset = state.reset
+		}
+	}
+	state.count++
+	rl.visitors[ip] = state
+
+	return state.count <= rl.limit, state.reset, now
+}
+
+func (rl *rateLimiter) evictExpiredLocked(now time.Time) {
+	var earliest time.Time
+	for key, b := range rl.visitors {
+		if !now.Before(b.reset) {
+			delete(rl.visitors, key)
+			continue
+		}
+		if earliest.IsZero() || b.reset.Before(earliest) {
+			earliest = b.reset
+		}
+	}
+	rl.lastSweep = now
+	rl.earliestReset = earliest
+}
+
+func retryAfterSeconds(reset, now time.Time) int64 {
+	remaining := reset.Sub(now)
+	if remaining <= time.Second {
+		return 1
+	}
+	seconds := int64(remaining / time.Second)
+	if remaining%time.Second != 0 {
+		seconds++
+	}
+	return seconds
+}
+
+// clientIP extracts the client IP appended by the outermost trusted proxy
+// (Cloud Run appends the real client IP as the rightmost X-Forwarded-For entry).
+func clientIP(r *http.Request) string {
+	values := r.Header.Values("X-Forwarded-For")
+	for i := len(values) - 1; i >= 0; i-- {
+		parts := strings.Split(values[i], ",")
+		for j := len(parts) - 1; j >= 0; j-- {
+			token := strings.TrimSpace(parts[j])
+			if token == "" {
+				continue
+			}
+			addr, err := netip.ParseAddr(token)
+			if err != nil {
+				return clientHost(r.RemoteAddr)
+			}
+			return addr.Unmap().String()
+		}
+	}
+	return clientHost(r.RemoteAddr)
+}
+
+func clientHost(remoteAddr string) string {
+	trimmed := strings.TrimSpace(remoteAddr)
+	host, _, err := net.SplitHostPort(trimmed)
+	if err != nil {
+		host = trimmed
+	}
+	host = strings.TrimSpace(host)
+	if addr, parseErr := netip.ParseAddr(host); parseErr == nil {
+		return addr.Unmap().String()
+	}
+	if host != "" {
+		return host
+	}
+	return trimmed
 }
