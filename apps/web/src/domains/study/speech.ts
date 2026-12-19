@@ -58,6 +58,7 @@ export interface SpeechListenHandlers {
   onDenied: () => void;
   onSilent: (info?: SpeechPassInfo) => void;
   onService: (microphones: readonly string[]) => void;
+  onSessionExpired?: () => void;
   onEnd: (info?: SpeechPassInfo) => void;
   onReady?: () => void;
   onLevel?: (level: number) => void;

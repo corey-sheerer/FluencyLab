@@ -27,4 +27,10 @@ export default tseslint.config(
       "react-refresh/only-export-components": "off",
     },
   },
+  {
+    files: ["src/domains/auth/authContext.tsx"],
+    rules: {
+      "react-refresh/only-export-components": ["error", { allowConstantExport: true, allowExportNames: ["useAuth"] }],
+    },
+  },
 );

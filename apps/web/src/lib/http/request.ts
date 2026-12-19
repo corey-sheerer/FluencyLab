@@ -7,6 +7,30 @@ const RETRY_BACKOFF_MS = [300, 900, 2100] as const;
 const MAX_ATTEMPTS = 3;
 export const DEFAULT_TIMEOUT_MS = 15_000;
 
+export interface GetAccessTokenOptions {
+  forceRefresh?: boolean;
+}
+
+export interface HttpAuthConfig {
+  getAccessToken?: (options?: GetAccessTokenOptions) => Promise<string | null> | string | null;
+  onUnauthorized?: () => void;
+}
+
+let authConfig: HttpAuthConfig = {};
+
+export function configureHttpAuth(config: HttpAuthConfig): () => void {
+  authConfig = config;
+  return () => {
+    if (authConfig === config) {
+      authConfig = {};
+    }
+  };
+}
+
+export function resetHttpAuth(): void {
+  authConfig = {};
+}
+
 export interface RequestOptions<TResponse> {
   method?: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
@@ -14,6 +38,9 @@ export interface RequestOptions<TResponse> {
   signal?: AbortSignal;
   idempotencyKey?: string;
   retry?: boolean;
+  skipAuth?: boolean;
+  getAccessToken?: HttpAuthConfig["getAccessToken"];
+  onUnauthorized?: HttpAuthConfig["onUnauthorized"];
   timeoutMs?: number;
   schema: ZodType<TResponse>;
   fetchImpl?: typeof fetch;
@@ -70,6 +97,18 @@ function resolveUrl(path: string): string {
   return `${base}${suffix}`;
 }
 
+function isFormData(body: unknown): body is FormData {
+  return typeof FormData !== "undefined" && body instanceof FormData;
+}
+
+function normalizeToken(token: string | null | undefined): string | null {
+  if (typeof token !== "string") {
+    return null;
+  }
+  const trimmed = token.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 function parseJson(text: string): unknown {
   if (text.trim().length === 0) {
     return null;
@@ -120,6 +159,37 @@ function networkError(error: TypeError): ApiRequestError {
   });
 }
 
+async function resolveInitialToken(
+  getAccessToken: HttpAuthConfig["getAccessToken"],
+): Promise<string | null> {
+  if (!getAccessToken) {
+    return null;
+  }
+  try {
+    return normalizeToken(await getAccessToken({ forceRefresh: false }));
+  } catch {
+    return null;
+  }
+}
+
+async function refreshAccessToken(
+  getAccessToken: HttpAuthConfig["getAccessToken"],
+  failedToken: string,
+): Promise<string | null> {
+  if (!getAccessToken) {
+    return null;
+  }
+  try {
+    const nextToken = normalizeToken(await getAccessToken({ forceRefresh: true }));
+    if (!nextToken || nextToken === failedToken) {
+      return null;
+    }
+    return nextToken;
+  } catch {
+    return null;
+  }
+}
+
 export async function request<TResponse>(
   path: string,
   options: RequestOptions<TResponse>,
@@ -130,34 +200,73 @@ export async function request<TResponse>(
   const fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const url = resolveUrl(path);
+  const getAccessToken = options.getAccessToken ?? authConfig.getAccessToken;
+  const onUnauthorized = options.onUnauthorized ?? authConfig.onUnauthorized;
 
   let lastError: ApiRequestError | null = null;
+  let attempt = 0;
+  let authRetryUsed = false;
+  let overrideToken: string | null = null;
 
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+  while (attempt < MAX_ATTEMPTS) {
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
     const headers = new Headers(options.headers);
     if (!headers.has("Accept")) {
       headers.set("Accept", "application/json");
     }
-    if (options.body !== undefined && !headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
+
+    let bodyPayload: BodyInit | undefined;
+    if (options.body !== undefined) {
+      if (isFormData(options.body)) {
+        bodyPayload = options.body;
+      } else {
+        if (!headers.has("Content-Type")) {
+          headers.set("Content-Type", "application/json");
+        }
+        bodyPayload = JSON.stringify(options.body);
+      }
     }
+
     if (options.idempotencyKey) {
       headers.set("Idempotency-Key", options.idempotencyKey);
+    }
+
+    let sentToken: string | null = null;
+    if (!options.skipAuth && !headers.has("Authorization")) {
+      sentToken = overrideToken ?? (await resolveInitialToken(getAccessToken));
+      if (sentToken) {
+        headers.set("Authorization", `Bearer ${sentToken}`);
+      }
     }
 
     try {
       const response = await fetchImpl(url, {
         method,
         headers,
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        body: bodyPayload,
         signal,
       });
       const body = parseJson(await response.text());
 
       if (!response.ok) {
         const error = errorFromResponse(response.status, response.statusText, body);
+
+        if (response.status === 401) {
+          if (!authRetryUsed && !options.skipAuth && sentToken !== null && getAccessToken) {
+            authRetryUsed = true;
+            const refreshed = await refreshAccessToken(getAccessToken, sentToken);
+            if (refreshed) {
+              overrideToken = refreshed;
+              continue;
+            }
+          }
+          if (!options.skipAuth) {
+            onUnauthorized?.();
+          }
+          throw error;
+        }
+
         const canTryAgain =
           attempt + 1 < MAX_ATTEMPTS &&
           isTransientStatus(response.status) &&
@@ -165,6 +274,7 @@ export async function request<TResponse>(
         if (canTryAgain) {
           lastError = error;
           await sleep(delayForAttempt(attempt, random, response));
+          attempt += 1;
           continue;
         }
         throw error;
@@ -193,6 +303,7 @@ export async function request<TResponse>(
       if (error instanceof TypeError && attempt + 1 < MAX_ATTEMPTS && mayRetryMethod(method, options)) {
         lastError = networkError(error);
         await sleep(delayForAttempt(attempt, random, new Response(null, { status: 503 })));
+        attempt += 1;
         continue;
       }
       if (error instanceof TypeError) {
