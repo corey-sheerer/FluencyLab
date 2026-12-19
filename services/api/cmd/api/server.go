@@ -13,14 +13,18 @@ import (
 
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/catalog"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/speech"
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/users"
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/auth"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/config"
 )
 
 type application struct {
-	config  config.Config
-	logger  *slog.Logger
-	catalog *catalog.Handler
-	speech  *speech.Handler
+	config       config.Config
+	logger       *slog.Logger
+	verifier     auth.TokenVerifier
+	catalog      *catalog.Handler
+	usersHandler *users.Handler
+	speech       *speech.Handler
 }
 
 func (app *application) serve() error {
@@ -46,6 +50,7 @@ func (app *application) serve() error {
 
 	app.logger.Info("api listening",
 		"addr", server.Addr,
+		"auth_mode", authMode(app.config),
 		"firestore_mode", app.config.FirestoreMode(),
 		"firestore_database", app.config.FirestoreDatabaseID,
 	)

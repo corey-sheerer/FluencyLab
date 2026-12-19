@@ -3,7 +3,10 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
+
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/auth"
 )
 
 // MemoryRepository is an in-memory Repository for tests and local fakes.
@@ -23,6 +26,9 @@ func NewMemoryRepository() *MemoryRepository {
 
 // ListModules returns top-level modules filtered by the non-empty arguments.
 func (r *MemoryRepository) ListModules(_ context.Context, visibility, language string) ([]Module, error) {
+	if visibility == string(VisibilityPersonal) {
+		return []Module{}, nil
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -55,8 +61,61 @@ func (r *MemoryRepository) GetModule(_ context.Context, moduleID string) (Module
 	return cloneModule(module), nil
 }
 
+// ListPersonalModules returns personal modules owned by ownerUserID, optionally filtered by language.
+func (r *MemoryRepository) ListPersonalModules(ctx context.Context, ownerUserID string, language string) ([]Module, error) {
+	if err := auth.ValidateUserID(ownerUserID); err != nil {
+		return nil, fmt.Errorf("catalog.MemoryRepository.ListPersonalModules: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("catalog.MemoryRepository.ListPersonalModules: %w", err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	prefix := userModulesPath(ownerUserID) + "/"
+	modules := make([]Module, 0)
+	for path, module := range r.modules {
+		if !strings.HasPrefix(path, prefix) {
+			continue
+		}
+		if module.OwnerUserID == nil || *module.OwnerUserID != ownerUserID {
+			continue
+		}
+		if language != "" && module.Language != language {
+			continue
+		}
+		modules = append(modules, cloneModule(module))
+	}
+	sortModules(modules)
+	return modules, nil
+}
+
+// GetPersonalModule returns one personal module owned by ownerUserID.
+func (r *MemoryRepository) GetPersonalModule(ctx context.Context, ownerUserID string, moduleID string) (Module, error) {
+	if err := auth.ValidateUserID(ownerUserID); err != nil {
+		return Module{}, fmt.Errorf("catalog.MemoryRepository.GetPersonalModule: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return Module{}, fmt.Errorf("catalog.MemoryRepository.GetPersonalModule: %w", err)
+	}
+	if moduleID == "" || strings.Contains(moduleID, "/") {
+		return Module{}, ErrRecordNotFound
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	module, ok := r.modules[userModulesPath(ownerUserID)+"/"+moduleID]
+	if !ok || module.OwnerUserID == nil || *module.OwnerUserID != ownerUserID {
+		return Module{}, ErrRecordNotFound
+	}
+	return cloneModule(module), nil
+}
+
 // ListResources returns top-level resources filtered by the non-empty arguments.
 func (r *MemoryRepository) ListResources(_ context.Context, visibility, resourceType, language string) ([]Resource, error) {
+	if visibility == string(VisibilityPersonal) {
+		return []Resource{}, nil
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -78,6 +137,59 @@ func (r *MemoryRepository) ListResources(_ context.Context, visibility, resource
 	}
 	sortResources(resources)
 	return resources, nil
+}
+
+// ListPersonalResources returns personal resources owned by ownerUserID, optionally filtered by type and language.
+func (r *MemoryRepository) ListPersonalResources(ctx context.Context, ownerUserID string, resourceType ResourceType, language string) ([]Resource, error) {
+	if err := auth.ValidateUserID(ownerUserID); err != nil {
+		return nil, fmt.Errorf("catalog.MemoryRepository.ListPersonalResources: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("catalog.MemoryRepository.ListPersonalResources: %w", err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	prefix := userResourcesPath(ownerUserID) + "/"
+	resources := make([]Resource, 0)
+	for path, resource := range r.resources {
+		if !strings.HasPrefix(path, prefix) {
+			continue
+		}
+		if resource.OwnerUserID == nil || *resource.OwnerUserID != ownerUserID {
+			continue
+		}
+		if resourceType != "" && resource.ResourceType != resourceType {
+			continue
+		}
+		if language != "" && resource.Language != language {
+			continue
+		}
+		resources = append(resources, cloneResource(resource))
+	}
+	sortResources(resources)
+	return resources, nil
+}
+
+// GetPersonalResource returns one personal resource owned by ownerUserID.
+func (r *MemoryRepository) GetPersonalResource(ctx context.Context, ownerUserID string, resourceID string) (Resource, error) {
+	if err := auth.ValidateUserID(ownerUserID); err != nil {
+		return Resource{}, fmt.Errorf("catalog.MemoryRepository.GetPersonalResource: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return Resource{}, fmt.Errorf("catalog.MemoryRepository.GetPersonalResource: %w", err)
+	}
+	if resourceID == "" || strings.Contains(resourceID, "/") {
+		return Resource{}, ErrRecordNotFound
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	resource, ok := r.resources[userResourcesPath(ownerUserID)+"/"+resourceID]
+	if !ok || resource.OwnerUserID == nil || *resource.OwnerUserID != ownerUserID {
+		return Resource{}, ErrRecordNotFound
+	}
+	return cloneResource(resource), nil
 }
 
 // ListResourcesByOwner returns personal and global resources with the given owner.

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/auth"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/httperr"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/jsonutil"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/middleware"
@@ -14,13 +15,20 @@ const speechRatePerMinute = 60
 func (app *application) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", app.health)
-	app.catalog.Register(mux)
 
-	speechMux := http.NewServeMux()
-	app.speech.Register(speechMux)
+	optionalAuth := auth.OptionalAuth(app.verifier, app.logger)
+	requireAuth := auth.RequireAuth(app.verifier, app.logger)
+
+	mux.Handle("GET /v1/modules", optionalAuth(http.HandlerFunc(app.catalog.ListModules)))
+	mux.Handle("GET /v1/modules/{module_id}", optionalAuth(http.HandlerFunc(app.catalog.GetModule)))
+	mux.Handle("GET /v1/me", requireAuth(http.HandlerFunc(app.usersHandler.GetMe)))
+	mux.Handle("GET /v1/resources", requireAuth(http.HandlerFunc(app.catalog.ListResources)))
+	mux.Handle("GET /v1/resources/{resource_id}", requireAuth(http.HandlerFunc(app.catalog.GetResource)))
+
+	speechLimiter := middleware.RateLimitByKey(speechRatePerMinute, time.Minute, authUserKey)
 	mux.Handle(
 		"POST /v1/speech/transcribe",
-		middleware.RateLimit(speechRatePerMinute, time.Minute)(speechMux),
+		requireAuth(speechLimiter(http.HandlerFunc(app.speech.Transcribe))),
 	)
 
 	var handler http.Handler = mux
@@ -29,6 +37,14 @@ func (app *application) routes() http.Handler {
 	handler = middleware.LogRequest(app.logger)(handler)
 	handler = middleware.RecoverPanic(handler)
 	return handler
+}
+
+func authUserKey(r *http.Request) string {
+	principal, ok := auth.PrincipalFromContext(r.Context())
+	if !ok {
+		return ""
+	}
+	return principal.UID
 }
 
 func (app *application) health(w http.ResponseWriter, r *http.Request) {

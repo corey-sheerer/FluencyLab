@@ -143,6 +143,8 @@ func (f Frequency) Valid() bool {
 var (
 	// ErrRecordNotFound is returned when a module or resource id is absent.
 	ErrRecordNotFound = errors.New("record not found")
+	// ErrUnauthorized is returned when an unauthenticated caller requests protected catalog data.
+	ErrUnauthorized = errors.New("unauthorized")
 
 	permissiveIconPattern  = regexp.MustCompile(`^(lucide|tabler|fluent-emoji-flat|noto|phosphor):[a-z0-9-]+$`)
 	slugPattern            = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
