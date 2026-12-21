@@ -276,6 +276,114 @@ func (r *FirestoreRepository) UpsertModule(ctx context.Context, module Module) e
 	return nil
 }
 
+// CreatePersonalModule creates a new personal module document, returning ErrConflict if it already exists.
+func (r *FirestoreRepository) CreatePersonalModule(ctx context.Context, module Module) error {
+	if module.Visibility != VisibilityPersonal {
+		return fmt.Errorf("catalog.FirestoreRepository.CreatePersonalModule: personal module must have personal visibility")
+	}
+	if !validCatalogDocID(module.ID) {
+		return fmt.Errorf("catalog.FirestoreRepository.CreatePersonalModule: invalid module id")
+	}
+	path, err := moduleDocPath(module)
+	if err != nil {
+		return fmt.Errorf("catalog.FirestoreRepository.CreatePersonalModule: %w", err)
+	}
+	if module.Resources == nil {
+		module.Resources = []ResourceRef{}
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+
+	if _, err := r.client.Doc(path).Create(ctx, module); err != nil {
+		if status.Code(err) == codes.AlreadyExists {
+			return fmt.Errorf("catalog.FirestoreRepository.CreatePersonalModule: %w", ErrConflict)
+		}
+		return fmt.Errorf("catalog.FirestoreRepository.CreatePersonalModule: %w", err)
+	}
+	return nil
+}
+
+// UpdatePersonalModule atomically reads, transforms, and persists one personal module owned by ownerUserID.
+func (r *FirestoreRepository) UpdatePersonalModule(
+	ctx context.Context,
+	ownerUserID string,
+	moduleID string,
+	update func(Module) (Module, error),
+) (Module, error) {
+	if err := auth.ValidateUserID(ownerUserID); err != nil {
+		return Module{}, fmt.Errorf("catalog.FirestoreRepository.UpdatePersonalModule: %w", err)
+	}
+	if !validCatalogDocID(moduleID) {
+		return Module{}, ErrRecordNotFound
+	}
+	if update == nil {
+		return Module{}, fmt.Errorf("catalog.FirestoreRepository.UpdatePersonalModule: update callback is required")
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+
+	personalRef := r.client.Doc(userModulesPath(ownerUserID) + "/" + moduleID)
+	globalRef := r.client.Doc(globalDocPath(modulesCollection, moduleID))
+
+	var updated Module
+	err := r.client.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
+		doc, err := tx.Get(personalRef)
+		if err != nil {
+			if status.Code(err) != codes.NotFound {
+				return err
+			}
+			globalDoc, gErr := tx.Get(globalRef)
+			if gErr == nil {
+				var globalMod Module
+				if decodeErr := globalDoc.DataTo(&globalMod); decodeErr != nil {
+					return decodeErr
+				}
+				if globalMod.Visibility == VisibilityGlobal {
+					return ErrForbidden
+				}
+				return ErrRecordNotFound
+			}
+			if status.Code(gErr) == codes.NotFound {
+				return ErrRecordNotFound
+			}
+			return gErr
+		}
+
+		var existing Module
+		if err := doc.DataTo(&existing); err != nil {
+			return err
+		}
+		if existing.Visibility != VisibilityPersonal || existing.OwnerUserID == nil || *existing.OwnerUserID != ownerUserID {
+			return ErrRecordNotFound
+		}
+		if existing.Resources == nil {
+			existing.Resources = []ResourceRef{}
+		}
+
+		next, err := update(existing)
+		if err != nil {
+			return err
+		}
+		if next.ID != moduleID || next.Visibility != VisibilityPersonal || next.OwnerUserID == nil || *next.OwnerUserID != ownerUserID {
+			return fmt.Errorf("update mutated module identity or ownership")
+		}
+		if next.Resources == nil {
+			next.Resources = []ResourceRef{}
+		}
+		if err := tx.Set(personalRef, next); err != nil {
+			return err
+		}
+		updated = next
+		return nil
+	})
+	if err != nil {
+		return Module{}, fmt.Errorf("catalog.FirestoreRepository.UpdatePersonalModule: %w", err)
+	}
+	return updated, nil
+}
+
 // DeleteModule removes one module document.
 func (r *FirestoreRepository) DeleteModule(ctx context.Context, moduleID string) error {
 	return r.deleteDoc(ctx, modulesCollection, moduleID, "catalog.FirestoreRepository.DeleteModule")

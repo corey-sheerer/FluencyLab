@@ -1,8 +1,15 @@
 import type { components } from "@/api/schema";
 import { z } from "zod";
 
-const cefrLevelSchema = z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]);
+export const cefrLevelSchema = z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]);
+export type CEFRLevel = z.infer<typeof cefrLevelSchema>;
+
 const resourceTypeSchema = z.enum(["vocabulary", "song", "recipe", "story", "lesson", "exercise_set"]);
+const moduleVisualIconSchema = z
+  .string()
+  .regex(/^(lucide|tabler|fluent-emoji-flat|noto|phosphor):[a-z0-9-]+$/);
+const moduleLanguageSchema = z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/);
+const moduleResourceIdSchema = z.string().regex(/^[A-Z]+-[0-9A-F]{16}$/);
 
 const resourceRefSchema = z.object({
   id: z.string(),
@@ -27,6 +34,30 @@ export const moduleSchema = z.object({
 }) satisfies z.ZodType<components["schemas"]["Module"]>;
 
 export const moduleListSchema = z.array(moduleSchema);
+
+export const createModuleRequestSchema = z.object({
+  title: z.string().trim().min(1).max(80),
+  description: z.string().trim().min(1).max(280),
+  language: moduleLanguageSchema,
+  cefr_level: cefrLevelSchema.nullable().optional(),
+  visual_icon: moduleVisualIconSchema,
+  resource_ids: z.array(moduleResourceIdSchema).max(50).optional(),
+}) satisfies z.ZodType<components["schemas"]["CreateModuleRequest"]>;
+
+export const updateModuleRequestSchema = z
+  .object({
+    title: z.string().trim().min(1).max(80).optional(),
+    description: z.string().trim().min(1).max(280).optional(),
+    cefr_level: cefrLevelSchema.nullable().optional(),
+    visual_icon: moduleVisualIconSchema.optional(),
+    resource_ids: z.array(moduleResourceIdSchema).max(50).optional(),
+  })
+  .refine((value) => Object.values(value).some((field) => field !== undefined), {
+    error: "At least one field must be updated.",
+  }) satisfies z.ZodType<components["schemas"]["UpdateModuleRequest"]>;
+
+export type CreateModuleInput = z.infer<typeof createModuleRequestSchema>;
+export type UpdateModuleInput = z.infer<typeof updateModuleRequestSchema>;
 
 const seedExampleSchema = z.object({
   target: z.string(),

@@ -147,8 +147,9 @@ func TestOpenAPIAuthSecurityContract(t *testing.T) {
 	}
 	var spec struct {
 		Paths map[string]struct {
-			Get  *operationSpec `json:"get"`
-			Post *operationSpec `json:"post"`
+			Get   *operationSpec `json:"get"`
+			Post  *operationSpec `json:"post"`
+			Patch *operationSpec `json:"patch"`
 		} `json:"paths"`
 		Components struct {
 			SecuritySchemes map[string]struct {
@@ -216,12 +217,28 @@ func TestOpenAPIAuthSecurityContract(t *testing.T) {
 			wantStatuses:     []string{"200", "401"},
 		},
 		{
+			name:             "createModule requires bearerAuth",
+			method:           http.MethodPost,
+			path:             "/v1/modules",
+			wantOperationID:  "createModule",
+			wantSecurityMode: "required",
+			wantStatuses:     []string{"201", "400", "401", "413", "422", "500"},
+		},
+		{
 			name:             "getModule has optional bearerAuth",
 			method:           http.MethodGet,
 			path:             "/v1/modules/{module_id}",
 			wantOperationID:  "getModule",
 			wantSecurityMode: "optional",
 			wantStatuses:     []string{"200", "401"},
+		},
+		{
+			name:             "updateModule requires bearerAuth",
+			method:           http.MethodPatch,
+			path:             "/v1/modules/{module_id}",
+			wantOperationID:  "updateModule",
+			wantSecurityMode: "required",
+			wantStatuses:     []string{"200", "400", "401", "403", "404", "413", "422", "500"},
 		},
 		{
 			name:             "listResources requires bearerAuth",
@@ -262,6 +279,8 @@ func TestOpenAPIAuthSecurityContract(t *testing.T) {
 				op = pathItem.Get
 			case http.MethodPost:
 				op = pathItem.Post
+			case http.MethodPatch:
+				op = pathItem.Patch
 			}
 			if op == nil {
 				t.Fatalf("%s %s missing from openapi.json", tt.method, tt.path)
@@ -350,21 +369,38 @@ func TestRouteCORSPreflightWithAuthorization(t *testing.T) {
 	t.Parallel()
 
 	env := newTestRoutesEnv(t)
-	for _, path := range []string{"/v1/me", "/v1/modules", "/v1/resources", "/v1/speech/transcribe"} {
-		t.Run(path, func(t *testing.T) {
+	tests := []struct {
+		name          string
+		path          string
+		requestMethod string
+	}{
+		{name: "/v1/me", path: "/v1/me"},
+		{name: "/v1/modules", path: "/v1/modules"},
+		{name: "PATCH /v1/modules/{module_id}", path: "/v1/modules/MOD-1111111111111111", requestMethod: http.MethodPatch},
+		{name: "/v1/resources", path: "/v1/resources"},
+		{name: "/v1/speech/transcribe", path: "/v1/speech/transcribe"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			req := httptest.NewRequest(http.MethodOptions, path, nil)
+			req := httptest.NewRequest(http.MethodOptions, tc.path, nil)
 			req.Header.Set("Origin", "http://localhost:5173")
 			req.Header.Set("Authorization", "Bearer invalid-should-not-block-preflight")
 			req.Header.Set("Access-Control-Request-Headers", "Authorization, Content-Type")
+			if tc.requestMethod != "" {
+				req.Header.Set("Access-Control-Request-Method", tc.requestMethod)
+			}
 			rec := httptest.NewRecorder()
 			env.handler.ServeHTTP(rec, req)
 
 			if rec.Code != http.StatusNoContent {
-				t.Fatalf("OPTIONS %s status = %d, want 204", path, rec.Code)
+				t.Fatalf("OPTIONS %s status = %d, want 204", tc.path, rec.Code)
 			}
 			if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
 				t.Fatalf("Access-Control-Allow-Origin = %q", got)
+			}
+			if tc.requestMethod != "" && !strings.Contains(rec.Header().Get("Access-Control-Allow-Methods"), tc.requestMethod) {
+				t.Fatalf("Access-Control-Allow-Methods = %q, want %s", rec.Header().Get("Access-Control-Allow-Methods"), tc.requestMethod)
 			}
 			if !strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "Authorization") {
 				t.Fatalf("Access-Control-Allow-Headers = %q, want Authorization", rec.Header().Get("Access-Control-Allow-Headers"))
@@ -390,6 +426,8 @@ func TestRouteUnauthenticatedResponses(t *testing.T) {
 		{name: "getResource", method: http.MethodGet, path: "/v1/resources/VOCAB-8DFE31A04C92B7E1"},
 		{name: "transcribeSpeech", method: http.MethodPost, path: "/v1/speech/transcribe", body: speechBody},
 		{name: "listPersonalModules", method: http.MethodGet, path: "/v1/modules?visibility=personal"},
+		{name: "createModule", method: http.MethodPost, path: "/v1/modules", body: `{"title":"Travel","description":"Airport and hotel basics"}`},
+		{name: "updateModule", method: http.MethodPatch, path: "/v1/modules/MOD-1111111111111111", body: `{"title":"Updated"}`},
 	}
 
 	for _, tt := range tests {
@@ -525,6 +563,72 @@ func TestRouteCrossUserPersonalCatalogReturns404(t *testing.T) {
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("cross-user GET %s status = %d, body = %s", path, rec.Code, rec.Body.String())
 		}
+	}
+}
+
+func TestRoutePersonalModuleWriteIsolation(t *testing.T) {
+	t.Parallel()
+
+	env := newTestRoutesEnv(t)
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	globalMod := sampleRouteModule("MOD-GLOBAL1111111111", catalog.VisibilityGlobal, nil, now)
+	if err := env.catalogRepo.UpsertModule(t.Context(), globalMod); err != nil {
+		t.Fatal(err)
+	}
+
+	// Owner creates a personal module via POST /v1/modules with CORS origin.
+	createReq := httptest.NewRequest(http.MethodPost, "/v1/modules", strings.NewReader(`{"title":"Viajes","description":"Travel phrases"}`))
+	createReq.Header.Set("Origin", "http://localhost:5173")
+	createReq.Header.Set("Authorization", "Bearer token-user-1")
+	createReq.Header.Set("Content-Type", "application/json")
+	createRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(createRec, createReq)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /v1/modules status = %d, want 201, body = %s", createRec.Code, createRec.Body.String())
+	}
+	if got := createRec.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
+		t.Fatalf("Access-Control-Allow-Origin = %q, want http://localhost:5173", got)
+	}
+	var created catalog.Module
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.ID == "" || created.Visibility != catalog.VisibilityPersonal || created.OwnerUserID == nil || *created.OwnerUserID != "user-1" {
+		t.Fatalf("created module = %#v", created)
+	}
+
+	// Owner can PATCH their own personal module.
+	patchOwnReq := httptest.NewRequest(http.MethodPatch, "/v1/modules/"+created.ID, strings.NewReader(`{"title":"Viajes en España"}`))
+	patchOwnReq.Header.Set("Origin", "http://localhost:5173")
+	patchOwnReq.Header.Set("Authorization", "Bearer token-user-1")
+	patchOwnReq.Header.Set("Content-Type", "application/json")
+	patchOwnRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(patchOwnRec, patchOwnReq)
+	if patchOwnRec.Code != http.StatusOK {
+		t.Fatalf("owner PATCH status = %d, want 200, body = %s", patchOwnRec.Code, patchOwnRec.Body.String())
+	}
+	if got := patchOwnRec.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
+		t.Fatalf("Access-Control-Allow-Origin = %q, want http://localhost:5173", got)
+	}
+
+	// Another authenticated user gets 404 on PATCH to user-1's personal module.
+	patchOtherReq := httptest.NewRequest(http.MethodPatch, "/v1/modules/"+created.ID, strings.NewReader(`{"title":"Hijack"}`))
+	patchOtherReq.Header.Set("Authorization", "Bearer token-user-2")
+	patchOtherReq.Header.Set("Content-Type", "application/json")
+	patchOtherRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(patchOtherRec, patchOtherReq)
+	if patchOtherRec.Code != http.StatusNotFound {
+		t.Fatalf("cross-user PATCH status = %d, want 404, body = %s", patchOtherRec.Code, patchOtherRec.Body.String())
+	}
+
+	// Authenticated user gets 403 on PATCH to a global module.
+	patchGlobalReq := httptest.NewRequest(http.MethodPatch, "/v1/modules/"+globalMod.ID, strings.NewReader(`{"title":"Mutate Global"}`))
+	patchGlobalReq.Header.Set("Authorization", "Bearer token-user-1")
+	patchGlobalReq.Header.Set("Content-Type", "application/json")
+	patchGlobalRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(patchGlobalRec, patchGlobalReq)
+	if patchGlobalRec.Code != http.StatusForbidden {
+		t.Fatalf("global PATCH status = %d, want 403, body = %s", patchGlobalRec.Code, patchGlobalRec.Body.String())
 	}
 }
 

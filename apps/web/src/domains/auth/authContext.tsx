@@ -100,11 +100,13 @@ export function AuthProvider({ adapter, children }: AuthProviderProps) {
       prevUidRef.current = nextUid;
       userRef.current = nextUser;
 
-      if (prevUid !== undefined && prevUid !== null) {
-        if (nextUid === null) {
-          evictUserScopedQueries(queryClient);
-        } else if (prevUid !== nextUid) {
+      if (prevUid !== undefined) {
+        if (prevUid !== null && nextUid !== null && prevUid !== nextUid) {
           queryClient.clear();
+        } else if (prevUid !== nextUid) {
+          // Evict user-scoped caches both on sign-out and on sign-in (so stale
+          // anonymous 404s for private modules do not persist after signing in).
+          evictUserScopedQueries(queryClient);
         }
       }
 

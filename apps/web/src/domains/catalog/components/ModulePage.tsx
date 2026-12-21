@@ -36,6 +36,16 @@ export function ModulePage({
         <p className="max-w-xl text-base text-muted-foreground">{module.description}</p>
         <div className="flex flex-wrap items-center gap-1">
           {module.cefr_level ? <Badge>{module.cefr_level}</Badge> : null}
+          {module.curation_status === "private" ? (
+            <Badge
+              variant="outline"
+              className="gap-1"
+              aria-label="Personal, only visible to you"
+            >
+              <AppIcon icon="lucide:lock" size={12} />
+              Personal
+            </Badge>
+          ) : null}
           <Badge variant="secondary">{resourceCount === 1 ? "1 resource" : `${resourceCount} resources`}</Badge>
         </div>
       </section>

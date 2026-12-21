@@ -195,7 +195,11 @@ func (m mismatchedOwnerRepo) ListPersonalModules(context.Context, string, string
 func (m mismatchedOwnerRepo) GetPersonalModule(context.Context, string, string) (Module, error) {
 	return m.mod, nil
 }
-func (m mismatchedOwnerRepo) UpsertModule(context.Context, Module) error { return nil }
+func (m mismatchedOwnerRepo) CreatePersonalModule(context.Context, Module) error { return nil }
+func (m mismatchedOwnerRepo) UpsertModule(context.Context, Module) error         { return nil }
+func (m mismatchedOwnerRepo) UpdatePersonalModule(context.Context, string, string, func(Module) (Module, error)) (Module, error) {
+	return m.mod, nil
+}
 func (m mismatchedOwnerRepo) DeleteModule(context.Context, string) error { return nil }
 func (m mismatchedOwnerRepo) ListResources(context.Context, string, string, string) ([]Resource, error) {
 	return nil, nil
@@ -299,4 +303,369 @@ func jsonContainsKey(encoded []byte, key string) bool {
 		return false
 	}
 	return walk(body)
+}
+
+func TestServiceCreatePersonalModule(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	repo := NewMemoryRepository()
+	fixedNow := time.Date(2026, 12, 21, 15, 30, 0, 0, time.UTC)
+	fixedID := "MOD-CAFEBABE12345678"
+
+	user1 := "user-1"
+	user2 := "user-2"
+
+	globalRes := sampleResource()
+	globalRes.ID = "VOCAB-1111111111111111"
+	globalRes.Title = "Global Fork Vocab"
+	personalRes := personalResourceFor(user1, "SONG-2222222222222222", "es", fixedNow)
+	personalRes.ResourceType = ResourceTypeSong
+	personalRes.Title = "Personal Oaxaca Song"
+	otherRes := personalResourceFor(user2, "VOCAB-3333333333333333", "es", fixedNow)
+	otherRes.Title = "Secret Other User Resource"
+
+	for _, res := range []Resource{globalRes, personalRes, otherRes} {
+		if err := repo.UpsertResource(ctx, res); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	service := NewService(
+		repo,
+		WithClock(func() time.Time { return fixedNow }),
+		WithIDGenerator(func() (string, error) { return fixedID, nil }),
+	)
+
+	t.Run("unauthorized caller rejected", func(t *testing.T) {
+		t.Parallel()
+		for _, badUser := range []string{"", "../bad"} {
+			if _, err := service.CreatePersonalModule(ctx, badUser, CreateModuleRequest{
+				Title:       Optional[string]{Set: true, Value: "Test"},
+				Description: Optional[string]{Set: true, Value: "Desc"},
+			}); !errors.Is(err, ErrUnauthorized) {
+				t.Fatalf("caller=%q CreatePersonalModule err = %v, want ErrUnauthorized", badUser, err)
+			}
+		}
+	})
+
+	t.Run("defaults and server-enforced fields", func(t *testing.T) {
+		t.Parallel()
+		localRepo := NewMemoryRepository()
+		localSvc := NewService(
+			localRepo,
+			WithClock(func() time.Time { return fixedNow }),
+			WithIDGenerator(func() (string, error) { return fixedID, nil }),
+		)
+		mod, err := localSvc.CreatePersonalModule(ctx, user1, CreateModuleRequest{
+			Title:       Optional[string]{Set: true, Value: "  Comida de Oaxaca — ¡Qué rico!  "},
+			Description: Optional[string]{Set: true, Value: "  Aprende comida tradicional.  "},
+		})
+		if err != nil {
+			t.Fatalf("CreatePersonalModule() error = %v", err)
+		}
+		if mod.ID != fixedID {
+			t.Fatalf("ID = %q, want %q", mod.ID, fixedID)
+		}
+		if mod.Slug != "comida-de-oaxaca-que-rico" {
+			t.Fatalf("Slug = %q, want comida-de-oaxaca-que-rico", mod.Slug)
+		}
+		if mod.Language != "es" || mod.VisualIcon != IconSlug("lucide:book-open") {
+			t.Fatalf("defaults = (%q, %q)", mod.Language, mod.VisualIcon)
+		}
+		if mod.SchemaVersion != SchemaVersionV1 || mod.Visibility != VisibilityPersonal || mod.CurationStatus != CurationPrivate {
+			t.Fatalf("enforced metadata = %#v", mod.Envelope)
+		}
+		if mod.OwnerUserID == nil || *mod.OwnerUserID != user1 || mod.CEFRLevel != nil || !mod.UpdatedAt.Equal(fixedNow) {
+			t.Fatalf("owner/level/time = %#v", mod.Envelope)
+		}
+		if mod.Resources == nil || len(mod.Resources) != 0 {
+			t.Fatalf("Resources = %#v, want non-nil empty slice", mod.Resources)
+		}
+		stored, err := localSvc.GetModule(ctx, user1, fixedID)
+		if err != nil || stored.ID != fixedID {
+			t.Fatalf("GetModule() = (%v, %v)", stored.ID, err)
+		}
+	})
+
+	t.Run("attaches global and caller personal resources in requested order", func(t *testing.T) {
+		t.Parallel()
+		mod, err := service.CreatePersonalModule(ctx, user1, CreateModuleRequest{
+			Title:       Optional[string]{Set: true, Value: "My Custom Mix"},
+			Description: Optional[string]{Set: true, Value: "Mixed resources"},
+			Language:    Optional[string]{Set: true, Value: "es-MX"},
+			CEFRLevel:   Optional[string]{Set: true, Value: "B1"},
+			VisualIcon:  Optional[string]{Set: true, Value: "lucide:utensils"},
+			ResourceIDs: Optional[[]string]{Set: true, Value: []string{personalRes.ID, globalRes.ID}},
+		})
+		if err != nil {
+			t.Fatalf("CreatePersonalModule() error = %v", err)
+		}
+		if mod.CEFRLevel == nil || *mod.CEFRLevel != CEFRLevel("B1") {
+			t.Fatalf("CEFRLevel = %v, want B1", mod.CEFRLevel)
+		}
+		if len(mod.Resources) != 2 {
+			t.Fatalf("len(Resources) = %d, want 2", len(mod.Resources))
+		}
+		if mod.Resources[0] != (ResourceRef{ID: personalRes.ID, ResourceType: ResourceTypeSong, Title: personalRes.Title}) {
+			t.Fatalf("Resources[0] = %#v", mod.Resources[0])
+		}
+		if mod.Resources[1] != (ResourceRef{ID: globalRes.ID, ResourceType: ResourceTypeVocabulary, Title: globalRes.Title}) {
+			t.Fatalf("Resources[1] = %#v", mod.Resources[1])
+		}
+	})
+
+	t.Run("missing and cross-user resource produce identical validation error", func(t *testing.T) {
+		t.Parallel()
+		missingID := "VOCAB-9999999999999999"
+
+		_, errMissing := service.CreatePersonalModule(ctx, user1, CreateModuleRequest{
+			Title:       Optional[string]{Set: true, Value: "Test"},
+			Description: Optional[string]{Set: true, Value: "Test"},
+			ResourceIDs: Optional[[]string]{Set: true, Value: []string{missingID}},
+		})
+		_, errOther := service.CreatePersonalModule(ctx, user1, CreateModuleRequest{
+			Title:       Optional[string]{Set: true, Value: "Test"},
+			Description: Optional[string]{Set: true, Value: "Test"},
+			ResourceIDs: Optional[[]string]{Set: true, Value: []string{otherRes.ID}},
+		})
+
+		var vMissing, vOther *ValidationError
+		if !errors.As(errMissing, &vMissing) || !errors.As(errOther, &vOther) {
+			t.Fatalf("errors = (%v, %v), want *ValidationError", errMissing, errOther)
+		}
+		if vMissing.Fields["resource_ids[0]"] == "" || vMissing.Fields["resource_ids[0]"] != vOther.Fields["resource_ids[0]"] {
+			t.Fatalf("existence leak: missing=%#v other=%#v", vMissing.Fields, vOther.Fields)
+		}
+	})
+
+	t.Run("combines field errors and inaccessible resource errors in one pass", func(t *testing.T) {
+		t.Parallel()
+		_, err := service.CreatePersonalModule(ctx, user1, CreateModuleRequest{
+			Title:       Optional[string]{Set: true, Value: ""},
+			Description: Optional[string]{Set: true, Value: "Valid desc"},
+			ResourceIDs: Optional[[]string]{Set: true, Value: []string{otherRes.ID}},
+		})
+		var vErr *ValidationError
+		if !errors.As(err, &vErr) {
+			t.Fatalf("err = %v, want *ValidationError", err)
+		}
+		if vErr.Fields["title"] == "" || vErr.Fields["resource_ids[0]"] == "" {
+			t.Fatalf("expected combined fields, got %#v", vErr.Fields)
+		}
+	})
+
+	t.Run("colliding id returns ErrConflict and leaves existing module intact", func(t *testing.T) {
+		t.Parallel()
+		localRepo := NewMemoryRepository()
+		localSvc := NewService(
+			localRepo,
+			WithClock(func() time.Time { return fixedNow }),
+			WithIDGenerator(func() (string, error) { return fixedID, nil }),
+		)
+		first, err := localSvc.CreatePersonalModule(ctx, user1, CreateModuleRequest{
+			Title:       Optional[string]{Set: true, Value: "Original Module"},
+			Description: Optional[string]{Set: true, Value: "Original description"},
+		})
+		if err != nil {
+			t.Fatalf("first CreatePersonalModule() error = %v", err)
+		}
+
+		_, err = localSvc.CreatePersonalModule(ctx, user1, CreateModuleRequest{
+			Title:       Optional[string]{Set: true, Value: "Colliding Module"},
+			Description: Optional[string]{Set: true, Value: "Should fail"},
+		})
+		if !errors.Is(err, ErrConflict) {
+			t.Fatalf("colliding CreatePersonalModule() err = %v, want ErrConflict", err)
+		}
+		stored, err := localSvc.GetModule(ctx, user1, first.ID)
+		if err != nil || stored.Title != "Original Module" {
+			t.Fatalf("stored after conflict = (%#v, %v)", stored.Title, err)
+		}
+	})
+
+	t.Run("id generator error propagates", func(t *testing.T) {
+		t.Parallel()
+		genErr := errors.New("entropy exhausted")
+		localSvc := NewService(
+			NewMemoryRepository(),
+			WithIDGenerator(func() (string, error) { return "", genErr }),
+		)
+		_, err := localSvc.CreatePersonalModule(ctx, user1, CreateModuleRequest{
+			Title:       Optional[string]{Set: true, Value: "Test"},
+			Description: Optional[string]{Set: true, Value: "Desc"},
+		})
+		if !errors.Is(err, genErr) {
+			t.Fatalf("CreatePersonalModule() err = %v, want genErr", err)
+		}
+	})
+}
+
+func TestServiceUpdatePersonalModule(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	repo := NewMemoryRepository()
+	createdAt := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	updatedAt := time.Date(2026, 12, 21, 18, 0, 0, 0, time.UTC)
+
+	user1 := "user-1"
+	user2 := "user-2"
+
+	globalMod := sampleModule()
+	globalRes := sampleResource()
+	globalRes.ID = "VOCAB-1111111111111111"
+	globalRes.Title = "Global Dining"
+	personalRes := personalResourceFor(user1, "SONG-2222222222222222", "es", createdAt)
+	personalRes.ResourceType = ResourceTypeSong
+	personalRes.Title = "My Song"
+	otherRes := personalResourceFor(user2, "VOCAB-3333333333333333", "es", createdAt)
+
+	for _, res := range []Resource{globalRes, personalRes, otherRes} {
+		if err := repo.UpsertResource(ctx, res); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	b1 := CEFRLevel("B1")
+	personalMod := personalModuleFor(user1, "MOD-1111111111111111", "fr", createdAt)
+	personalMod.Slug = "initial-slug"
+	personalMod.Title = "Initial Title"
+	personalMod.Description = "Initial Description"
+	personalMod.CEFRLevel = &b1
+	personalMod.VisualIcon = IconSlug("lucide:book-open")
+	personalMod.Resources = []ResourceRef{{ID: globalRes.ID, ResourceType: globalRes.ResourceType, Title: globalRes.Title}}
+
+	otherMod := personalModuleFor(user2, "MOD-2222222222222222", "es", createdAt)
+
+	for _, mod := range []Module{globalMod, personalMod, otherMod} {
+		if err := repo.UpsertModule(ctx, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	currentTime := updatedAt
+	service := NewService(
+		repo,
+		WithClock(func() time.Time { return currentTime }),
+	)
+
+	t.Run("partial update preserves slug and immutable fields", func(t *testing.T) {
+		got, err := service.UpdatePersonalModule(ctx, user1, personalMod.ID, UpdateModuleRequest{
+			Title:       Optional[string]{Set: true, Value: "Renamed French Pack"},
+			VisualIcon:  Optional[string]{Set: true, Value: "lucide:sparkles"},
+			ResourceIDs: Optional[[]string]{Set: true, Value: []string{personalRes.ID, globalRes.ID}},
+		})
+		if err != nil {
+			t.Fatalf("UpdatePersonalModule() error = %v", err)
+		}
+		if got.Title != "Renamed French Pack" {
+			t.Fatalf("Title = %q", got.Title)
+		}
+		if got.Slug != "initial-slug" {
+			t.Fatalf("Slug mutated = %q, want initial-slug", got.Slug)
+		}
+		if got.Language != "fr" || got.SchemaVersion != SchemaVersionV1 || got.Visibility != VisibilityPersonal || got.CurationStatus != CurationPrivate {
+			t.Fatalf("immutable metadata mutated = %#v", got.Envelope)
+		}
+		if got.Description != "Initial Description" {
+			t.Fatalf("omitted description changed = %q", got.Description)
+		}
+		if got.CEFRLevel == nil || *got.CEFRLevel != b1 {
+			t.Fatalf("omitted CEFRLevel changed = %v", got.CEFRLevel)
+		}
+		if !got.UpdatedAt.Equal(updatedAt) {
+			t.Fatalf("UpdatedAt = %v, want %v", got.UpdatedAt, updatedAt)
+		}
+		if len(got.Resources) != 2 || got.Resources[0].ID != personalRes.ID || got.Resources[1].ID != globalRes.ID {
+			t.Fatalf("Resources = %#v", got.Resources)
+		}
+	})
+
+	t.Run("cefr_level explicit null clears level and empty resource_ids clears refs", func(t *testing.T) {
+		got, err := service.UpdatePersonalModule(ctx, user1, personalMod.ID, UpdateModuleRequest{
+			CEFRLevel:   Optional[string]{Set: true, Null: true},
+			ResourceIDs: Optional[[]string]{Set: true, Value: []string{}},
+		})
+		if err != nil {
+			t.Fatalf("UpdatePersonalModule() error = %v", err)
+		}
+		if got.CEFRLevel != nil {
+			t.Fatalf("CEFRLevel = %v, want nil", got.CEFRLevel)
+		}
+		if got.Resources == nil || len(got.Resources) != 0 {
+			t.Fatalf("Resources = %#v, want non-nil empty slice", got.Resources)
+		}
+	})
+
+	t.Run("empty body rejected with validation error", func(t *testing.T) {
+		_, err := service.UpdatePersonalModule(ctx, user1, personalMod.ID, UpdateModuleRequest{})
+		var vErr *ValidationError
+		if !errors.As(err, &vErr) || vErr.Fields["body"] == "" {
+			t.Fatalf("err = %v, want ValidationError on body", err)
+		}
+	})
+
+	t.Run("global module returns ErrForbidden without probing resources", func(t *testing.T) {
+		_, err := service.UpdatePersonalModule(ctx, user1, globalMod.ID, UpdateModuleRequest{
+			ResourceIDs: Optional[[]string]{Set: true, Value: []string{otherRes.ID}},
+		})
+		if !errors.Is(err, ErrForbidden) {
+			t.Fatalf("global update err = %v, want ErrForbidden", err)
+		}
+	})
+
+	t.Run("cross-user missing and path traversal return ErrRecordNotFound", func(t *testing.T) {
+		for _, id := range []string{otherMod.ID, "MOD-9999999999999999", "../bad", ".", "..", ""} {
+			if _, err := service.UpdatePersonalModule(ctx, user1, id, UpdateModuleRequest{
+				Title: Optional[string]{Set: true, Value: "Nope"},
+			}); !errors.Is(err, ErrRecordNotFound) {
+				t.Fatalf("id=%q UpdatePersonalModule err = %v, want ErrRecordNotFound", id, err)
+			}
+		}
+	})
+
+	t.Run("inaccessible resource_id fails validation without mutating stored record", func(t *testing.T) {
+		before, err := service.GetModule(ctx, user1, personalMod.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = service.UpdatePersonalModule(ctx, user1, personalMod.ID, UpdateModuleRequest{
+			Title:       Optional[string]{Set: true, Value: "Should Not Apply"},
+			ResourceIDs: Optional[[]string]{Set: true, Value: []string{otherRes.ID}},
+		})
+		var vErr *ValidationError
+		if !errors.As(err, &vErr) || vErr.Fields["resource_ids[0]"] == "" {
+			t.Fatalf("err = %v, want ValidationError on resource_ids[0]", err)
+		}
+		after, err := service.GetModule(ctx, user1, personalMod.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after.Title != before.Title || len(after.Resources) != len(before.Resources) {
+			t.Fatalf("stored module mutated on validation failure: before=%#v after=%#v", before, after)
+		}
+	})
+
+	t.Run("unauthorized caller rejected", func(t *testing.T) {
+		for _, badUser := range []string{"", "../bad"} {
+			if _, err := service.UpdatePersonalModule(ctx, badUser, personalMod.ID, UpdateModuleRequest{
+				Title: Optional[string]{Set: true, Value: "Nope"},
+			}); !errors.Is(err, ErrUnauthorized) {
+				t.Fatalf("caller=%q UpdatePersonalModule err = %v, want ErrUnauthorized", badUser, err)
+			}
+		}
+	})
+
+	t.Run("mismatched owner from repo rejected", func(t *testing.T) {
+		other := "user-2"
+		mismatched := NewService(mismatchedOwnerRepo{
+			mod: personalModuleFor(other, "MOD-3333333333333333", "es", createdAt),
+		})
+		if _, err := mismatched.UpdatePersonalModule(ctx, user1, "MOD-3333333333333333", UpdateModuleRequest{
+			Title: Optional[string]{Set: true, Value: "Nope"},
+		}); !errors.Is(err, ErrRecordNotFound) {
+			t.Fatalf("mismatched owner err = %v, want ErrRecordNotFound", err)
+		}
+	})
 }

@@ -145,6 +145,10 @@ var (
 	ErrRecordNotFound = errors.New("record not found")
 	// ErrUnauthorized is returned when an unauthenticated caller requests protected catalog data.
 	ErrUnauthorized = errors.New("unauthorized")
+	// ErrForbidden is returned when a caller attempts to modify a catalog record they cannot mutate.
+	ErrForbidden = errors.New("forbidden")
+	// ErrConflict is returned when creating a catalog record with an ID that already exists.
+	ErrConflict = errors.New("record already exists")
 
 	permissiveIconPattern  = regexp.MustCompile(`^(lucide|tabler|fluent-emoji-flat|noto|phosphor):[a-z0-9-]+$`)
 	slugPattern            = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)

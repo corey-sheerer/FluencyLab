@@ -241,6 +241,88 @@ func (r *MemoryRepository) UpsertModule(_ context.Context, module Module) error 
 	return nil
 }
 
+// CreatePersonalModule creates a new personal module document, returning ErrConflict if it already exists.
+func (r *MemoryRepository) CreatePersonalModule(ctx context.Context, module Module) error {
+	if module.Visibility != VisibilityPersonal {
+		return fmt.Errorf("catalog.MemoryRepository.CreatePersonalModule: personal module must have personal visibility")
+	}
+	if !validCatalogDocID(module.ID) {
+		return fmt.Errorf("catalog.MemoryRepository.CreatePersonalModule: invalid module id")
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("catalog.MemoryRepository.CreatePersonalModule: %w", err)
+	}
+	path, err := moduleDocPath(module)
+	if err != nil {
+		return fmt.Errorf("catalog.MemoryRepository.CreatePersonalModule: %w", err)
+	}
+	if module.Resources == nil {
+		module.Resources = []ResourceRef{}
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, exists := r.modules[path]; exists {
+		return fmt.Errorf("catalog.MemoryRepository.CreatePersonalModule: %w", ErrConflict)
+	}
+	r.modules[path] = cloneModule(module)
+	return nil
+}
+
+// UpdatePersonalModule atomically reads, transforms, and persists one personal module owned by ownerUserID.
+func (r *MemoryRepository) UpdatePersonalModule(
+	ctx context.Context,
+	ownerUserID string,
+	moduleID string,
+	update func(Module) (Module, error),
+) (Module, error) {
+	if err := auth.ValidateUserID(ownerUserID); err != nil {
+		return Module{}, fmt.Errorf("catalog.MemoryRepository.UpdatePersonalModule: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return Module{}, fmt.Errorf("catalog.MemoryRepository.UpdatePersonalModule: %w", err)
+	}
+	if !validCatalogDocID(moduleID) {
+		return Module{}, ErrRecordNotFound
+	}
+	if update == nil {
+		return Module{}, fmt.Errorf("catalog.MemoryRepository.UpdatePersonalModule: update callback is required")
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	personalPath := userModulesPath(ownerUserID) + "/" + moduleID
+	existing, ok := r.modules[personalPath]
+	if !ok {
+		global, gOk := r.modules[globalDocPath(modulesCollection, moduleID)]
+		if gOk && global.Visibility == VisibilityGlobal {
+			return Module{}, ErrForbidden
+		}
+		return Module{}, ErrRecordNotFound
+	}
+	if existing.Visibility != VisibilityPersonal || existing.OwnerUserID == nil || *existing.OwnerUserID != ownerUserID {
+		return Module{}, ErrRecordNotFound
+	}
+
+	seed := cloneModule(existing)
+	if seed.Resources == nil {
+		seed.Resources = []ResourceRef{}
+	}
+	updated, err := update(seed)
+	if err != nil {
+		return Module{}, fmt.Errorf("catalog.MemoryRepository.UpdatePersonalModule: %w", err)
+	}
+	if updated.ID != moduleID || updated.Visibility != VisibilityPersonal || updated.OwnerUserID == nil || *updated.OwnerUserID != ownerUserID {
+		return Module{}, fmt.Errorf("catalog.MemoryRepository.UpdatePersonalModule: update mutated module identity or ownership")
+	}
+	if updated.Resources == nil {
+		updated.Resources = []ResourceRef{}
+	}
+	r.modules[personalPath] = cloneModule(updated)
+	return cloneModule(updated), nil
+}
+
 // UpsertResource stores resource by id.
 func (r *MemoryRepository) UpsertResource(_ context.Context, resource Resource) error {
 	path, err := resourceDocPath(resource)
@@ -278,7 +360,11 @@ func (r *MemoryRepository) DeleteResource(_ context.Context, resourceID string) 
 }
 
 func cloneModule(module Module) Module {
-	module.Resources = append([]ResourceRef(nil), module.Resources...)
+	if module.Resources != nil {
+		cloned := make([]ResourceRef, len(module.Resources))
+		copy(cloned, module.Resources)
+		module.Resources = cloned
+	}
 	if module.OwnerUserID != nil {
 		owner := *module.OwnerUserID
 		module.OwnerUserID = &owner

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -396,6 +397,360 @@ func TestCatalogHandlerAuthAndPersonalIsolation(t *testing.T) {
 	}
 }
 
+func TestCreateModuleHandler(t *testing.T) {
+	t.Parallel()
+
+	fixedNow := time.Date(2026, 12, 20, 15, 30, 0, 0, time.UTC)
+	newHandler := func(t *testing.T) (http.Handler, *MemoryRepository) {
+		t.Helper()
+		repo := NewMemoryRepository()
+		if err := repo.UpsertModule(t.Context(), sampleModule()); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.UpsertResource(t.Context(), sampleResource()); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.UpsertResource(t.Context(), personalResourceFor("user-1", "VOCAB-1111111111111111", "es", fixedNow)); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.UpsertResource(t.Context(), personalResourceFor("user-2", "VOCAB-2222222222222222", "es", fixedNow)); err != nil {
+			t.Fatal(err)
+		}
+		svc := NewService(
+			repo,
+			WithClock(func() time.Time { return fixedNow }),
+			WithIDGenerator(func() (string, error) { return "MOD-AABBCCDDEEFF0011", nil }),
+		)
+		mux := http.NewServeMux()
+		NewHandler(svc).Register(mux)
+		return mux, repo
+	}
+
+	t.Run("happy path with defaults and empty resources array", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		resp := serveJSONAs(mux, http.MethodPost, "/v1/modules", "user-1", `{"title":"Comida de Oaxaca — ¡Qué rico!","description":"Regional dishes and market phrases."}`)
+		if resp.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201, body = %s", resp.Code, resp.Body.String())
+		}
+		if got := resp.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
+			t.Fatalf("Content-Type = %q", got)
+		}
+		if got := resp.Header().Get("Location"); got != "/v1/modules/MOD-AABBCCDDEEFF0011" {
+			t.Fatalf("Location = %q", got)
+		}
+
+		var raw map[string]any
+		if err := json.Unmarshal(resp.Body.Bytes(), &raw); err != nil {
+			t.Fatal(err)
+		}
+		resourcesField, hasResources := raw["resources"]
+		resourcesSlice, isSlice := resourcesField.([]any)
+		if !hasResources || !isSlice || len(resourcesSlice) != 0 {
+			t.Fatalf("raw resources = %#v, want non-null empty JSON array []", resourcesField)
+		}
+
+		var mod Module
+		if err := json.Unmarshal(resp.Body.Bytes(), &mod); err != nil {
+			t.Fatal(err)
+		}
+		if mod.SchemaVersion != SchemaVersionV1 ||
+			mod.ID != "MOD-AABBCCDDEEFF0011" ||
+			mod.Visibility != VisibilityPersonal ||
+			mod.OwnerUserID == nil || *mod.OwnerUserID != "user-1" ||
+			mod.CurationStatus != CurationPrivate ||
+			mod.Language != "es" ||
+			mod.VisualIcon != IconSlug("lucide:book-open") ||
+			mod.Slug != "comida-de-oaxaca-que-rico" ||
+			!mod.UpdatedAt.Equal(fixedNow) {
+			t.Fatalf("created module = %#v", mod)
+		}
+	})
+
+	t.Run("happy path with explicit fields and mixed global/owned resources", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		body := `{"title":"Kitchen Prep","description":"Verbs and tools","language":"es-419","cefr_level":"B1","visual_icon":"tabler:chef-hat","resource_ids":["VOCAB-8DFE31A04C92B7E1","VOCAB-1111111111111111"]}`
+		resp := serveJSONAs(mux, http.MethodPost, "/v1/modules", "user-1", body)
+		if resp.Code != http.StatusCreated {
+			t.Fatalf("status = %d, body = %s", resp.Code, resp.Body.String())
+		}
+		var mod Module
+		if err := json.Unmarshal(resp.Body.Bytes(), &mod); err != nil {
+			t.Fatal(err)
+		}
+		if mod.Language != "es-419" || mod.CEFRLevel == nil || *mod.CEFRLevel != "B1" || mod.VisualIcon != "tabler:chef-hat" || len(mod.Resources) != 2 {
+			t.Fatalf("created module = %#v", mod)
+		}
+	})
+
+	t.Run("unauthenticated returns 401 with WWW-Authenticate", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		resp := serveJSON(mux, http.MethodPost, "/v1/modules", `{"title":"A","description":"B"}`)
+		assertProblem(t, resp, http.StatusUnauthorized, "unauthorized")
+		if resp.Header().Get("WWW-Authenticate") == "" {
+			t.Fatal("missing WWW-Authenticate header")
+		}
+	})
+
+	t.Run("bad request cases return 400", func(t *testing.T) {
+		t.Parallel()
+		tests := []struct {
+			name string
+			body string
+		}{
+			{name: "unknown visibility field", body: `{"title":"A","description":"B","visibility":"global"}`},
+			{name: "unknown slug field", body: `{"title":"A","description":"B","slug":"custom"}`},
+			{name: "wrong json type", body: `{"title":123,"description":"B"}`},
+			{name: "malformed json", body: `{"title":`},
+			{name: "trailing json value", body: `{"title":"A","description":"B"}{}`},
+			{name: "empty body", body: ``},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+				mux, _ := newHandler(t)
+				resp := serveJSONAs(mux, http.MethodPost, "/v1/modules", "user-1", tt.body)
+				assertProblem(t, resp, http.StatusBadRequest, "bad_request")
+			})
+		}
+	})
+
+	t.Run("oversized body returns 413", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		oversized := `{"title":"A","description":"` + strings.Repeat("a", int(maxModuleWriteBytes)+128) + `"}`
+		resp := serveJSONAs(mux, http.MethodPost, "/v1/modules", "user-1", oversized)
+		assertProblem(t, resp, http.StatusRequestEntityTooLarge, "payload_too_large")
+	})
+
+	t.Run("validation failures return 422 with field error map", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		body := `{"title":"   ","description":"` + strings.Repeat("x", 281) + `","visual_icon":"twemoji:pot","cefr_level":"Z9","resource_ids":["bad-id"]}`
+		resp := serveJSONAs(mux, http.MethodPost, "/v1/modules", "user-1", body)
+		assertProblem(t, resp, http.StatusUnprocessableEntity, "validation_error")
+
+		var problem struct {
+			Errors map[string]string `json:"errors"`
+		}
+		if err := json.Unmarshal(resp.Body.Bytes(), &problem); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"title", "description", "visual_icon", "cefr_level", "resource_ids[0]"} {
+			if problem.Errors[key] == "" {
+				t.Fatalf("missing validation error for %q in %#v", key, problem.Errors)
+			}
+		}
+	})
+
+	t.Run("inaccessible resource_ids returns 422 with field error", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		body := `{"title":"My Module","description":"Valid description","resource_ids":["VOCAB-2222222222222222"]}`
+		resp := serveJSONAs(mux, http.MethodPost, "/v1/modules", "user-1", body)
+		assertProblem(t, resp, http.StatusUnprocessableEntity, "validation_error")
+
+		var problem struct {
+			Errors map[string]string `json:"errors"`
+		}
+		if err := json.Unmarshal(resp.Body.Bytes(), &problem); err != nil {
+			t.Fatal(err)
+		}
+		if problem.Errors["resource_ids[0]"] == "" {
+			t.Fatalf("missing validation error for resource_ids[0] in %#v", problem.Errors)
+		}
+	})
+
+	t.Run("unexpected conflict error maps to generic 500", func(t *testing.T) {
+		t.Parallel()
+		repo := NewMemoryRepository()
+		if err := repo.UpsertModule(t.Context(), personalModuleFor("user-1", "MOD-1111111111111111", "es", fixedNow)); err != nil {
+			t.Fatal(err)
+		}
+		svc := NewService(
+			repo,
+			WithClock(func() time.Time { return fixedNow }),
+			WithIDGenerator(func() (string, error) { return "MOD-1111111111111111", nil }),
+		)
+		mux := http.NewServeMux()
+		NewHandler(svc).Register(mux)
+
+		resp := serveJSONAs(mux, http.MethodPost, "/v1/modules", "user-1", `{"title":"New","description":"Desc"}`)
+		assertProblem(t, resp, http.StatusInternalServerError, "internal_error")
+		if strings.Contains(resp.Body.String(), "already exists") {
+			t.Fatalf("500 response leaked internal error: %s", resp.Body.String())
+		}
+	})
+}
+
+func TestUpdateModuleHandler(t *testing.T) {
+	t.Parallel()
+
+	initialNow := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	updateNow := time.Date(2026, 12, 20, 16, 0, 0, 0, time.UTC)
+
+	newHandler := func(t *testing.T) (http.Handler, *MemoryRepository) {
+		t.Helper()
+		repo := NewMemoryRepository()
+		if err := repo.UpsertModule(t.Context(), sampleModule()); err != nil {
+			t.Fatal(err)
+		}
+		mod1 := personalModuleFor("user-1", "MOD-1111111111111111", "es", initialNow)
+		b1 := CEFRLevel("B1")
+		mod1.CEFRLevel = &b1
+		mod1.Resources = []ResourceRef{{
+			ID:           "VOCAB-8DFE31A04C92B7E1",
+			ResourceType: ResourceTypeVocabulary,
+			Title:        "Cooking & Kitchen Vocabulary",
+		}}
+		if err := repo.UpsertModule(t.Context(), mod1); err != nil {
+			t.Fatal(err)
+		}
+		mod2 := personalModuleFor("user-2", "MOD-2222222222222222", "es", initialNow)
+		if err := repo.UpsertModule(t.Context(), mod2); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.UpsertResource(t.Context(), sampleResource()); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.UpsertResource(t.Context(), personalResourceFor("user-1", "VOCAB-1111111111111111", "es", initialNow)); err != nil {
+			t.Fatal(err)
+		}
+		svc := NewService(repo, WithClock(func() time.Time { return updateNow }))
+		mux := http.NewServeMux()
+		NewHandler(svc).Register(mux)
+		return mux, repo
+	}
+
+	t.Run("happy path preserves omitted cefr_level and keeps slug immutable", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		resp := serveJSONAs(mux, http.MethodPatch, "/v1/modules/MOD-1111111111111111", "user-1", `{"title":"Updated Title","visual_icon":"tabler:flame"}`)
+		if resp.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", resp.Code, resp.Body.String())
+		}
+		var mod Module
+		if err := json.Unmarshal(resp.Body.Bytes(), &mod); err != nil {
+			t.Fatal(err)
+		}
+		if mod.Title != "Updated Title" ||
+			mod.VisualIcon != "tabler:flame" ||
+			mod.Slug != "spanish-cooking" ||
+			mod.CEFRLevel == nil || *mod.CEFRLevel != "B1" ||
+			len(mod.Resources) != 1 ||
+			!mod.UpdatedAt.Equal(updateNow) {
+			t.Fatalf("updated module = %#v", mod)
+		}
+	})
+
+	t.Run("cefr_level null clears and resource_ids empty array clears", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		resp := serveJSONAs(mux, http.MethodPatch, "/v1/modules/MOD-1111111111111111", "user-1", `{"cefr_level":null,"resource_ids":[]}`)
+		if resp.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", resp.Code, resp.Body.String())
+		}
+		var raw map[string]any
+		if err := json.Unmarshal(resp.Body.Bytes(), &raw); err != nil {
+			t.Fatal(err)
+		}
+		resourcesField, isSlice := raw["resources"].([]any)
+		if !isSlice || len(resourcesField) != 0 {
+			t.Fatalf("resources = %#v, want empty JSON array []", raw["resources"])
+		}
+		if raw["cefr_level"] != nil {
+			t.Fatalf("cefr_level = %#v, want null", raw["cefr_level"])
+		}
+	})
+
+	t.Run("empty object returns 422", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		resp := serveJSONAs(mux, http.MethodPatch, "/v1/modules/MOD-1111111111111111", "user-1", `{}`)
+		assertProblem(t, resp, http.StatusUnprocessableEntity, "validation_error")
+	})
+
+	t.Run("explicit null on non-nullable fields returns 422", func(t *testing.T) {
+		t.Parallel()
+		tests := []struct {
+			name  string
+			body  string
+			field string
+		}{
+			{name: "title null", body: `{"title":null}`, field: "title"},
+			{name: "description null", body: `{"description":null}`, field: "description"},
+			{name: "visual_icon null", body: `{"visual_icon":null}`, field: "visual_icon"},
+			{name: "resource_ids null", body: `{"resource_ids":null}`, field: "resource_ids"},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+				mux, _ := newHandler(t)
+				resp := serveJSONAs(mux, http.MethodPatch, "/v1/modules/MOD-1111111111111111", "user-1", tt.body)
+				assertProblem(t, resp, http.StatusUnprocessableEntity, "validation_error")
+				var problem struct {
+					Errors map[string]string `json:"errors"`
+				}
+				if err := json.Unmarshal(resp.Body.Bytes(), &problem); err != nil {
+					t.Fatal(err)
+				}
+				if problem.Errors[tt.field] == "" {
+					t.Fatalf("errors = %#v, want key %q", problem.Errors, tt.field)
+				}
+			})
+		}
+	})
+
+	t.Run("unknown fields return 400", func(t *testing.T) {
+		t.Parallel()
+		for _, body := range []string{
+			`{"slug":"new-slug"}`,
+			`{"language":"fr"}`,
+			`{"visibility":"global"}`,
+		} {
+			mux, _ := newHandler(t)
+			resp := serveJSONAs(mux, http.MethodPatch, "/v1/modules/MOD-1111111111111111", "user-1", body)
+			assertProblem(t, resp, http.StatusBadRequest, "bad_request")
+		}
+	})
+
+	t.Run("oversized body returns 413", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		oversized := `{"description":"` + strings.Repeat("a", int(maxModuleWriteBytes)+128) + `"}`
+		resp := serveJSONAs(mux, http.MethodPatch, "/v1/modules/MOD-1111111111111111", "user-1", oversized)
+		assertProblem(t, resp, http.StatusRequestEntityTooLarge, "payload_too_large")
+	})
+
+	t.Run("global module returns 403", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		resp := serveJSONAs(mux, http.MethodPatch, "/v1/modules/MOD-A17C4E90B2D86F31", "user-1", `{"title":"Attempt"}`)
+		assertProblem(t, resp, http.StatusForbidden, "forbidden")
+	})
+
+	t.Run("missing or other users personal module returns 404", func(t *testing.T) {
+		t.Parallel()
+		for _, id := range []string{"MOD-9999999999999999", "MOD-2222222222222222"} {
+			mux, _ := newHandler(t)
+			resp := serveJSONAs(mux, http.MethodPatch, "/v1/modules/"+id, "user-1", `{"title":"Attempt"}`)
+			assertProblem(t, resp, http.StatusNotFound, "not_found")
+		}
+	})
+
+	t.Run("unauthenticated returns 401 with WWW-Authenticate", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		resp := serveJSON(mux, http.MethodPatch, "/v1/modules/MOD-1111111111111111", `{"title":"Attempt"}`)
+		assertProblem(t, resp, http.StatusUnauthorized, "unauthorized")
+		if resp.Header().Get("WWW-Authenticate") == "" {
+			t.Fatal("missing WWW-Authenticate header")
+		}
+	})
+}
+
 func newTestHandler(t *testing.T) http.Handler {
 	t.Helper()
 	repo := NewMemoryRepository()
@@ -420,6 +775,23 @@ func serve(handler http.Handler, method, target string) *httptest.ResponseRecord
 
 func serveAs(handler http.Handler, method, target, userID string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, target, nil)
+	request = request.WithContext(auth.WithPrincipal(request.Context(), auth.Principal{UID: userID}))
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func serveJSON(handler http.Handler, method, target, body string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, target, strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func serveJSONAs(handler http.Handler, method, target, userID, body string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, target, strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
 	request = request.WithContext(auth.WithPrincipal(request.Context(), auth.Principal{UID: userID}))
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
