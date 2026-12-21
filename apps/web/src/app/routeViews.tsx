@@ -2,6 +2,7 @@ import { Outlet, useNavigate, useParams, useRouterState, useSearch } from "@tans
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { CREATE_RESOURCE_OPTIONS } from "@/app/createResourceOptions";
 import { studyTools } from "@/app/studyTools";
 import { studySensesFromVocabulary, studySubtopicsFromVocabulary } from "@/app/toStudySenses";
 import { AppShell, type AppView } from "@/components/layout/AppShell";
@@ -15,6 +16,8 @@ import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
 import { ModulePage } from "@/domains/catalog/components/ModulePage";
 import { useGlobalModules } from "@/domains/catalog/useModules";
 import { useVocabularyResource } from "@/domains/catalog/useVocabularyResource";
+import { CreatePage } from "@/domains/create/components/CreatePage";
+import { parseCreateSearch } from "@/domains/create/createSearch";
 import { HomePage } from "@/domains/home/HomePage";
 import { ApiRequestError } from "@/lib/http/errors";
 
@@ -224,9 +227,50 @@ export function StudyRoute() {
   );
 }
 
+export function CreateRoute() {
+  const rawSearch = useSearch({ strict: false });
+  const search = parseCreateSearch({ ...rawSearch });
+  const navigate = useNavigate();
+  const modulesQuery = useGlobalModules();
+
+  const matchedModule = search.module
+    ? modulesQuery.data?.find((item) => item.id === search.module)
+    : undefined;
+  const moduleContext = search.module
+    ? matchedModule
+      ? { id: search.module, title: matchedModule.title }
+      : { id: search.module }
+    : null;
+
+  return (
+    <CreatePage
+      activeTab={search.tab}
+      onTabChange={(tab) => {
+        void navigate({
+          to: "/create",
+          search: search.module ? { tab, module: search.module } : { tab },
+          replace: true,
+        });
+      }}
+      resourceOptions={CREATE_RESOURCE_OPTIONS}
+      moduleContext={moduleContext}
+      onClearModuleContext={() => {
+        void navigate({
+          to: "/create",
+          search: { tab: search.tab },
+          replace: true,
+        });
+      }}
+    />
+  );
+}
+
 function shellView(pathname: string): AppView {
   if (pathname.startsWith("/services")) {
     return "services";
+  }
+  if (pathname.startsWith("/create")) {
+    return "create";
   }
   if (pathname.startsWith("/catalog") || pathname.startsWith("/modules/") || pathname.startsWith("/resources/")) {
     return "catalog";

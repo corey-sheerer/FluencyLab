@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
@@ -255,17 +255,26 @@ describe("App navigation & auth flows", () => {
     expect(await screen.findByText("Cooking & Kitchen")).toBeInTheDocument();
     expect(screen.queryByRole("searchbox", { name: "Search modules" })).not.toBeInTheDocument();
 
+    const nav = screen.getByRole("navigation", { name: "Primary" });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("aria-label")),
+    ).toEqual(["Home", "Learn", "Create", "Services"]);
+
     const home = screen.getByRole("link", { name: "Home" });
-    const catalog = screen.getByRole("link", { name: "Catalog" });
+    const learn = screen.getByRole("link", { name: "Learn" });
+    const create = screen.getByRole("link", { name: "Create" });
     const services = screen.getByRole("link", { name: "Services" });
     expectTouchTarget(home);
-    expectTouchTarget(catalog);
+    expectTouchTarget(learn);
+    expectTouchTarget(create);
     expectTouchTarget(services);
     expect(home).toHaveAttribute("aria-current", "page");
 
-    await user.click(catalog);
-    expect(catalog).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("heading", { name: "Catalog" })).toBeInTheDocument();
+    await user.click(learn);
+    expect(learn).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { name: "Learning Catalog" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "FluencyLab" })).not.toBeInTheDocument();
     const grid = screen.getByRole("list");
     expect(grid).toHaveClass("grid-cols-2");
@@ -331,7 +340,7 @@ describe("App navigation & auth flows", () => {
     );
     renderApp("/", createMemoryAuthAdapter({ initialState: SIGNED_IN_USER }));
 
-    await user.click(await screen.findByRole("link", { name: "Catalog" }));
+    await user.click(await screen.findByRole("link", { name: "Learn" }));
     await user.click(screen.getByRole("button", { name: "Open Cooking & Kitchen" }));
 
     expect(screen.getByRole("button", { name: /Flashcards/i })).toBeInTheDocument();
@@ -349,7 +358,7 @@ describe("App navigation & auth flows", () => {
     );
     renderApp("/", createMemoryAuthAdapter({ initialState: SIGNED_IN_USER }));
 
-    await user.click(await screen.findByRole("link", { name: "Catalog" }));
+    await user.click(await screen.findByRole("link", { name: "Learn" }));
     await user.click(screen.getByRole("button", { name: "Open Travel & Transit" }));
     await user.click(screen.getByRole("button", { name: "Open Flashcards" }));
     expect(await screen.findByRole("heading", { name: "Cooking & Kitchen Vocabulary" })).toBeInTheDocument();
