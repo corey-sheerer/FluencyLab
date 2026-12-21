@@ -45,7 +45,7 @@ export interface paths {
         };
         get: operations["listModules"];
         put?: never;
-        post?: never;
+        post: operations["createModule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -65,7 +65,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["updateModule"];
         trace?: never;
     };
     "/v1/resources": {
@@ -176,6 +176,23 @@ export interface components {
             resources: components["schemas"]["ResourceRef"][];
             /** Format: date-time */
             updated_at: string;
+        };
+        CreateModuleRequest: {
+            title: string;
+            description: string;
+            /** @default es */
+            language: string;
+            cefr_level?: components["schemas"]["CEFRLevel"] | null;
+            /** @default lucide:book-open */
+            visual_icon: string;
+            resource_ids?: string[];
+        };
+        UpdateModuleRequest: {
+            title?: string;
+            description?: string;
+            cefr_level?: components["schemas"]["CEFRLevel"] | null;
+            visual_icon?: string;
+            resource_ids?: string[];
         };
         SeedExample: {
             target: string;
@@ -324,7 +341,7 @@ export interface components {
                 "application/json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description The audio clip exceeds the 256 KB decoded limit, or the JSON body exceeds 512 KB. */
+        /** @description The request payload exceeds the endpoint size limit. */
         PayloadTooLarge: {
             headers: {
                 [name: string]: unknown;
@@ -430,6 +447,35 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    createModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateModuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Created personal module. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Module"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     getModule: {
         parameters: {
             query?: never;
@@ -452,6 +498,39 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateModuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated personal module. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Module"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalError"];
         };
     };
