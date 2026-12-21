@@ -24,7 +24,7 @@ const NAV_ITEMS: readonly {
   icon: PermissiveIconName;
 }[] = [
   { id: "home", to: "/", label: "Home", icon: "lucide:house" },
-  { id: "catalog", to: "/catalog", label: "Catalog", icon: "lucide:layout-grid" },
+  { id: "catalog", to: "/catalog", label: "Learn", icon: "lucide:book-open" },
   { id: "create", to: "/create", label: "Create", icon: "lucide:square-plus" },
   { id: "services", to: "/services", label: "Services", icon: "lucide:sparkles" },
 ];
