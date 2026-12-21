@@ -246,6 +246,17 @@ describe("AccountMenu", () => {
 
     server.use(
       http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([])),
+      http.get("http://localhost:8000/v1/modules/:moduleId", () =>
+        HttpResponse.json(
+          {
+            title: "Not found",
+            status: 404,
+            detail: "Module not found.",
+            error_code: "not_found",
+          },
+          { status: 404 },
+        ),
+      ),
       http.get("http://localhost:8000/v1/me", () =>
         HttpResponse.json({
           id: "uid-study-out-1",

@@ -48,6 +48,7 @@ export function useModule(moduleId: string, options: UseModuleOptions = {}) {
   return useQuery({
     queryKey: catalogQueryKeys.moduleDetail(moduleId),
     initialData: cachedModule,
+    staleTime: 30_000,
     enabled: enabled && Boolean(moduleId) && !cachedModule,
     queryFn: ({ signal }): Promise<CatalogModule> =>
       request(`/v1/modules/${encodeURIComponent(moduleId)}`, {

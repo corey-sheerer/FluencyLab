@@ -1,11 +1,14 @@
-import { Outlet, useNavigate, useParams, useRouterState, useSearch } from "@tanstack/react-router";
+import { Link, Outlet, useNavigate, useParams, useRouterState, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { CreateModuleSlot } from "@/app/CreateModuleSlot";
 import { CREATE_RESOURCE_OPTIONS } from "@/app/createResourceOptions";
 import { studyTools } from "@/app/studyTools";
 import { studySensesFromVocabulary, studySubtopicsFromVocabulary } from "@/app/toStudySenses";
 import { AppShell, type AppView } from "@/components/layout/AppShell";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { useAuth } from "@/domains/auth/authContext";
 import { AccountMenu } from "@/domains/auth/components/AccountMenu";
 import { LoginPage } from "@/domains/auth/components/LoginPage";
@@ -14,6 +17,7 @@ import { buildLoginRedirectTarget, sanitizeRedirectPath } from "@/domains/auth/r
 import { useCurrentUser } from "@/domains/auth/useCurrentUser";
 import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
 import { ModulePage } from "@/domains/catalog/components/ModulePage";
+import { useModule } from "@/domains/catalog/useModule";
 import { useGlobalModules } from "@/domains/catalog/useModules";
 import { useVocabularyResource } from "@/domains/catalog/useVocabularyResource";
 import { CreatePage } from "@/domains/create/components/CreatePage";
@@ -23,10 +27,15 @@ import { ApiRequestError } from "@/lib/http/errors";
 
 export function RootLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const { sessionExpired, clearSessionExpired } = useAuth();
+  const { status, sessionExpired, clearSessionExpired } = useAuth();
   const modules = useGlobalModules();
+  const activeModuleId = extractModuleIdFromPath(pathname);
+  const activeModule = useModule(activeModuleId, {
+    enabled: status !== "initializing",
+    isAuthenticated: status === "authenticated",
+  });
   const view = shellView(pathname);
-  const headerTitle = headerFor(pathname, modules.data);
+  const headerTitle = headerFor(pathname, modules.data, activeModule.data?.title ?? null);
 
   useEffect(() => {
     if (!sessionExpired) {
@@ -109,17 +118,55 @@ export function LoginRoute() {
 export function ModuleRoute() {
   const { moduleId } = useParams({ strict: false });
   const navigate = useNavigate();
+  const location = useRouterState({ select: (state) => state.location });
   const { status } = useAuth();
-  const modulesQuery = useGlobalModules();
-  const module = modulesQuery.data?.find((item) => item.id === moduleId);
+  const moduleQuery = useModule(moduleId ?? "", {
+    enabled: status !== "initializing",
+    isAuthenticated: status === "authenticated",
+  });
 
-  if (!module) {
+  if (status === "initializing" || (moduleQuery.isPending && !moduleQuery.data)) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-5">
-        <ModuleLoadState query={modulesQuery} />
-        {modulesQuery.isSuccess ? <p className="text-sm text-muted-foreground">This module is not in the catalog.</p> : null}
+        <ModuleLoadState
+          query={
+            status === "initializing"
+              ? {
+                  isPending: true,
+                  isError: false,
+                  error: null,
+                  refetch: moduleQuery.refetch,
+                }
+              : moduleQuery
+          }
+        />
       </div>
     );
+  }
+
+  if (moduleQuery.isError) {
+    const isNotFound =
+      moduleQuery.error instanceof ApiRequestError && moduleQuery.error.status === 404;
+
+    if (isNotFound) {
+      return (
+        <ModuleNotFoundFallback
+          showSignIn={status === "unauthenticated"}
+          redirectTarget={buildLoginRedirectTarget(location.pathname, location.searchStr)}
+        />
+      );
+    }
+
+    return (
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-5">
+        <ModuleLoadState query={moduleQuery} />
+      </div>
+    );
+  }
+
+  const module = moduleQuery.data;
+  if (!module) {
+    return <ModuleNotFoundFallback showSignIn={false} redirectTarget="/" />;
   }
 
   return (
@@ -261,8 +308,61 @@ export function CreateRoute() {
           replace: true,
         });
       }}
+      modulesSlot={<CreateModuleSlot moduleContextId={search.module} />}
     />
   );
+}
+
+interface ModuleNotFoundFallbackProps {
+  showSignIn: boolean;
+  redirectTarget: string;
+}
+
+function ModuleNotFoundFallback({ showSignIn, redirectTarget }: ModuleNotFoundFallbackProps) {
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-5">
+      <Card className="w-full max-w-lg bg-card">
+        <CardContent className="flex flex-col gap-4">
+          <p className="text-sm text-foreground">
+            {showSignIn
+              ? "This module isn't available. If it's a personal module, sign in to view it."
+              : "This module isn't available."}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {showSignIn ? (
+              <Button asChild className="min-h-11 min-w-11 px-4">
+                <Link
+                  to="/login"
+                  search={redirectTarget !== "/" ? { redirect: redirectTarget } : undefined}
+                >
+                  Sign in
+                </Link>
+              </Button>
+            ) : null}
+            <Button
+              asChild
+              variant={showSignIn ? "ghost" : "outline"}
+              className="min-h-11 min-w-11 px-4"
+            >
+              <Link to="/catalog">Back to catalog</Link>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function extractModuleIdFromPath(pathname: string): string {
+  const segments = pathname.split("/");
+  if (segments[1] !== "modules" || !segments[2]) {
+    return "";
+  }
+  try {
+    return decodeURIComponent(segments[2]);
+  } catch {
+    return segments[2];
+  }
 }
 
 function shellView(pathname: string): AppView {
@@ -278,13 +378,21 @@ function shellView(pathname: string): AppView {
   return "home";
 }
 
-function headerFor(pathname: string, modules: ReturnType<typeof useGlobalModules>["data"]): string | null {
+function headerFor(
+  pathname: string,
+  modules: ReturnType<typeof useGlobalModules>["data"],
+  activeModuleTitle: string | null = null,
+): string | null {
   if (pathname.startsWith("/login")) {
     return "Sign in";
   }
   if (pathname.startsWith("/modules/")) {
-    const moduleId = pathname.split("/")[2] ?? "";
-    return modules?.find((module) => module.id === moduleId)?.title ?? null;
+    const moduleId = extractModuleIdFromPath(pathname);
+    return (
+      activeModuleTitle ??
+      modules?.find((module) => module.id === moduleId)?.title ??
+      null
+    );
   }
   if (pathname.startsWith("/resources/")) {
     const toolId = pathname.split("/")[3] ?? "";
