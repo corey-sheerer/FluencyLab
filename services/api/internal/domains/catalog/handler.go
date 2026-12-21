@@ -10,7 +10,9 @@ import (
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/validator"
 )
 
-// Handler serves catalog read endpoints.
+const maxModuleWriteBytes int64 = 64 << 10
+
+// Handler serves catalog read and write endpoints.
 type Handler struct {
 	service *Service
 }
@@ -21,11 +23,11 @@ func NewHandler(service *Service) *Handler {
 }
 
 // Register attaches catalog routes to mux.
-// GET returns the shared learning-resource envelope. Future create, update,
-// and delete handlers will read and write that same Resource document.
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/modules", h.ListModules)
+	mux.HandleFunc("POST /v1/modules", h.CreateModule)
 	mux.HandleFunc("GET /v1/modules/{module_id}", h.GetModule)
+	mux.HandleFunc("PATCH /v1/modules/{module_id}", h.UpdateModule)
 	mux.HandleFunc("GET /v1/resources", h.ListResources)
 	mux.HandleFunc("GET /v1/resources/{resource_id}", h.GetResource)
 }
@@ -52,6 +54,47 @@ func (h *Handler) GetModule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, r, http.StatusOK, module)
+}
+
+// CreateModule handles POST /v1/modules.
+func (h *Handler) CreateModule(w http.ResponseWriter, r *http.Request) {
+	callerID := callerUserIDFromRequest(r)
+	if callerID == "" {
+		httperr.Unauthorized(w, "unauthorized", "authentication required")
+		return
+	}
+	var req CreateModuleRequest
+	if err := jsonutil.ReadJSONLimit(w, r, &req, maxModuleWriteBytes); err != nil {
+		writeDecodeError(w, r, err)
+		return
+	}
+	created, err := h.service.CreatePersonalModule(r.Context(), callerID, req)
+	if err != nil {
+		writeServiceError(w, r, err, "")
+		return
+	}
+	w.Header().Set("Location", "/v1/modules/"+created.ID)
+	writeJSON(w, r, http.StatusCreated, created)
+}
+
+// UpdateModule handles PATCH /v1/modules/{module_id}.
+func (h *Handler) UpdateModule(w http.ResponseWriter, r *http.Request) {
+	callerID := callerUserIDFromRequest(r)
+	if callerID == "" {
+		httperr.Unauthorized(w, "unauthorized", "authentication required")
+		return
+	}
+	var req UpdateModuleRequest
+	if err := jsonutil.ReadJSONLimit(w, r, &req, maxModuleWriteBytes); err != nil {
+		writeDecodeError(w, r, err)
+		return
+	}
+	updated, err := h.service.UpdatePersonalModule(r.Context(), callerID, r.PathValue("module_id"), req)
+	if err != nil {
+		writeServiceError(w, r, err, "module not found")
+		return
+	}
+	writeJSON(w, r, http.StatusOK, updated)
 }
 
 // ListResources handles GET /v1/resources.
@@ -144,9 +187,27 @@ func knownQueryKeys(w http.ResponseWriter, r *http.Request, allowed map[string]s
 	return true
 }
 
+func writeDecodeError(w http.ResponseWriter, r *http.Request, err error) {
+	var tooLarge *jsonutil.BodyTooLargeError
+	if errors.As(err, &tooLarge) {
+		httperr.PayloadTooLarge(w, "request body must not be larger than 64 KiB")
+		return
+	}
+	var malformed *jsonutil.MalformedRequestError
+	if errors.As(err, &malformed) {
+		httperr.BadRequest(w, malformed.Message)
+		return
+	}
+	httperr.ServerError(w, r, err)
+}
+
 func writeServiceError(w http.ResponseWriter, r *http.Request, err error, notFoundDetail string) {
 	if errors.Is(err, ErrUnauthorized) {
 		httperr.Unauthorized(w, "unauthorized", "authentication required")
+		return
+	}
+	if errors.Is(err, ErrForbidden) {
+		httperr.Forbidden(w, "forbidden", "global modules cannot be modified")
 		return
 	}
 	if errors.Is(err, ErrRecordNotFound) {
