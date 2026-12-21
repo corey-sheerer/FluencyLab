@@ -147,8 +147,9 @@ func TestOpenAPIAuthSecurityContract(t *testing.T) {
 	}
 	var spec struct {
 		Paths map[string]struct {
-			Get  *operationSpec `json:"get"`
-			Post *operationSpec `json:"post"`
+			Get   *operationSpec `json:"get"`
+			Post  *operationSpec `json:"post"`
+			Patch *operationSpec `json:"patch"`
 		} `json:"paths"`
 		Components struct {
 			SecuritySchemes map[string]struct {
@@ -216,12 +217,28 @@ func TestOpenAPIAuthSecurityContract(t *testing.T) {
 			wantStatuses:     []string{"200", "401"},
 		},
 		{
+			name:             "createModule requires bearerAuth",
+			method:           http.MethodPost,
+			path:             "/v1/modules",
+			wantOperationID:  "createModule",
+			wantSecurityMode: "required",
+			wantStatuses:     []string{"201", "400", "401", "413", "422", "500"},
+		},
+		{
 			name:             "getModule has optional bearerAuth",
 			method:           http.MethodGet,
 			path:             "/v1/modules/{module_id}",
 			wantOperationID:  "getModule",
 			wantSecurityMode: "optional",
 			wantStatuses:     []string{"200", "401"},
+		},
+		{
+			name:             "updateModule requires bearerAuth",
+			method:           http.MethodPatch,
+			path:             "/v1/modules/{module_id}",
+			wantOperationID:  "updateModule",
+			wantSecurityMode: "required",
+			wantStatuses:     []string{"200", "400", "401", "403", "404", "413", "422", "500"},
 		},
 		{
 			name:             "listResources requires bearerAuth",
@@ -262,6 +279,8 @@ func TestOpenAPIAuthSecurityContract(t *testing.T) {
 				op = pathItem.Get
 			case http.MethodPost:
 				op = pathItem.Post
+			case http.MethodPatch:
+				op = pathItem.Patch
 			}
 			if op == nil {
 				t.Fatalf("%s %s missing from openapi.json", tt.method, tt.path)
@@ -350,21 +369,38 @@ func TestRouteCORSPreflightWithAuthorization(t *testing.T) {
 	t.Parallel()
 
 	env := newTestRoutesEnv(t)
-	for _, path := range []string{"/v1/me", "/v1/modules", "/v1/resources", "/v1/speech/transcribe"} {
-		t.Run(path, func(t *testing.T) {
+	tests := []struct {
+		name          string
+		path          string
+		requestMethod string
+	}{
+		{name: "/v1/me", path: "/v1/me"},
+		{name: "/v1/modules", path: "/v1/modules"},
+		{name: "PATCH /v1/modules/{module_id}", path: "/v1/modules/MOD-1111111111111111", requestMethod: http.MethodPatch},
+		{name: "/v1/resources", path: "/v1/resources"},
+		{name: "/v1/speech/transcribe", path: "/v1/speech/transcribe"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			req := httptest.NewRequest(http.MethodOptions, path, nil)
+			req := httptest.NewRequest(http.MethodOptions, tc.path, nil)
 			req.Header.Set("Origin", "http://localhost:5173")
 			req.Header.Set("Authorization", "Bearer invalid-should-not-block-preflight")
 			req.Header.Set("Access-Control-Request-Headers", "Authorization, Content-Type")
+			if tc.requestMethod != "" {
+				req.Header.Set("Access-Control-Request-Method", tc.requestMethod)
+			}
 			rec := httptest.NewRecorder()
 			env.handler.ServeHTTP(rec, req)
 
 			if rec.Code != http.StatusNoContent {
-				t.Fatalf("OPTIONS %s status = %d, want 204", path, rec.Code)
+				t.Fatalf("OPTIONS %s status = %d, want 204", tc.path, rec.Code)
 			}
 			if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
 				t.Fatalf("Access-Control-Allow-Origin = %q", got)
+			}
+			if tc.requestMethod != "" && !strings.Contains(rec.Header().Get("Access-Control-Allow-Methods"), tc.requestMethod) {
+				t.Fatalf("Access-Control-Allow-Methods = %q, want %s", rec.Header().Get("Access-Control-Allow-Methods"), tc.requestMethod)
 			}
 			if !strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "Authorization") {
 				t.Fatalf("Access-Control-Allow-Headers = %q, want Authorization", rec.Header().Get("Access-Control-Allow-Headers"))

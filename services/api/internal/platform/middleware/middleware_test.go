@@ -741,6 +741,7 @@ func TestEnableCORS(t *testing.T) {
 	tests := []struct {
 		name            string
 		method          string
+		requestMethod   string
 		origin          string
 		wantStatus      int
 		wantCORSHeaders bool
@@ -787,6 +788,24 @@ func TestEnableCORS(t *testing.T) {
 			wantNextCalled:  false,
 		},
 		{
+			name:            "OPTIONS preflight for PATCH with allowed origin returns 204 with CORS headers and skips next",
+			method:          http.MethodOptions,
+			requestMethod:   http.MethodPatch,
+			origin:          "http://localhost:5173",
+			wantStatus:      http.StatusNoContent,
+			wantCORSHeaders: true,
+			wantNextCalled:  false,
+		},
+		{
+			name:            "OPTIONS preflight for PATCH with disallowed origin returns 204 without CORS headers and skips next",
+			method:          http.MethodOptions,
+			requestMethod:   http.MethodPatch,
+			origin:          "https://evil.example.com",
+			wantStatus:      http.StatusNoContent,
+			wantCORSHeaders: false,
+			wantNextCalled:  false,
+		},
+		{
 			name:            "exact origin match rejects prefix spoof",
 			method:          http.MethodGet,
 			origin:          "http://localhost:5173.evil.com",
@@ -811,6 +830,9 @@ func TestEnableCORS(t *testing.T) {
 			if tt.origin != "" {
 				req.Header.Set("Origin", tt.origin)
 			}
+			if tt.requestMethod != "" {
+				req.Header.Set("Access-Control-Request-Method", tt.requestMethod)
+			}
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
 
@@ -824,7 +846,7 @@ func TestEnableCORS(t *testing.T) {
 			if tt.wantCORSHeaders {
 				want := map[string]string{
 					"Access-Control-Allow-Origin":   tt.origin,
-					"Access-Control-Allow-Methods":  "GET, POST, OPTIONS",
+					"Access-Control-Allow-Methods":  "GET, POST, PATCH, OPTIONS",
 					"Access-Control-Allow-Headers":  "Accept, Content-Type, Authorization",
 					"Access-Control-Expose-Headers": "WWW-Authenticate, Retry-After",
 					"Vary":                          "Origin",
