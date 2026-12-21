@@ -99,7 +99,7 @@ describe("/create route integration", () => {
       "aria-pressed",
       "true",
     );
-    expect(within(group).getByRole("button", { name: /^Lyrics/i })).toBeInTheDocument();
+    expect(within(group).getByRole("button", { name: /^Song/i })).toBeInTheDocument();
     expect(
       screen.getByText(/JSON-based vocabulary creation is coming next/i),
     ).toBeInTheDocument();

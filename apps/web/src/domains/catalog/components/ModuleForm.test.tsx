@@ -17,6 +17,31 @@ function createDeferred<T>() {
 }
 
 describe("ModuleForm", () => {
+  it("renders a level-3 heading by default and supports an explicit headingLevel='h2'", () => {
+    const { rerender } = render(
+      <ModuleForm onSubmit={vi.fn()} onCancel={vi.fn()} heading="Create a personal module" />,
+    );
+
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Create a personal module" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+
+    rerender(
+      <ModuleForm
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        heading="Create a personal module"
+        headingLevel="h2"
+      />,
+    );
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Create a personal module" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 3 })).not.toBeInTheDocument();
+  });
+
   it("validates blank and whitespace-only title and description without truncating inputs", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();

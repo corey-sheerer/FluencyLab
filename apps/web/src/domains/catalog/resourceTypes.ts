@@ -2,11 +2,11 @@ import type { PermissiveIconName } from "@/components/ui/icon-allowlist";
 
 const RESOURCE_LABELS: Record<string, string> = {
   vocabulary: "Vocabulary",
-  song: "Lyrics",
+  song: "Song",
   recipe: "Recipe",
-  story: "Short story",
+  story: "Story",
   lesson: "Lesson",
-  exercise_set: "Exercises",
+  exercise_set: "Exercise Set",
 };
 
 const RESOURCE_ICONS: Record<string, PermissiveIconName> = {

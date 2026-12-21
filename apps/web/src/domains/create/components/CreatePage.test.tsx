@@ -22,12 +22,12 @@ const CANONICAL_RESOURCE_OPTIONS: readonly CreateResourceOption[] = [
   },
   {
     resourceType: "song",
-    label: "Lyrics",
+    label: "Song",
     icon: "lucide:music",
     summary: "Line-by-line song lyrics with vocabulary highlights and cadence notes.",
     badge: "Coming soon",
     isAvailable: false,
-    placeholderNote: "Lyrics authoring and line annotation tools are coming soon.",
+    placeholderNote: "Song authoring and line annotation tools are coming soon.",
     studyTools: [
       { id: "lyric-read", label: "Lyric Reader", icon: "lucide:music", ready: false },
       { id: "flashcards", label: "Flashcards", icon: "lucide:layers", ready: true },
@@ -47,12 +47,12 @@ const CANONICAL_RESOURCE_OPTIONS: readonly CreateResourceOption[] = [
   },
   {
     resourceType: "story",
-    label: "Short story",
+    label: "Story",
     icon: "lucide:book-open",
     summary: "Graded narrative passages with inline sense glosses.",
     badge: "Coming soon",
     isAvailable: false,
-    placeholderNote: "Short story passage editor is coming soon.",
+    placeholderNote: "Story passage editor is coming soon.",
     studyTools: [
       { id: "reader", label: "Parallel Reader", icon: "lucide:book-open", ready: false },
     ],
@@ -71,7 +71,7 @@ const CANONICAL_RESOURCE_OPTIONS: readonly CreateResourceOption[] = [
   },
   {
     resourceType: "exercise_set",
-    label: "Exercises",
+    label: "Exercise Set",
     icon: "lucide:list-checks",
     summary: "Targeted drills for conjugation, recall, and sentence building.",
     badge: "Coming soon",
@@ -125,10 +125,10 @@ describe("CreatePage", () => {
     expect(resourceButtons).toHaveLength(6);
 
     const vocabButton = within(group).getByRole("button", { name: /^Vocabulary/i });
-    const lyricsButton = within(group).getByRole("button", { name: /^Lyrics/i });
+    const songButton = within(group).getByRole("button", { name: /^Song/i });
 
     expect(vocabButton).toHaveAttribute("aria-pressed", "true");
-    expect(lyricsButton).toHaveAttribute("aria-pressed", "false");
+    expect(songButton).toHaveAttribute("aria-pressed", "false");
 
     const detailRegion = screen.getByRole("region", { name: "Vocabulary" });
     expect(within(detailRegion).getByText("Flashcards")).toBeInTheDocument();
@@ -137,16 +137,16 @@ describe("CreatePage", () => {
       within(detailRegion).getByText("Vocabulary author editor will launch here first."),
     ).toBeInTheDocument();
 
-    await user.click(lyricsButton);
+    await user.click(songButton);
 
     expect(vocabButton).toHaveAttribute("aria-pressed", "false");
-    expect(lyricsButton).toHaveAttribute("aria-pressed", "true");
+    expect(songButton).toHaveAttribute("aria-pressed", "true");
 
-    const updatedDetail = screen.getByRole("region", { name: "Lyrics" });
+    const updatedDetail = screen.getByRole("region", { name: "Song" });
     expect(within(updatedDetail).getByText("Lyric Reader")).toBeInTheDocument();
     expect(
       within(updatedDetail).getByText(
-        "Lyrics authoring and line annotation tools are coming soon.",
+        "Song authoring and line annotation tools are coming soon.",
       ),
     ).toBeInTheDocument();
   });
