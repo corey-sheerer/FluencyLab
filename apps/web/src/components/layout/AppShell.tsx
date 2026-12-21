@@ -8,7 +8,7 @@ import type { PermissiveIconName } from "@/components/ui/icon-allowlist";
 import { useThemeStore } from "@/stores/useThemeStore";
 import { cn } from "@/lib/utils";
 
-export type AppView = "home" | "catalog" | "services";
+export type AppView = "home" | "catalog" | "create" | "services";
 
 interface AppShellProps {
   view: AppView;
@@ -17,15 +17,22 @@ interface AppShellProps {
   children: ReactNode;
 }
 
-const NAV_ITEMS: readonly { id: AppView; to: "/" | "/catalog" | "/services"; label: string; icon: PermissiveIconName }[] = [
+const NAV_ITEMS: readonly {
+  id: AppView;
+  to: "/" | "/catalog" | "/create" | "/services";
+  label: string;
+  icon: PermissiveIconName;
+}[] = [
   { id: "home", to: "/", label: "Home", icon: "lucide:house" },
   { id: "catalog", to: "/catalog", label: "Catalog", icon: "lucide:layout-grid" },
+  { id: "create", to: "/create", label: "Create", icon: "lucide:square-plus" },
   { id: "services", to: "/services", label: "Services", icon: "lucide:sparkles" },
 ];
 
 const HEADER_TITLE: Record<AppView, string> = {
   home: "FluencyLab",
-  catalog: "Catalog",
+  catalog: "Learning Catalog",
+  create: "Create",
   services: "Services",
 };
 
@@ -61,7 +68,7 @@ export function AppShell({ view, headerTitle, accountSlot, children }: AppShellP
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-          <h1 className="min-w-0 truncate font-display text-3xl leading-none text-foreground">
+          <h1 className="min-w-0 truncate font-display text-2xl leading-none text-foreground sm:text-3xl">
             {headerTitle ?? HEADER_TITLE[view]}
           </h1>
           <div className="flex items-center gap-1">

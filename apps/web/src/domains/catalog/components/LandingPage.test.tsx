@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
@@ -255,17 +255,26 @@ describe("App navigation & auth flows", () => {
     expect(await screen.findByText("Cooking & Kitchen")).toBeInTheDocument();
     expect(screen.queryByRole("searchbox", { name: "Search modules" })).not.toBeInTheDocument();
 
+    const nav = screen.getByRole("navigation", { name: "Primary" });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("aria-label")),
+    ).toEqual(["Home", "Catalog", "Create", "Services"]);
+
     const home = screen.getByRole("link", { name: "Home" });
     const catalog = screen.getByRole("link", { name: "Catalog" });
+    const create = screen.getByRole("link", { name: "Create" });
     const services = screen.getByRole("link", { name: "Services" });
     expectTouchTarget(home);
     expectTouchTarget(catalog);
+    expectTouchTarget(create);
     expectTouchTarget(services);
     expect(home).toHaveAttribute("aria-current", "page");
 
     await user.click(catalog);
     expect(catalog).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("heading", { name: "Catalog" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Learning Catalog" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "FluencyLab" })).not.toBeInTheDocument();
     const grid = screen.getByRole("list");
     expect(grid).toHaveClass("grid-cols-2");
