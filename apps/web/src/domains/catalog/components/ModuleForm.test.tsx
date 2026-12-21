@@ -348,4 +348,97 @@ describe("ModuleForm", () => {
     await user.click(cancelButton);
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
+
+  it("filters icons by keyword, keeps selected extra icon visible after clearing search, and submits it", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<ModuleForm onSubmit={onSubmit} onCancel={vi.fn()} />);
+
+    const iconGroup = screen.getByRole("group", { name: "Icon" });
+    const searchInput = within(iconGroup).getByRole("searchbox", { name: "Search icons" });
+    expect(searchInput).toHaveClass("min-h-11", "text-base");
+
+    await user.type(searchInput, "dog");
+
+    expect(within(iconGroup).queryByRole("button", { name: "Show more icons" })).not.toBeInTheDocument();
+    const dogTile = within(iconGroup).getByRole("button", { name: "Dog" });
+    await user.click(dogTile);
+
+    const clearButton = within(iconGroup).getByRole("button", { name: "Clear icon search" });
+    expect(clearButton).toHaveClass("min-h-11", "min-w-11");
+    await user.click(clearButton);
+
+    expect(searchInput).toHaveValue("");
+    expect(within(iconGroup).getByRole("button", { name: "Show more icons" })).toBeInTheDocument();
+    expect(within(iconGroup).getByRole("button", { name: "Dog" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await user.type(screen.getByLabelText("Title"), "Mascotas");
+    await user.type(screen.getByLabelText("Description"), "Vocabulario de perros y gatos.");
+    await user.click(screen.getByRole("button", { name: "Create module" }));
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      title: "Mascotas",
+      description: "Vocabulario de perros y gatos.",
+      language: "es",
+      cefr_level: null,
+      visual_icon: "lucide:dog",
+    });
+  });
+
+  it("surfaces pet and animal icons when searching for 'pet'", async () => {
+    const user = userEvent.setup();
+    render(<ModuleForm onSubmit={vi.fn()} onCancel={vi.fn()} />);
+
+    const iconGroup = screen.getByRole("group", { name: "Icon" });
+    const searchInput = within(iconGroup).getByRole("searchbox", { name: "Search icons" });
+
+    await user.type(searchInput, "pet");
+
+    expect(within(iconGroup).getByRole("button", { name: "Dog" })).toBeInTheDocument();
+    expect(within(iconGroup).getByRole("button", { name: "Cat" })).toBeInTheDocument();
+    expect(within(iconGroup).getByRole("button", { name: "Paw print" })).toBeInTheDocument();
+    expect(within(iconGroup).queryByRole("button", { name: "Laptop" })).not.toBeInTheDocument();
+  });
+
+  it("shows a calm empty state for unmatched searches and restores default icons on Clear search", async () => {
+    const user = userEvent.setup();
+    render(<ModuleForm onSubmit={vi.fn()} onCancel={vi.fn()} />);
+
+    const iconGroup = screen.getByRole("group", { name: "Icon" });
+    const searchInput = within(iconGroup).getByRole("searchbox", { name: "Search icons" });
+
+    await user.type(searchInput, "zzzzz");
+
+    expect(
+      within(iconGroup).getByText('No icons match "zzzzz". Try pets, food, travel, or music.'),
+    ).toBeInTheDocument();
+
+    const emptyClearButton = within(iconGroup).getByRole("button", { name: "Clear search" });
+    expect(emptyClearButton).toHaveClass("min-h-11");
+    await user.click(emptyClearButton);
+
+    expect(searchInput).toHaveValue("");
+    const restoredTiles = within(iconGroup)
+      .getAllByRole("button")
+      .filter((button) => button.hasAttribute("aria-pressed"));
+    expect(restoredTiles).toHaveLength(DEFAULT_VISIBLE_ICON_COUNT);
+  });
+
+  it("does not submit the form when pressing Enter inside the icon search input", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<ModuleForm onSubmit={onSubmit} onCancel={vi.fn()} />);
+
+    await user.type(screen.getByLabelText("Title"), "Mascotas");
+    await user.type(screen.getByLabelText("Description"), "Vocabulario de perros.");
+
+    const iconGroup = screen.getByRole("group", { name: "Icon" });
+    const searchInput = within(iconGroup).getByRole("searchbox", { name: "Search icons" });
+    await user.type(searchInput, "dog{Enter}");
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });
