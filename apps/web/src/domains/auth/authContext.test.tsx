@@ -112,13 +112,15 @@ describe("AuthProvider and useAuth", () => {
     expect(screen.getByTestId("uid")).toHaveTextContent("none");
   });
 
-  it("evicts user-scoped caches on sign-out while preserving global modules, and clears all caches on UID switch", async () => {
+  it("evicts user-scoped caches on sign-out and sign-in while preserving global modules, and clears all caches on UID switch", async () => {
     const adapter = createMemoryAuthAdapter({
       initialState: USER_A,
     });
     const queryClient = createTestQueryClient();
     queryClient.setQueryData(["users", "me", USER_A.uid], { id: USER_A.uid });
     queryClient.setQueryData(["catalog", "resources", "RES-1"], { id: "RES-1" });
+    queryClient.setQueryData(["catalog", "modules", "personal"], [{ id: "MOD-PERSONAL" }]);
+    queryClient.setQueryData(["catalog", "modules", "detail", "MOD-1"], { id: "MOD-1" });
     queryClient.setQueryData(["catalog", "modules", "global"], [{ id: "MOD-1" }]);
 
     const user = userEvent.setup();
@@ -132,17 +134,26 @@ describe("AuthProvider and useAuth", () => {
 
     expect(queryClient.getQueryData(["users", "me", USER_A.uid])).toBeDefined();
     expect(queryClient.getQueryData(["catalog", "resources", "RES-1"])).toBeDefined();
+    expect(queryClient.getQueryData(["catalog", "modules", "personal"])).toBeDefined();
+    expect(queryClient.getQueryData(["catalog", "modules", "detail", "MOD-1"])).toBeDefined();
     expect(queryClient.getQueryData(["catalog", "modules", "global"])).toBeDefined();
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
     expect(queryClient.getQueryData(["users", "me", USER_A.uid])).toBeUndefined();
     expect(queryClient.getQueryData(["catalog", "resources", "RES-1"])).toBeUndefined();
+    expect(queryClient.getQueryData(["catalog", "modules", "personal"])).toBeUndefined();
+    expect(queryClient.getQueryData(["catalog", "modules", "detail", "MOD-1"])).toBeUndefined();
     expect(queryClient.getQueryData(["catalog", "modules", "global"])).toEqual([{ id: "MOD-1" }]);
 
+    // Simulate a signed-out visit leaving a stale detail query (e.g. anonymous 404) before sign-in.
+    queryClient.setQueryData(["catalog", "modules", "detail", "MOD-1"], { id: "stale-404" });
     act(() => {
       adapter.emitAuthState(USER_A);
     });
+    expect(queryClient.getQueryData(["catalog", "modules", "detail", "MOD-1"])).toBeUndefined();
+    expect(queryClient.getQueryData(["catalog", "modules", "global"])).toEqual([{ id: "MOD-1" }]);
+
     queryClient.setQueryData(["users", "me", USER_A.uid], { id: USER_A.uid });
     queryClient.setQueryData(["catalog", "modules", "global"], [{ id: "MOD-1" }]);
 
