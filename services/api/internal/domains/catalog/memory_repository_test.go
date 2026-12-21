@@ -1,7 +1,10 @@
 package catalog
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 )
@@ -283,6 +286,213 @@ func TestMemoryRepositoryPersonalModulesAndResources(t *testing.T) {
 	}
 	if _, err := repo.ListPersonalResources(ctx, "", "", ""); err == nil {
 		t.Fatal("expected invalid ownerUserID error for ListPersonalResources")
+	}
+}
+
+func TestMemoryRepositoryUpdatePersonalModule(t *testing.T) {
+	t.Parallel()
+
+	repo := NewMemoryRepository()
+	ctx := t.Context()
+	user1 := "user-1"
+	user2 := "user-2"
+
+	globalMod := sampleModule()
+	personalMod := personalModuleFor(user1, "MOD-1111111111111111", "es", globalMod.UpdatedAt)
+	personalMod.Resources = []ResourceRef{}
+	otherMod := personalModuleFor(user2, "MOD-2222222222222222", "es", globalMod.UpdatedAt)
+
+	for _, mod := range []Module{globalMod, personalMod, otherMod} {
+		if err := repo.UpsertModule(ctx, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Success + empty non-nil Resources + clone isolation
+	updated, err := repo.UpdatePersonalModule(ctx, user1, personalMod.ID, func(m Module) (Module, error) {
+		if m.Resources == nil {
+			t.Fatal("expected non-nil empty Resources inside update callback")
+		}
+		m.Title = "Updated Title"
+		return m, nil
+	})
+	if err != nil {
+		t.Fatalf("UpdatePersonalModule() error = %v", err)
+	}
+	if updated.Title != "Updated Title" || updated.Resources == nil {
+		t.Fatalf("updated = %#v", updated)
+	}
+	// Mutating returned slice/pointer must not mutate stored module
+	updated.Resources = append(updated.Resources, ResourceRef{ID: "VOCAB-1111111111111111", ResourceType: ResourceTypeVocabulary, Title: "Mutated"})
+	*updated.OwnerUserID = "tampered"
+	stored, err := repo.GetPersonalModule(ctx, user1, personalMod.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.Resources) != 0 || *stored.OwnerUserID != user1 {
+		t.Fatalf("clone isolation broken: stored = %#v", stored)
+	}
+
+	// Global -> ErrForbidden
+	if _, err := repo.UpdatePersonalModule(ctx, user1, globalMod.ID, func(m Module) (Module, error) {
+		return m, nil
+	}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("global UpdatePersonalModule err = %v, want ErrForbidden", err)
+	}
+
+	// Missing / other user / path traversal -> ErrRecordNotFound
+	for _, id := range []string{"MOD-9999999999999999", otherMod.ID, "../foo", ".", "..", ""} {
+		if _, err := repo.UpdatePersonalModule(ctx, user1, id, func(m Module) (Module, error) {
+			return m, nil
+		}); !errors.Is(err, ErrRecordNotFound) {
+			t.Fatalf("id=%q UpdatePersonalModule err = %v, want ErrRecordNotFound", id, err)
+		}
+	}
+
+	// Callback returning error leaves stored record unchanged
+	sentinelErr := errors.New("callback failed")
+	if _, err := repo.UpdatePersonalModule(ctx, user1, personalMod.ID, func(m Module) (Module, error) {
+		m.Title = "Should Not Persist"
+		return m, sentinelErr
+	}); !errors.Is(err, sentinelErr) {
+		t.Fatalf("callback error = %v, want sentinelErr", err)
+	}
+	afterErr, err := repo.GetPersonalModule(ctx, user1, personalMod.ID)
+	if err != nil || afterErr.Title != "Updated Title" {
+		t.Fatalf("stored after callback error = (%#v, %v)", afterErr.Title, err)
+	}
+
+	// Callback mutating ID or OwnerUserID fails and leaves stored record unchanged
+	if _, err := repo.UpdatePersonalModule(ctx, user1, personalMod.ID, func(m Module) (Module, error) {
+		m.ID = "MOD-0000000000000000"
+		return m, nil
+	}); err == nil {
+		t.Fatal("expected error when callback mutates ID")
+	}
+	if _, err := repo.UpdatePersonalModule(ctx, user1, personalMod.ID, func(m Module) (Module, error) {
+		otherOwner := user2
+		m.OwnerUserID = &otherOwner
+		return m, nil
+	}); err == nil {
+		t.Fatal("expected error when callback mutates OwnerUserID")
+	}
+	afterMutate, err := repo.GetPersonalModule(ctx, user1, personalMod.ID)
+	if err != nil || afterMutate.ID != personalMod.ID || *afterMutate.OwnerUserID != user1 || afterMutate.Title != "Updated Title" {
+		t.Fatalf("stored after identity mutation = (%#v, %v)", afterMutate, err)
+	}
+
+	// Invalid owner -> error
+	if _, err := repo.UpdatePersonalModule(ctx, "../bad", personalMod.ID, func(m Module) (Module, error) {
+		return m, nil
+	}); err == nil {
+		t.Fatal("expected invalid owner error")
+	}
+}
+
+func TestMemoryRepositoryCreatePersonalModule(t *testing.T) {
+	t.Parallel()
+
+	repo := NewMemoryRepository()
+	ctx := t.Context()
+	user1 := "user-1"
+	now := time.Date(2026, 12, 21, 16, 0, 0, 0, time.UTC)
+
+	mod := personalModuleFor(user1, "MOD-1111111111111111", "es", now)
+	mod.Title = "Original Title"
+	mod.Resources = nil
+
+	if err := repo.CreatePersonalModule(ctx, mod); err != nil {
+		t.Fatalf("CreatePersonalModule() error = %v", err)
+	}
+
+	got, err := repo.GetPersonalModule(ctx, user1, mod.ID)
+	if err != nil {
+		t.Fatalf("GetPersonalModule() error = %v", err)
+	}
+	if got.Resources == nil || len(got.Resources) != 0 {
+		t.Fatalf("Resources = %#v, want non-nil empty slice", got.Resources)
+	}
+
+	// Duplicate ID returns ErrConflict and preserves original module
+	dup := mod
+	dup.Title = "Overwrite Attempt"
+	if err := repo.CreatePersonalModule(ctx, dup); !errors.Is(err, ErrConflict) {
+		t.Fatalf("duplicate CreatePersonalModule err = %v, want ErrConflict", err)
+	}
+	stored, err := repo.GetPersonalModule(ctx, user1, mod.ID)
+	if err != nil || stored.Title != "Original Title" {
+		t.Fatalf("existing module mutated on conflict: (%#v, %v)", stored.Title, err)
+	}
+
+	// Preconditions: visibility, owner, invalid id, canceled ctx
+	global := sampleModule()
+	if err := repo.CreatePersonalModule(ctx, global); err == nil {
+		t.Fatal("expected error for global visibility")
+	}
+	noOwner := mod
+	noOwner.ID = "MOD-2222222222222222"
+	noOwner.OwnerUserID = nil
+	if err := repo.CreatePersonalModule(ctx, noOwner); err == nil {
+		t.Fatal("expected error for nil owner")
+	}
+	for _, badID := range []string{"", ".", "..", "a/b"} {
+		bad := mod
+		bad.ID = badID
+		if err := repo.CreatePersonalModule(ctx, bad); err == nil {
+			t.Fatalf("expected error for bad id %q", badID)
+		}
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	fresh := personalModuleFor(user1, "MOD-3333333333333333", "es", now)
+	if err := repo.CreatePersonalModule(canceled, fresh); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled ctx err = %v, want context.Canceled", err)
+	}
+}
+
+func TestMemoryRepositoryUpdatePersonalModuleConcurrency(t *testing.T) {
+	t.Parallel()
+
+	repo := NewMemoryRepository()
+	ctx := t.Context()
+	user1 := "user-1"
+	mod := personalModuleFor(user1, "MOD-1111111111111111", "es", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	mod.Resources = []ResourceRef{}
+	if err := repo.UpsertModule(ctx, mod); err != nil {
+		t.Fatal(err)
+	}
+
+	const workers = 16
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for i := range workers {
+		wg.Add(1)
+		go func(n int) {
+			defer wg.Done()
+			_, err := repo.UpdatePersonalModule(ctx, user1, mod.ID, func(m Module) (Module, error) {
+				m.Resources = append(m.Resources, ResourceRef{
+					ID:           fmt.Sprintf("VOCAB-%016X", n+1),
+					ResourceType: ResourceTypeVocabulary,
+					Title:        fmt.Sprintf("Item %d", n),
+				})
+				return m, nil
+			})
+			errs <- err
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent UpdatePersonalModule error = %v", err)
+		}
+	}
+	final, err := repo.GetPersonalModule(ctx, user1, mod.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(final.Resources) != workers {
+		t.Fatalf("final resources len = %d, want %d", len(final.Resources), workers)
 	}
 }
 

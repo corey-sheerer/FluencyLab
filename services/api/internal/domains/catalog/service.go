@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/auth"
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/validator"
 )
 
 // ResourceOwnerFilter narrows a collection-group listing of one owner's resources.
@@ -23,7 +25,9 @@ type Repository interface {
 	GetModule(ctx context.Context, moduleID string) (Module, error)
 	ListPersonalModules(ctx context.Context, ownerUserID string, language string) ([]Module, error)
 	GetPersonalModule(ctx context.Context, ownerUserID string, moduleID string) (Module, error)
+	CreatePersonalModule(ctx context.Context, module Module) error
 	UpsertModule(ctx context.Context, module Module) error
+	UpdatePersonalModule(ctx context.Context, ownerUserID string, moduleID string, update func(Module) (Module, error)) (Module, error)
 	DeleteModule(ctx context.Context, moduleID string) error
 	ListResources(ctx context.Context, visibility, resourceType, language string) ([]Resource, error)
 	GetResource(ctx context.Context, resourceID string) (Resource, error)
@@ -36,12 +40,24 @@ type Repository interface {
 
 // Service applies catalog rules and delegates persistence.
 type Service struct {
-	repo Repository
+	repo  Repository
+	now   func() time.Time
+	idGen func() (string, error)
 }
 
 // NewService returns a catalog service.
-func NewService(repo Repository) *Service {
-	return &Service{repo: repo}
+func NewService(repo Repository, opts ...ServiceOption) *Service {
+	s := &Service{
+		repo:  repo,
+		now:   time.Now,
+		idGen: newModuleID,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(s)
+		}
+	}
+	return s
 }
 
 // ListModules returns global modules by default or personal modules for an authenticated caller.
@@ -225,4 +241,172 @@ func (s *Service) DeleteModule(ctx context.Context, moduleID string) error {
 		return fmt.Errorf("catalog.Service.DeleteModule: %w", err)
 	}
 	return nil
+}
+
+// CreatePersonalModule validates, resolves resource references, and creates a personal module for callerUserID.
+func (s *Service) CreatePersonalModule(ctx context.Context, callerUserID string, req CreateModuleRequest) (Module, error) {
+	if callerUserID == "" || auth.ValidateUserID(callerUserID) != nil {
+		return Module{}, fmt.Errorf("catalog.Service.CreatePersonalModule: %w", ErrUnauthorized)
+	}
+
+	v := validator.New()
+	parsed := validateCreateModuleRequest(v, req)
+
+	refs := []ResourceRef{}
+	if parsed.resourceIDsValid {
+		resolved, err := s.resolveResourceRefs(ctx, callerUserID, req.ResourceIDs.Value, v)
+		if err != nil {
+			return Module{}, fmt.Errorf("catalog.Service.CreatePersonalModule: %w", err)
+		}
+		refs = resolved
+	}
+	if !v.Valid() {
+		return Module{}, &ValidationError{Fields: v.Errors}
+	}
+
+	id, err := s.idGen()
+	if err != nil {
+		return Module{}, fmt.Errorf("catalog.Service.CreatePersonalModule: %w", err)
+	}
+	owner := callerUserID
+	now := s.now().UTC()
+	mod := Module{
+		Envelope: Envelope{
+			SchemaVersion:  SchemaVersionV1,
+			ID:             id,
+			Language:       parsed.language,
+			Visibility:     VisibilityPersonal,
+			OwnerUserID:    &owner,
+			CurationStatus: CurationPrivate,
+			CEFRLevel:      parsed.cefrLevel,
+			Title:          parsed.title,
+			VisualIcon:     parsed.visualIcon,
+			UpdatedAt:      now,
+		},
+		Slug:        slugify(parsed.title),
+		Description: parsed.description,
+		Resources:   refs,
+	}
+	if err := mod.Validate(); err != nil {
+		return Module{}, fmt.Errorf("catalog.Service.CreatePersonalModule: %w", err)
+	}
+	if err := s.repo.CreatePersonalModule(ctx, mod); err != nil {
+		return Module{}, fmt.Errorf("catalog.Service.CreatePersonalModule: %w", err)
+	}
+	return mod, nil
+}
+
+// UpdatePersonalModule validates and atomically applies partial updates to a personal module owned by callerUserID.
+func (s *Service) UpdatePersonalModule(ctx context.Context, callerUserID string, moduleID string, req UpdateModuleRequest) (Module, error) {
+	if callerUserID == "" || auth.ValidateUserID(callerUserID) != nil {
+		return Module{}, fmt.Errorf("catalog.Service.UpdatePersonalModule: %w", ErrUnauthorized)
+	}
+	if !validCatalogDocID(moduleID) {
+		return Module{}, fmt.Errorf("catalog.Service.UpdatePersonalModule: %w", ErrRecordNotFound)
+	}
+
+	v := validator.New()
+	parsed := validateUpdateModuleRequest(v, req)
+
+	existing, err := s.repo.GetPersonalModule(ctx, callerUserID, moduleID)
+	if err != nil {
+		if !errors.Is(err, ErrRecordNotFound) {
+			return Module{}, fmt.Errorf("catalog.Service.UpdatePersonalModule: %w", err)
+		}
+		global, gErr := s.repo.GetModule(ctx, moduleID)
+		if gErr == nil && global.Visibility == VisibilityGlobal {
+			return Module{}, fmt.Errorf("catalog.Service.UpdatePersonalModule: %w", ErrForbidden)
+		}
+		if gErr != nil && !errors.Is(gErr, ErrRecordNotFound) {
+			return Module{}, fmt.Errorf("catalog.Service.UpdatePersonalModule: %w", gErr)
+		}
+		return Module{}, fmt.Errorf("catalog.Service.UpdatePersonalModule: %w", ErrRecordNotFound)
+	}
+	if existing.Visibility != VisibilityPersonal || existing.OwnerUserID == nil || *existing.OwnerUserID != callerUserID {
+		return Module{}, fmt.Errorf("catalog.Service.UpdatePersonalModule: %w", ErrRecordNotFound)
+	}
+
+	var refs []ResourceRef
+	if parsed.resourceIDsValid {
+		refs, err = s.resolveResourceRefs(ctx, callerUserID, req.ResourceIDs.Value, v)
+		if err != nil {
+			return Module{}, fmt.Errorf("catalog.Service.UpdatePersonalModule: %w", err)
+		}
+	}
+	if !v.Valid() {
+		return Module{}, &ValidationError{Fields: v.Errors}
+	}
+
+	now := s.now().UTC()
+	updated, err := s.repo.UpdatePersonalModule(ctx, callerUserID, moduleID, func(current Module) (Module, error) {
+		if req.Title.Set {
+			current.Title = parsed.title
+		}
+		if req.Description.Set {
+			current.Description = parsed.description
+		}
+		if req.CEFRLevel.Set {
+			if req.CEFRLevel.Null {
+				current.CEFRLevel = nil
+			} else {
+				level := *parsed.cefrLevel
+				current.CEFRLevel = &level
+			}
+		}
+		if req.VisualIcon.Set {
+			current.VisualIcon = parsed.visualIcon
+		}
+		if req.ResourceIDs.Set {
+			current.Resources = refs
+		}
+		if current.Resources == nil {
+			current.Resources = []ResourceRef{}
+		}
+		current.UpdatedAt = now
+		if err := current.Validate(); err != nil {
+			return Module{}, err
+		}
+		return current, nil
+	})
+	if err != nil {
+		return Module{}, fmt.Errorf("catalog.Service.UpdatePersonalModule: %w", err)
+	}
+	if updated.Resources == nil {
+		updated.Resources = []ResourceRef{}
+	}
+	return updated, nil
+}
+
+func (s *Service) resolveResourceRefs(ctx context.Context, callerUserID string, resourceIDs []string, v *validator.Validator) ([]ResourceRef, error) {
+	refs := make([]ResourceRef, 0, len(resourceIDs))
+	for i, id := range resourceIDs {
+		personal, err := s.repo.GetPersonalResource(ctx, callerUserID, id)
+		if err == nil && personal.Visibility == VisibilityPersonal && personal.OwnerUserID != nil && *personal.OwnerUserID == callerUserID {
+			refs = append(refs, ResourceRef{
+				ID:           personal.ID,
+				ResourceType: personal.ResourceType,
+				Title:        personal.Title,
+			})
+			continue
+		}
+		if err != nil && !errors.Is(err, ErrRecordNotFound) {
+			return nil, err
+		}
+
+		global, err := s.repo.GetResource(ctx, id)
+		if err == nil && (global.Visibility == VisibilityGlobal || (global.Visibility == VisibilityPersonal && global.OwnerUserID != nil && *global.OwnerUserID == callerUserID)) {
+			refs = append(refs, ResourceRef{
+				ID:           global.ID,
+				ResourceType: global.ResourceType,
+				Title:        global.Title,
+			})
+			continue
+		}
+		if err != nil && !errors.Is(err, ErrRecordNotFound) {
+			return nil, err
+		}
+
+		v.AddError(indexed("resource_ids", i), "resource not found or not accessible")
+	}
+	return refs, nil
 }
