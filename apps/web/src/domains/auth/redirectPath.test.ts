@@ -12,6 +12,12 @@ describe("sanitizeRedirectPath", () => {
     expect(sanitizeRedirectPath("/study?module=MOD-001&mode=speak")).toBe("/study?module=MOD-001&mode=speak");
     expect(sanitizeRedirectPath("/modules/MOD-001#vocab")).toBe("/modules/MOD-001#vocab");
     expect(sanitizeRedirectPath("  /catalog?q=kitchen  ")).toBe("/catalog?q=kitchen");
+    expect(sanitizeRedirectPath("/create/module")).toBe("/create/module");
+    expect(sanitizeRedirectPath("/create/resources")).toBe("/create/resources");
+    expect(sanitizeRedirectPath("/create/resources?module=MOD-A17C4E90B2D86F31")).toBe(
+      "/create/resources?module=MOD-A17C4E90B2D86F31",
+    );
+    expect(sanitizeRedirectPath("/create?tab=modules")).toBe("/create?tab=modules");
   });
 
   it("rejects empty, external, protocol-relative, backslash, and script URLs", () => {

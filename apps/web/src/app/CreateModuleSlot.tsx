@@ -9,11 +9,7 @@ import { useAuth } from "@/domains/auth/authContext";
 import { ModuleForm } from "@/domains/catalog/components/ModuleForm";
 import { useCreateModule } from "@/domains/catalog/useCreateModule";
 
-export interface CreateModuleSlotProps {
-  moduleContextId?: string;
-}
-
-export function CreateModuleSlot({ moduleContextId }: CreateModuleSlotProps) {
+export function CreateModuleSlot() {
   const { status } = useAuth();
   const createModule = useCreateModule();
   const navigate = useNavigate();
@@ -67,10 +63,6 @@ export function CreateModuleSlot({ moduleContextId }: CreateModuleSlotProps) {
   }
 
   if (status === "unauthenticated") {
-    const redirectTarget = moduleContextId
-      ? `/create?tab=modules&module=${encodeURIComponent(moduleContextId)}`
-      : "/create?tab=modules";
-
     return (
       <Card className="w-full max-w-xl bg-card">
         <CardHeader>
@@ -79,9 +71,9 @@ export function CreateModuleSlot({ moduleContextId }: CreateModuleSlotProps) {
               <AppIcon icon="lucide:lock" size={20} />
             </span>
             <CardTitle>
-              <h3 className="font-display text-lg leading-snug font-medium text-foreground">
+              <h2 className="font-display text-lg leading-snug font-medium text-foreground">
                 Create a personal module
-              </h3>
+              </h2>
             </CardTitle>
           </div>
         </CardHeader>
@@ -92,7 +84,7 @@ export function CreateModuleSlot({ moduleContextId }: CreateModuleSlotProps) {
           </p>
           <div>
             <Button asChild className="min-h-11 min-w-11 w-full px-5 sm:w-fit">
-              <Link to="/login" search={{ redirect: redirectTarget }}>
+              <Link to="/login" search={{ redirect: "/create/module" }}>
                 Sign in
               </Link>
             </Button>
@@ -104,6 +96,7 @@ export function CreateModuleSlot({ moduleContextId }: CreateModuleSlotProps) {
 
   return (
     <ModuleForm
+      headingLevel="h2"
       isSubmitting={createModule.isPending}
       submitError={createModule.error}
       onSubmit={async (values) => {
@@ -113,6 +106,7 @@ export function CreateModuleSlot({ moduleContextId }: CreateModuleSlotProps) {
           await navigate({
             to: "/modules/$moduleId",
             params: { moduleId: created.id },
+            replace: true,
           });
         } catch {
           // Request errors are exposed on createModule.error and rendered by ModuleForm.
@@ -121,9 +115,6 @@ export function CreateModuleSlot({ moduleContextId }: CreateModuleSlotProps) {
       onCancel={() => {
         void navigate({
           to: "/create",
-          search: moduleContextId
-            ? { tab: "resources", module: moduleContextId }
-            : { tab: "resources" },
           replace: true,
         });
       }}

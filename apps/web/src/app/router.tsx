@@ -1,9 +1,22 @@
 import type { RouterHistory } from "@tanstack/history";
-import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 
-import { CreateRoute, HomeRoute, LoginRoute, ModuleRoute, RootLayout, StudyRoute } from "@/app/routeViews";
+import {
+  CreateHubRoute,
+  CreateModuleRoute,
+  CreateResourcesRoute,
+  HomeRoute,
+  LoginRoute,
+  ModuleRoute,
+  RootLayout,
+  StudyRoute,
+} from "@/app/routeViews";
 import { CatalogPage } from "@/domains/catalog/components/CatalogPage";
-import { parseCreateSearch } from "@/domains/create/createSearch";
+import {
+  parseCreateResourcesSearch,
+  parseModuleId,
+  resolveLegacyCreateRedirect,
+} from "@/domains/create/createSearch";
 import { ServicesPage } from "@/domains/parsing/components/ServicesPage";
 
 const rootRoute = createRootRoute({
@@ -40,8 +53,44 @@ const studyRoute = createRoute({
 const createHubRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/create",
-  validateSearch: parseCreateSearch,
-  component: CreateRoute,
+  beforeLoad: ({ location }) => {
+    const target = resolveLegacyCreateRedirect(location.searchStr);
+    if (!target) {
+      return;
+    }
+    if (target.to === "/create/resources") {
+      throw redirect({
+        to: "/create/resources",
+        search: target.module !== undefined ? { module: target.module } : {},
+        replace: true,
+      });
+    }
+    throw redirect({
+      to: target.to,
+      search: {},
+      replace: true,
+    });
+  },
+  component: CreateHubRoute,
+});
+
+const createModuleRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/create/module",
+  component: CreateModuleRoute,
+});
+
+const createResourcesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/create/resources",
+  validateSearch: parseCreateResourcesSearch,
+  beforeLoad: ({ location }) => {
+    const params = new URLSearchParams(location.searchStr);
+    if (params.has("module") && !parseModuleId(params.get("module"))) {
+      throw redirect({ to: "/create/resources", search: {}, replace: true });
+    }
+  },
+  component: CreateResourcesRoute,
 });
 
 const servicesRoute = createRoute({
@@ -64,6 +113,8 @@ const routeTree = rootRoute.addChildren([
   moduleRoute,
   studyRoute,
   createHubRoute,
+  createModuleRoute,
+  createResourcesRoute,
   servicesRoute,
   loginRoute,
 ]);

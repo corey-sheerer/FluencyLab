@@ -1,124 +1,77 @@
-import { useId, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 
 import { AppIcon } from "@/components/ui/AppIcon";
-import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-
-import type { CreateTab } from "../createSearch";
-import type {
-  CreateModuleContext,
-  CreateResourceDetailSlotProps,
-  CreateResourceOption,
-} from "../types";
-import { CreateHierarchyExplainer } from "./CreateHierarchyExplainer";
-import { CreateModulesPanel } from "./CreateModulesPanel";
-import { CreateResourcesPanel } from "./CreateResourcesPanel";
 
 export interface CreatePageProps {
-  readonly activeTab: CreateTab;
-  readonly onTabChange: (tab: CreateTab) => void;
-  readonly resourceOptions: readonly CreateResourceOption[];
-  readonly moduleContext?: CreateModuleContext | null;
-  readonly onClearModuleContext?: () => void;
-  readonly resourcesSlot?: ReactNode;
-  readonly resourceDetailSlot?: (props: CreateResourceDetailSlotProps) => ReactNode;
-  readonly modulesSlot?: ReactNode;
-  readonly creationsSlot?: ReactNode;
+  readonly isSignedOut?: boolean;
 }
 
-function isCreateTab(value: string): value is CreateTab {
-  return value === "resources" || value === "modules";
-}
+const HUB_CARD_CLASS =
+  "flex min-h-11 flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/40 hover:bg-accent/35 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:p-5";
 
-export function CreatePage({
-  activeTab,
-  onTabChange,
-  resourceOptions,
-  moduleContext = null,
-  onClearModuleContext,
-  resourcesSlot,
-  resourceDetailSlot,
-  modulesSlot,
-  creationsSlot,
-}: CreatePageProps) {
-  const creationsHeadingId = useId();
-
+export function CreatePage({ isSignedOut = false }: CreatePageProps) {
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6">
-      <header className="flex flex-col gap-1.5">
-        <h2 className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-          Create
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Build standalone Learning Resources or organize them into thematic Modules.
-        </p>
-      </header>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-5">
+      <h2 className="font-display text-xl text-foreground sm:text-2xl">
+        What would you like to create?
+      </h2>
 
-      <CreateHierarchyExplainer />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+        <Link to="/create/module" className={HUB_CARD_CLASS}>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
+                <AppIcon icon="lucide:folder-plus" size={20} />
+              </span>
+              <AppIcon
+                icon="lucide:chevron-right"
+                size={18}
+                className="shrink-0 text-muted-foreground"
+              />
+            </div>
 
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => {
-          if (isCreateTab(value)) {
-            onTabChange(value);
-          }
-        }}
-        className="w-full gap-4"
-      >
-        <TabsList className="w-full sm:w-fit">
-          <TabsTrigger
-            value="resources"
-            className="min-h-11 flex-auto gap-1.5 px-2.5 text-xs sm:flex-1 sm:gap-2 sm:px-4 sm:text-sm"
-          >
-            <AppIcon icon="lucide:layers" size={16} className="hidden sm:inline-flex" />
-            <span>Learning Resources</span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="modules"
-            className="min-h-11 flex-auto gap-1.5 px-2.5 text-xs sm:flex-1 sm:gap-2 sm:px-4 sm:text-sm"
-          >
-            <AppIcon icon="lucide:folder" size={16} className="hidden sm:inline-flex" />
-            <span>Modules</span>
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="resources">
-          {resourcesSlot !== undefined ? (
-            resourcesSlot
-          ) : (
-            <CreateResourcesPanel
-              resourceOptions={resourceOptions}
-              moduleContext={moduleContext}
-              onClearModuleContext={onClearModuleContext}
-              resourceDetailSlot={resourceDetailSlot}
-            />
-          )}
-        </TabsContent>
-
-        <TabsContent value="modules">
-          <CreateModulesPanel modulesSlot={modulesSlot} />
-        </TabsContent>
-      </Tabs>
-
-      <section aria-labelledby={creationsHeadingId} className="flex flex-col gap-3">
-        <h3 id={creationsHeadingId} className="font-display text-lg font-medium text-foreground">
-          Your creations
-        </h3>
-
-        {creationsSlot !== undefined ? (
-          creationsSlot
-        ) : (
-          <Card className="bg-card/80">
-            <CardContent className="flex items-start gap-3 text-sm text-muted-foreground">
-              <AppIcon icon="lucide:sparkles" size={18} className="mt-0.5 text-primary" />
-              <p>
-                Your personal Modules and Learning Resources will appear here once creation
-                persistence is enabled.
+            <div className="flex flex-col gap-1.5">
+              <h3 className="font-display text-lg font-medium text-foreground">Create a Module</h3>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Organize related resources into a thematic study path. Modules group content without
+                duplicating it.
               </p>
-            </CardContent>
-          </Card>
-        )}
-      </section>
+            </div>
+          </div>
+
+          {isSignedOut ? (
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <AppIcon icon="lucide:lock" size={14} className="shrink-0" />
+              <span>Personal · Sign in to save</span>
+            </div>
+          ) : null}
+        </Link>
+
+        <Link to="/create/resources" className={HUB_CARD_CLASS}>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
+                <AppIcon icon="lucide:layers" size={20} />
+              </span>
+              <AppIcon
+                icon="lucide:chevron-right"
+                size={18}
+                className="shrink-0 text-muted-foreground"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <h3 className="font-display text-lg font-medium text-foreground">
+                Create a Learning Resource
+              </h3>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Add study content like Vocabulary lists (more types may come later). Study
+                standalone or attach to a Module.
+              </p>
+            </div>
+          </div>
+        </Link>
+      </div>
     </div>
   );
 }
