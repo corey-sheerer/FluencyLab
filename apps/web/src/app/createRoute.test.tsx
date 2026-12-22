@@ -147,6 +147,7 @@ describe("Create routes integration", () => {
       server.use(
         http.get("http://localhost:8000/v1/me", () => HttpResponse.json(API_USER_PAYLOAD)),
         http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([])),
+        http.get("http://localhost:8000/v1/resources", () => HttpResponse.json([])),
       );
 
       const unauth = renderCreateApp("/create", null);
@@ -161,6 +162,80 @@ describe("Create routes integration", () => {
       renderCreateApp("/create", SIGNED_IN_USER);
       await screen.findByRole("heading", { level: 2, name: "What would you like to create?" });
       expect(screen.queryByText("Personal · Sign in to save")).not.toBeInTheDocument();
+    });
+
+    it("fires zero personal API calls when signed out or initializing and keeps hub unchanged", async () => {
+      let personalModulesCalls = 0;
+      let personalResourcesCalls = 0;
+      server.use(
+        http.get("http://localhost:8000/v1/modules", ({ request: req }) => {
+          if (new URL(req.url).searchParams.get("visibility") === "personal") {
+            personalModulesCalls += 1;
+          }
+          return HttpResponse.json([]);
+        }),
+        http.get("http://localhost:8000/v1/resources", ({ request: req }) => {
+          if (new URL(req.url).searchParams.get("visibility") === "personal") {
+            personalResourcesCalls += 1;
+          }
+          return HttpResponse.json([]);
+        }),
+      );
+
+      const signedOut = renderCreateApp("/create", null);
+      await screen.findByRole("heading", { level: 2, name: "What would you like to create?" });
+      expect(screen.getByRole("link", { name: /Create a Module/i })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /Create a Learning Resource/i })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { level: 2, name: "My Library" })).not.toBeInTheDocument();
+      expect(personalModulesCalls).toBe(0);
+      expect(personalResourcesCalls).toBe(0);
+      signedOut.unmount();
+
+      renderCreateApp("/create", "initializing");
+      await screen.findByRole("heading", { level: 2, name: "What would you like to create?" });
+      expect(screen.queryByRole("heading", { level: 2, name: "My Library" })).not.toBeInTheDocument();
+      expect(personalModulesCalls).toBe(0);
+      expect(personalResourcesCalls).toBe(0);
+    });
+
+    it("renders My Library below the 2 hub cards when signed in and navigates to /create/modules/<id> when clicking a personal module", async () => {
+      const user = userEvent.setup();
+      server.use(
+        http.get("http://localhost:8000/v1/me", () => HttpResponse.json(API_USER_PAYLOAD)),
+        http.get("http://localhost:8000/v1/modules", ({ request: req }) => {
+          const visibility = new URL(req.url).searchParams.get("visibility");
+          return HttpResponse.json(visibility === "personal" ? [PERSONAL_MODULE] : []);
+        }),
+        http.get("http://localhost:8000/v1/resources", () => HttpResponse.json([])),
+        http.get(`http://localhost:8000/v1/modules/${PERSONAL_MODULE.id}`, () =>
+          HttpResponse.json(PERSONAL_MODULE),
+        ),
+      );
+
+      const { history } = renderCreateApp("/create", SIGNED_IN_USER);
+
+      const hubHeading = await screen.findByRole("heading", {
+        level: 2,
+        name: "What would you like to create?",
+      });
+      const libraryHeading = await screen.findByRole("heading", {
+        level: 2,
+        name: "My Library",
+      });
+      expect(hubHeading.compareDocumentPosition(libraryHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+
+      const moduleCard = await screen.findByRole("link", { name: /Oaxaca Street Food/i });
+      expect(moduleCard).toHaveAttribute("href", `/create/modules/${PERSONAL_MODULE.id}`);
+
+      await user.click(moduleCard);
+      await waitFor(() => {
+        expect(history.location.pathname).toBe(`/create/modules/${PERSONAL_MODULE.id}`);
+      });
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Oaxaca Street Food" }),
+      ).toBeInTheDocument();
     });
   });
 
@@ -220,6 +295,7 @@ describe("Create routes integration", () => {
       server.use(
         http.get("http://localhost:8000/v1/me", () => HttpResponse.json(API_USER_PAYLOAD)),
         http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([COOKING_MODULE])),
+        http.get("http://localhost:8000/v1/resources", () => HttpResponse.json([])),
         http.post("http://localhost:8000/v1/modules", async ({ request: req }) => {
           capturedBody = await req.json();
           return HttpResponse.json(PERSONAL_MODULE, { status: 201 });

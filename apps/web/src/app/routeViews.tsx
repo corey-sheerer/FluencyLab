@@ -2,6 +2,7 @@ import { Link, Outlet, useNavigate, useParams, useRouterState, useSearch } from 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { CreateLibrarySlot } from "@/app/CreateLibrarySlot";
 import { CreateModuleSlot } from "@/app/CreateModuleSlot";
 import { CREATE_RESOURCE_OPTIONS } from "@/app/createResourceOptions";
 import { HomeMyLibrarySlot } from "@/app/HomeMyLibrarySlot";
@@ -308,7 +309,12 @@ export function StudyRoute() {
 
 export function CreateHubRoute() {
   const { status } = useAuth();
-  return <CreatePage isSignedOut={status === "unauthenticated"} />;
+  return (
+    <CreatePage
+      isSignedOut={status === "unauthenticated"}
+      librarySlot={<CreateLibrarySlot />}
+    />
+  );
 }
 
 export function CreateModuleRoute() {

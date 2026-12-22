@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
@@ -20,11 +21,13 @@ export interface UnlinkedResourcesSectionProps {
   modulesCount: number;
   searchQuery: string;
   onAddToModule?: (resource: CatalogResource) => void;
+  renderActions?: (resource: CatalogResource) => ReactNode;
+  headingLevel?: "h2" | "h3";
 }
 
 /**
  * Displays standalone personal resources not yet linked to a personal module,
- * with direct study launches and "Add to module" actions.
+ * with configurable row actions (defaulting to direct study launches and "Add to module").
  */
 export function UnlinkedResourcesSection({
   resources,
@@ -37,15 +40,22 @@ export function UnlinkedResourcesSection({
   modulesCount,
   searchQuery,
   onAddToModule,
+  renderActions,
+  headingLevel = "h2",
 }: UnlinkedResourcesSectionProps) {
   const hasSearchQuery = searchQuery.trim().length > 0;
+  const HeadingTag = headingLevel;
+  const headingClassName =
+    headingLevel === "h3"
+      ? "font-display text-lg text-foreground"
+      : "font-display text-xl text-foreground";
 
   if (isError) {
     return (
       <section aria-labelledby="unlinked-resources-heading" className="flex flex-col gap-3">
-        <h2 id="unlinked-resources-heading" className="font-display text-xl text-foreground">
+        <HeadingTag id="unlinked-resources-heading" className={headingClassName}>
           Unlinked Resources
-        </h2>
+        </HeadingTag>
         <div
           role="alert"
           className="flex flex-col items-start gap-3 rounded-xl bg-card px-4 py-4 ring-1 ring-foreground/10"
@@ -62,9 +72,9 @@ export function UnlinkedResourcesSection({
   if (isPending || modulesStatus === "pending") {
     return (
       <section aria-labelledby="unlinked-resources-heading" className="flex flex-col gap-3">
-        <h2 id="unlinked-resources-heading" className="font-display text-xl text-foreground">
+        <HeadingTag id="unlinked-resources-heading" className={headingClassName}>
           Unlinked Resources
-        </h2>
+        </HeadingTag>
         <div className="flex flex-col gap-2" aria-busy="true" aria-live="polite">
           <span className="sr-only">Loading resources</span>
           <Skeleton className="h-24 w-full rounded-xl" />
@@ -85,9 +95,9 @@ export function UnlinkedResourcesSection({
   return (
     <section aria-labelledby="unlinked-resources-heading" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 id="unlinked-resources-heading" className="font-display text-xl text-foreground">
+        <HeadingTag id="unlinked-resources-heading" className={headingClassName}>
           Unlinked Resources
-        </h2>
+        </HeadingTag>
         {modulesStatus === "error" ? (
           <p className="text-sm text-muted-foreground">
             Showing all personal resources while modules couldn&apos;t load
@@ -100,9 +110,10 @@ export function UnlinkedResourcesSection({
       ) : (
         <ul className="flex flex-col gap-3">
           {resources.map((resource) => {
-            const readyLaunches = studyLaunchesFor(resource.resource_type).filter(
-              (launch) => launch.ready,
-            );
+            const customActions = renderActions ? renderActions(resource) : undefined;
+            const readyLaunches = renderActions
+              ? []
+              : studyLaunchesFor(resource.resource_type).filter((launch) => launch.ready);
 
             return (
               <li
@@ -134,46 +145,54 @@ export function UnlinkedResourcesSection({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {readyLaunches.map((launch) => (
-                    <Button
-                      key={launch.id}
-                      asChild
-                      variant="outline"
-                      className="min-h-11 min-w-11 gap-1.5 px-3"
-                    >
-                      <Link
-                        to="/resources/$resourceId/$toolId"
-                        params={{ resourceId: resource.id, toolId: launch.id }}
-                        search={{ from: "library" }}
+                {renderActions ? (
+                  customActions !== null &&
+                  customActions !== undefined &&
+                  customActions !== false ? (
+                    <div className="flex flex-wrap items-center gap-2">{customActions}</div>
+                  ) : null
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {readyLaunches.map((launch) => (
+                      <Button
+                        key={launch.id}
+                        asChild
+                        variant="outline"
+                        className="min-h-11 min-w-11 gap-1.5 px-3"
                       >
-                        <AppIcon icon={launch.icon} size={16} />
-                        {launch.label}
-                      </Link>
-                    </Button>
-                  ))}
+                        <Link
+                          to="/resources/$resourceId/$toolId"
+                          params={{ resourceId: resource.id, toolId: launch.id }}
+                          search={{ from: "library" }}
+                        >
+                          <AppIcon icon={launch.icon} size={16} />
+                          {launch.label}
+                        </Link>
+                      </Button>
+                    ))}
 
-                  {modulesStatus === "success" && modulesCount > 0 ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="min-h-11 min-w-11 gap-1.5 px-3"
-                      onClick={() => {
-                        onAddToModule?.(resource);
-                      }}
-                    >
-                      <AppIcon icon="lucide:folder-plus" size={16} />
-                      Add to module
-                    </Button>
-                  ) : modulesStatus === "success" && modulesCount === 0 ? (
-                    <Button asChild variant="outline" className="min-h-11 min-w-11 gap-1.5 px-3">
-                      <Link to="/create/module">
+                    {modulesStatus === "success" && modulesCount > 0 ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-11 min-w-11 gap-1.5 px-3"
+                        onClick={() => {
+                          onAddToModule?.(resource);
+                        }}
+                      >
                         <AppIcon icon="lucide:folder-plus" size={16} />
                         Add to module
-                      </Link>
-                    </Button>
-                  ) : null}
-                </div>
+                      </Button>
+                    ) : modulesStatus === "success" && modulesCount === 0 ? (
+                      <Button asChild variant="outline" className="min-h-11 min-w-11 gap-1.5 px-3">
+                        <Link to="/create/module">
+                          <AppIcon icon="lucide:folder-plus" size={16} />
+                          Add to module
+                        </Link>
+                      </Button>
+                    ) : null}
+                  </div>
+                )}
               </li>
             );
           })}
