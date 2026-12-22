@@ -32,6 +32,8 @@ const homeRoute = createRoute({
 const catalogRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/catalog",
+  validateSearch: (search: Record<string, unknown>): { tab?: "catalog" | "library" } =>
+    search.tab === "catalog" || search.tab === "library" ? { tab: search.tab } : {},
   component: CatalogPage,
 });
 

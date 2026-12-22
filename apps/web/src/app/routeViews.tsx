@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { CreateModuleSlot } from "@/app/CreateModuleSlot";
 import { CREATE_RESOURCE_OPTIONS } from "@/app/createResourceOptions";
+import { ModuleRouteView } from "@/app/ModuleRouteView";
 import { studyTools } from "@/app/studyTools";
 import { studySensesFromVocabulary, studySubtopicsFromVocabulary } from "@/app/toStudySenses";
 import { AppShell, type AppView } from "@/components/layout/AppShell";
@@ -17,7 +18,6 @@ import type { SignInBackLink } from "@/domains/auth/components/SignInPanel";
 import { buildLoginRedirectTarget, sanitizeRedirectPath } from "@/domains/auth/redirectPath";
 import { useCurrentUser } from "@/domains/auth/useCurrentUser";
 import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
-import { ModulePage } from "@/domains/catalog/components/ModulePage";
 import { useModule } from "@/domains/catalog/useModule";
 import { useGlobalModules } from "@/domains/catalog/useModules";
 import { useVocabularyResource } from "@/domains/catalog/useVocabularyResource";
@@ -119,7 +119,6 @@ export function LoginRoute() {
 
 export function ModuleRoute() {
   const { moduleId } = useParams({ strict: false });
-  const navigate = useNavigate();
   const location = useRouterState({ select: (state) => state.location });
   const { status } = useAuth();
   const moduleQuery = useModule(moduleId ?? "", {
@@ -172,27 +171,10 @@ export function ModuleRoute() {
   }
 
   return (
-    <ModulePage
+    <ModuleRouteView
+      key={module.id}
       module={module}
       isAuthenticated={status === "authenticated"}
-      onBack={() => {
-        void navigate({ to: "/catalog" });
-      }}
-      onOpenLaunch={(resourceId, launchId) => {
-        void navigate({
-          to: "/resources/$resourceId/$toolId",
-          params: { resourceId, toolId: launchId },
-          search: { module: module.id },
-        });
-      }}
-      onRequireSignIn={(resourceId, launchId) => {
-        void navigate({
-          to: "/login",
-          search: {
-            redirect: `/resources/${encodeURIComponent(resourceId)}/${encodeURIComponent(launchId)}?module=${encodeURIComponent(module.id)}`,
-          },
-        });
-      }}
     />
   );
 }
