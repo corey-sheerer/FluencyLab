@@ -53,23 +53,38 @@ func TestOpenAPIDocumentsCatalogRoutes(t *testing.T) {
 			Get struct {
 				OperationID string `json:"operationId"`
 			} `json:"get"`
+			Post struct {
+				OperationID string `json:"operationId"`
+			} `json:"post"`
+			Patch struct {
+				OperationID string `json:"operationId"`
+			} `json:"patch"`
 		} `json:"paths"`
 	}
 	if err := json.Unmarshal(data, &spec); err != nil {
 		t.Fatal(err)
 	}
-	required := map[string]string{
+	requiredGet := map[string]string{
 		"/health":                     "getHealth",
 		"/v1/modules":                 "listModules",
 		"/v1/modules/{module_id}":     "getModule",
 		"/v1/resources":               "listResources",
 		"/v1/resources/{resource_id}": "getResource",
 	}
-	for path, operationID := range required {
+	for path, operationID := range requiredGet {
 		got := spec.Paths[path].Get.OperationID
 		if got != operationID {
-			t.Fatalf("path %s operationId = %q, want %q", path, got, operationID)
+			t.Fatalf("GET %s operationId = %q, want %q", path, got, operationID)
 		}
+	}
+	if got := spec.Paths["/v1/modules"].Post.OperationID; got != "createModule" {
+		t.Fatalf("POST /v1/modules operationId = %q, want createModule", got)
+	}
+	if got := spec.Paths["/v1/modules/{module_id}"].Patch.OperationID; got != "updateModule" {
+		t.Fatalf("PATCH /v1/modules/{module_id} operationId = %q, want updateModule", got)
+	}
+	if got := spec.Paths["/v1/resources"].Post.OperationID; got != "createResource" {
+		t.Fatalf("POST /v1/resources operationId = %q, want createResource", got)
 	}
 }
 
@@ -249,6 +264,14 @@ func TestOpenAPIAuthSecurityContract(t *testing.T) {
 			wantStatuses:     []string{"200", "401"},
 		},
 		{
+			name:             "createResource requires bearerAuth",
+			method:           http.MethodPost,
+			path:             "/v1/resources",
+			wantOperationID:  "createResource",
+			wantSecurityMode: "required",
+			wantStatuses:     []string{"201", "400", "401", "413", "422", "500"},
+		},
+		{
 			name:             "getResource requires bearerAuth",
 			method:           http.MethodGet,
 			path:             "/v1/resources/{resource_id}",
@@ -378,6 +401,7 @@ func TestRouteCORSPreflightWithAuthorization(t *testing.T) {
 		{name: "/v1/modules", path: "/v1/modules"},
 		{name: "PATCH /v1/modules/{module_id}", path: "/v1/modules/MOD-1111111111111111", requestMethod: http.MethodPatch},
 		{name: "/v1/resources", path: "/v1/resources"},
+		{name: "POST /v1/resources", path: "/v1/resources", requestMethod: http.MethodPost},
 		{name: "/v1/speech/transcribe", path: "/v1/speech/transcribe"},
 	}
 	for _, tc := range tests {
@@ -423,6 +447,7 @@ func TestRouteUnauthenticatedResponses(t *testing.T) {
 	}{
 		{name: "getMe", method: http.MethodGet, path: "/v1/me"},
 		{name: "listResources", method: http.MethodGet, path: "/v1/resources"},
+		{name: "createResource", method: http.MethodPost, path: "/v1/resources", body: `{"resource_type":"vocabulary","title":"Kitchen","body":{"items":[{"term":"olla","part_of_speech":"noun","senses":[{"translation":"pot","definition":"A cooking vessel."}]}]}}`},
 		{name: "getResource", method: http.MethodGet, path: "/v1/resources/VOCAB-8DFE31A04C92B7E1"},
 		{name: "transcribeSpeech", method: http.MethodPost, path: "/v1/speech/transcribe", body: speechBody},
 		{name: "listPersonalModules", method: http.MethodGet, path: "/v1/modules?visibility=personal"},
@@ -629,6 +654,78 @@ func TestRoutePersonalModuleWriteIsolation(t *testing.T) {
 	env.handler.ServeHTTP(patchGlobalRec, patchGlobalReq)
 	if patchGlobalRec.Code != http.StatusForbidden {
 		t.Fatalf("global PATCH status = %d, want 403, body = %s", patchGlobalRec.Code, patchGlobalRec.Body.String())
+	}
+}
+
+func TestRouteCreatePersonalResourceIsolation(t *testing.T) {
+	t.Parallel()
+
+	env := newTestRoutesEnv(t)
+	payload := `{"resource_type":"vocabulary","title":"Oaxaca Market","body":{"items":[{"term":"el puesto","part_of_speech":"noun","senses":[{"translation":"stall","definition":"A small market booth."}]}]}}`
+
+	// User A creates a personal resource -> 201.
+	createReq := httptest.NewRequest(http.MethodPost, "/v1/resources", strings.NewReader(payload))
+	createReq.Header.Set("Origin", "http://localhost:5173")
+	createReq.Header.Set("Authorization", "Bearer token-user-1")
+	createReq.Header.Set("Content-Type", "application/json")
+	createRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(createRec, createReq)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /v1/resources status = %d, want 201, body = %s", createRec.Code, createRec.Body.String())
+	}
+	if got := createRec.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
+		t.Fatalf("Access-Control-Allow-Origin = %q, want http://localhost:5173", got)
+	}
+	var created catalog.Resource
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.ID == "" || created.Visibility != catalog.VisibilityPersonal || created.OwnerUserID == nil || *created.OwnerUserID != "user-1" {
+		t.Fatalf("created resource = %#v", created)
+	}
+	if got := createRec.Header().Get("Location"); got != "/v1/resources/"+created.ID {
+		t.Fatalf("Location = %q, want /v1/resources/%s", got, created.ID)
+	}
+
+	// User A can GET /v1/resources/{id} -> 200.
+	getOwnReq := httptest.NewRequest(http.MethodGet, "/v1/resources/"+created.ID, nil)
+	getOwnReq.Header.Set("Authorization", "Bearer token-user-1")
+	getOwnRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(getOwnRec, getOwnReq)
+	if getOwnRec.Code != http.StatusOK {
+		t.Fatalf("owner GET /v1/resources/{id} status = %d, want 200, body = %s", getOwnRec.Code, getOwnRec.Body.String())
+	}
+
+	// User A GET /v1/resources?visibility=personal includes the created resource.
+	listOwnReq := httptest.NewRequest(http.MethodGet, "/v1/resources?visibility=personal", nil)
+	listOwnReq.Header.Set("Authorization", "Bearer token-user-1")
+	listOwnRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(listOwnRec, listOwnReq)
+	if listOwnRec.Code != http.StatusOK {
+		t.Fatalf("owner GET /v1/resources?visibility=personal status = %d, want 200, body = %s", listOwnRec.Code, listOwnRec.Body.String())
+	}
+	var personalList []catalog.Resource
+	if err := json.Unmarshal(listOwnRec.Body.Bytes(), &personalList); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range personalList {
+		if r.ID == created.ID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("created resource %s not found in personal list: %#v", created.ID, personalList)
+	}
+
+	// User B GET /v1/resources/{id} -> 404.
+	getOtherReq := httptest.NewRequest(http.MethodGet, "/v1/resources/"+created.ID, nil)
+	getOtherReq.Header.Set("Authorization", "Bearer token-user-2")
+	getOtherRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(getOtherRec, getOtherReq)
+	if getOtherRec.Code != http.StatusNotFound {
+		t.Fatalf("cross-user GET /v1/resources/{id} status = %d, want 404, body = %s", getOtherRec.Code, getOtherRec.Body.String())
 	}
 }
 
