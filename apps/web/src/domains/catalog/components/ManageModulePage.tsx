@@ -132,7 +132,7 @@ export function ManageModulePage({
                 Add existing resource
               </Button>
               <Button asChild variant="outline" className="min-h-11 min-w-11 px-4">
-                <Link to="/create/resources" search={{ module: module.id }}>
+                <Link to="/create/resources/vocabulary" search={{ module: module.id }}>
                   Create vocabulary
                 </Link>
               </Button>

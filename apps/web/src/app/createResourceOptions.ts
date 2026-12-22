@@ -16,11 +16,11 @@ type CreateResourceSpec = Omit<CreateResourceOption, "resourceType" | "label" | 
 const RESOURCE_SPECS = {
   vocabulary: {
     summary: "Lexemes, disambiguated senses, frequency tags, and seed example sentences.",
-    badge: "First up",
+    badge: "Available",
     isPrimary: true,
-    isAvailable: false,
+    isAvailable: true,
     placeholderNote:
-      "JSON-based vocabulary creation is coming next — create a standalone list or link it directly to a Module.",
+      "Create a vocabulary resource from flat or wrapped JSON — save standalone to My Library or attach it directly to a Module.",
     studyTools: studyLaunchesFor("vocabulary").map(({ id, label, icon, ready }) => ({
       id,
       label,

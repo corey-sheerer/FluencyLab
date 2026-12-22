@@ -341,7 +341,7 @@ describe("/create/modules/$moduleId management integration", () => {
     expect(screen.getByRole("heading", { name: "Start building this module" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Create vocabulary" })).toHaveAttribute(
       "href",
-      `/create/resources?module=${PERSONAL_MODULE_EMPTY.id}`,
+      `/create/resources/vocabulary?module=${PERSONAL_MODULE_EMPTY.id}`,
     );
 
     await user.click(screen.getByRole("button", { name: "Add existing resource" }));
