@@ -15,6 +15,22 @@ java -version
 firebase --version
 ```
 
+## Quick start (all services)
+
+Start the Firebase emulators, seed the sample catalog, and launch the Go API and Vite web app in one command:
+
+```bash
+make dev
+```
+
+This runs [scripts/dev-local.sh](../scripts/dev-local.sh) (pass `./scripts/dev-local.sh --verbose` to stream service logs directly to your terminal; otherwise logs are written to `/tmp/fluencylab-dev/`). It stays open until you press `Ctrl+C`, or you can stop the stack (and any orphaned emulator/API/Vite listeners) from another terminal with:
+
+```bash
+make dev-stop
+```
+
+If you prefer running each service in its own terminal, follow the individual steps below.
+
 ## 1. Start the emulators
 
 ```bash
