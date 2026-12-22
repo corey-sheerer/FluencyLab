@@ -11,6 +11,7 @@ export interface StudyToolProps {
   error: string | null;
   onRetry: () => void;
   onBack: () => void;
+  backLabel?: string;
 }
 
 export interface StudyTool {

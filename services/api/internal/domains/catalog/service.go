@@ -79,7 +79,7 @@ func (s *Service) ListModules(ctx context.Context, callerUserID, visibility, lan
 		owned := make([]Module, 0, len(modules))
 		for _, module := range modules {
 			if module.OwnerUserID != nil && *module.OwnerUserID == callerUserID {
-				owned = append(owned, module)
+				owned = append(owned, normalizeModule(module))
 			}
 		}
 		return owned, nil
@@ -92,6 +92,9 @@ func (s *Service) ListModules(ctx context.Context, callerUserID, visibility, lan
 	if modules == nil {
 		modules = []Module{}
 	}
+	for i := range modules {
+		modules[i] = normalizeModule(modules[i])
+	}
 	return modules, nil
 }
 
@@ -102,7 +105,7 @@ func (s *Service) GetModule(ctx context.Context, callerUserID, moduleID string) 
 		if module.Visibility == VisibilityPersonal && (callerUserID == "" || module.OwnerUserID == nil || *module.OwnerUserID != callerUserID) {
 			return Module{}, fmt.Errorf("catalog.Service.GetModule: %w", ErrRecordNotFound)
 		}
-		return module, nil
+		return normalizeModule(module), nil
 	}
 	if !errors.Is(err, ErrRecordNotFound) {
 		return Module{}, fmt.Errorf("catalog.Service.GetModule: %w", err)
@@ -121,7 +124,14 @@ func (s *Service) GetModule(ctx context.Context, callerUserID, moduleID string) 
 	if personal.OwnerUserID == nil || *personal.OwnerUserID != callerUserID {
 		return Module{}, fmt.Errorf("catalog.Service.GetModule: %w", ErrRecordNotFound)
 	}
-	return personal, nil
+	return normalizeModule(personal), nil
+}
+
+func normalizeModule(module Module) Module {
+	if module.Resources == nil {
+		module.Resources = []ResourceRef{}
+	}
+	return module
 }
 
 // ListResources returns global or personal resources for an authenticated caller.

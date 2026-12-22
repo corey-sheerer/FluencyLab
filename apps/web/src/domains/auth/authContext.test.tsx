@@ -119,6 +119,8 @@ describe("AuthProvider and useAuth", () => {
     const queryClient = createTestQueryClient();
     queryClient.setQueryData(["users", "me", USER_A.uid], { id: USER_A.uid });
     queryClient.setQueryData(["catalog", "resources", "RES-1"], { id: "RES-1" });
+    queryClient.setQueryData(["catalog", "resources", "personal"], [{ id: "RES-P1" }]);
+    queryClient.setQueryData(["catalog", "resources", "global"], [{ id: "RES-G1" }]);
     queryClient.setQueryData(["catalog", "modules", "personal"], [{ id: "MOD-PERSONAL" }]);
     queryClient.setQueryData(["catalog", "modules", "detail", "MOD-1"], { id: "MOD-1" });
     queryClient.setQueryData(["catalog", "modules", "global"], [{ id: "MOD-1" }]);
@@ -134,6 +136,8 @@ describe("AuthProvider and useAuth", () => {
 
     expect(queryClient.getQueryData(["users", "me", USER_A.uid])).toBeDefined();
     expect(queryClient.getQueryData(["catalog", "resources", "RES-1"])).toBeDefined();
+    expect(queryClient.getQueryData(["catalog", "resources", "personal"])).toBeDefined();
+    expect(queryClient.getQueryData(["catalog", "resources", "global"])).toBeDefined();
     expect(queryClient.getQueryData(["catalog", "modules", "personal"])).toBeDefined();
     expect(queryClient.getQueryData(["catalog", "modules", "detail", "MOD-1"])).toBeDefined();
     expect(queryClient.getQueryData(["catalog", "modules", "global"])).toBeDefined();
@@ -142,6 +146,8 @@ describe("AuthProvider and useAuth", () => {
 
     expect(queryClient.getQueryData(["users", "me", USER_A.uid])).toBeUndefined();
     expect(queryClient.getQueryData(["catalog", "resources", "RES-1"])).toBeUndefined();
+    expect(queryClient.getQueryData(["catalog", "resources", "personal"])).toBeUndefined();
+    expect(queryClient.getQueryData(["catalog", "resources", "global"])).toBeUndefined();
     expect(queryClient.getQueryData(["catalog", "modules", "personal"])).toBeUndefined();
     expect(queryClient.getQueryData(["catalog", "modules", "detail", "MOD-1"])).toBeUndefined();
     expect(queryClient.getQueryData(["catalog", "modules", "global"])).toEqual([{ id: "MOD-1" }]);

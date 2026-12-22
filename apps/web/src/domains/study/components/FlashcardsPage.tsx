@@ -16,6 +16,7 @@ interface FlashcardsPageProps {
   error: string | null;
   onRetry: () => void;
   onBack: () => void;
+  backLabel?: string;
 }
 
 interface RunningSession {
@@ -25,7 +26,16 @@ interface RunningSession {
   isRetryRound: boolean;
 }
 
-export function FlashcardsPage({ title, senses, subtopics = [], pending, error, onRetry, onBack }: FlashcardsPageProps) {
+export function FlashcardsPage({
+  title,
+  senses,
+  subtopics = [],
+  pending,
+  error,
+  onRetry,
+  onBack,
+  backLabel = "Back to module",
+}: FlashcardsPageProps) {
   const [session, setSession] = useState<RunningSession | null>(null);
 
   return (
@@ -62,7 +72,7 @@ export function FlashcardsPage({ title, senses, subtopics = [], pending, error, 
       <div hidden={session !== null}>
         {pending ? (
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-5">
-            <BackButton onBack={onBack} />
+            <BackButton onBack={onBack} label={backLabel} />
             <div className="flex flex-col gap-2" aria-busy="true" aria-live="polite">
               <span className="sr-only">Loading words</span>
               <Skeleton className="h-11 w-full" />
@@ -73,7 +83,7 @@ export function FlashcardsPage({ title, senses, subtopics = [], pending, error, 
 
         {error ? (
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-5">
-            <BackButton onBack={onBack} />
+            <BackButton onBack={onBack} label={backLabel} />
             <div role="alert" className="flex flex-col items-start gap-3 rounded-xl bg-card px-4 py-4 ring-1 ring-foreground/10">
               <p className="text-sm text-foreground">{error}</p>
               <Button type="button" className="min-h-11 min-w-11 px-4" onClick={onRetry}>
@@ -85,7 +95,7 @@ export function FlashcardsPage({ title, senses, subtopics = [], pending, error, 
 
         {!pending && !error && senses.length === 0 ? (
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-5">
-            <BackButton onBack={onBack} />
+            <BackButton onBack={onBack} label={backLabel} />
             <p className="text-sm text-muted-foreground">This list has no words to study.</p>
           </div>
         ) : null}
@@ -96,6 +106,7 @@ export function FlashcardsPage({ title, senses, subtopics = [], pending, error, 
             cards={senses}
             subtopics={subtopics}
             onBack={onBack}
+            backLabel={backLabel}
             onStart={(nextCards, setup) => {
               setSession({ cards: nextCards, setup, round: 1, isRetryRound: false });
             }}
@@ -106,11 +117,11 @@ export function FlashcardsPage({ title, senses, subtopics = [], pending, error, 
   );
 }
 
-function BackButton({ onBack }: { onBack: () => void }) {
+function BackButton({ onBack, label }: { onBack: () => void; label: string }) {
   return (
     <Button type="button" variant="ghost" className="min-h-11 min-w-11 w-fit gap-2 px-2" onClick={onBack}>
       <AppIcon icon="lucide:arrow-left" />
-      Back to module
+      {label}
     </Button>
   );
 }

@@ -24,6 +24,7 @@ interface FlashcardConfigProps {
   cards: readonly StudySense[];
   subtopics?: readonly StudySubtopic[];
   onBack: () => void;
+  backLabel?: string;
   onStart: (cards: readonly SessionCard[], setup: FlashcardSetup) => void;
 }
 
@@ -40,7 +41,14 @@ const SPANISH_SIDES: readonly { id: SpanishSide; label: string; detail: string }
   { id: "back", label: "On the back", detail: "See English first." },
 ];
 
-export function FlashcardConfig({ title, cards, subtopics = [], onBack, onStart }: FlashcardConfigProps) {
+export function FlashcardConfig({
+  title,
+  cards,
+  subtopics = [],
+  onBack,
+  backLabel = "Back to module",
+  onStart,
+}: FlashcardConfigProps) {
   const [mode, setMode] = useState<FlashcardMode>("normal");
   const [spanishSide, setSpanishSide] = useState<SpanishSide>("front");
   const [count, setCount] = useState<FlashcardCount>(10);
@@ -98,7 +106,7 @@ export function FlashcardConfig({ title, cards, subtopics = [], onBack, onStart 
             type="button"
             variant="outline"
             size="icon"
-            aria-label="Back to module"
+            aria-label={backLabel}
             className="min-h-11 min-w-11 shrink-0"
             onClick={onBack}
           >

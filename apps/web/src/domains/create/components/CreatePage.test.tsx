@@ -6,17 +6,18 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
 import { CreatePage } from "./CreatePage";
 
-function renderCreatePage(isSignedOut?: boolean) {
+function renderCreatePage(isSignedOut?: boolean, librarySlot?: ReactNode) {
   const history = createMemoryHistory({ initialEntries: ["/create"] });
   const rootRoute = createRootRoute();
   const createHubRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/create",
-    component: () => <CreatePage isSignedOut={isSignedOut} />,
+    component: () => <CreatePage isSignedOut={isSignedOut} librarySlot={librarySlot} />,
   });
   const createModuleRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -81,5 +82,30 @@ describe("CreatePage", () => {
     renderCreatePage(true);
 
     expect(await screen.findByText("Personal · Sign in to save")).toBeInTheDocument();
+  });
+
+  it("renders librarySlot below the 2 hub cards when passed and omits it cleanly when absent", async () => {
+    const withoutSlot = renderCreatePage(false);
+
+    await screen.findByRole("heading", { level: 2, name: "What would you like to create?" });
+    expect(screen.queryByTestId("create-library-slot")).not.toBeInTheDocument();
+    withoutSlot.unmount();
+
+    renderCreatePage(
+      false,
+      <section data-testid="create-library-slot">
+        <h2>My Library</h2>
+      </section>,
+    );
+
+    const hubHeading = await screen.findByRole("heading", {
+      level: 2,
+      name: "What would you like to create?",
+    });
+    const slotSection = screen.getByTestId("create-library-slot");
+    expect(slotSection).toBeInTheDocument();
+    expect(hubHeading.compareDocumentPosition(slotSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 });

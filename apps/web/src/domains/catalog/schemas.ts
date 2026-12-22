@@ -4,18 +4,31 @@ import { z } from "zod";
 export const cefrLevelSchema = z.enum(["A1", "A2", "B1", "B2", "C1", "C2"]);
 export type CEFRLevel = z.infer<typeof cefrLevelSchema>;
 
-const resourceTypeSchema = z.enum(["vocabulary", "song", "recipe", "story", "lesson", "exercise_set"]);
+export const MAX_MODULE_RESOURCES = 50;
+
+export const resourceTypeSchema = z.enum([
+  "vocabulary",
+  "song",
+  "recipe",
+  "story",
+  "lesson",
+  "exercise_set",
+]) satisfies z.ZodType<components["schemas"]["ResourceType"]>;
+export type ResourceType = z.infer<typeof resourceTypeSchema>;
+
 const moduleVisualIconSchema = z
   .string()
   .regex(/^(lucide|tabler|fluent-emoji-flat|noto|phosphor):[a-z0-9-]+$/);
 const moduleLanguageSchema = z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/);
 const moduleResourceIdSchema = z.string().regex(/^[A-Z]+-[0-9A-F]{16}$/);
 
-const resourceRefSchema = z.object({
+export const resourceRefSchema = z.object({
   id: z.string(),
   resource_type: resourceTypeSchema,
   title: z.string(),
-});
+}) satisfies z.ZodType<components["schemas"]["ResourceRef"]>;
+
+export type ResourceRef = z.infer<typeof resourceRefSchema>;
 
 export const moduleSchema = z.object({
   schema_version: z.literal("1.0"),
@@ -41,7 +54,7 @@ export const createModuleRequestSchema = z.object({
   language: moduleLanguageSchema,
   cefr_level: cefrLevelSchema.nullable().optional(),
   visual_icon: moduleVisualIconSchema,
-  resource_ids: z.array(moduleResourceIdSchema).max(50).optional(),
+  resource_ids: z.array(moduleResourceIdSchema).max(MAX_MODULE_RESOURCES).optional(),
 }) satisfies z.ZodType<components["schemas"]["CreateModuleRequest"]>;
 
 export const updateModuleRequestSchema = z
@@ -50,7 +63,7 @@ export const updateModuleRequestSchema = z
     description: z.string().trim().min(1).max(280).optional(),
     cefr_level: cefrLevelSchema.nullable().optional(),
     visual_icon: moduleVisualIconSchema.optional(),
-    resource_ids: z.array(moduleResourceIdSchema).max(50).optional(),
+    resource_ids: z.array(moduleResourceIdSchema).max(MAX_MODULE_RESOURCES).optional(),
   })
   .refine((value) => Object.values(value).some((field) => field !== undefined), {
     error: "At least one field must be updated.",
@@ -95,23 +108,39 @@ const vocabularySubtopicSchema = z.object({
   sense_ids: z.array(z.string()),
 });
 
-export const vocabularyResourceSchema = z.object({
+const resourceEnvelopeShape = {
   schema_version: z.literal("1.0"),
   id: z.string(),
   language: z.string(),
-  resource_type: z.literal("vocabulary"),
   visibility: z.enum(["global", "personal"]),
   owner_user_id: z.string().nullable(),
   curation_status: z.enum(["private", "pending_review", "approved"]),
   cefr_level: cefrLevelSchema.nullable(),
   title: z.string(),
   visual_icon: z.string(),
+  updated_at: z.string(),
+};
+
+export const resourceSummarySchema = z.object({
+  ...resourceEnvelopeShape,
+  resource_type: resourceTypeSchema,
+}) satisfies z.ZodType<
+  components["schemas"]["ResourceEnvelope"] & {
+    resource_type: components["schemas"]["ResourceType"];
+  }
+>;
+
+export const resourceListSchema = z.array(resourceSummarySchema);
+
+export const vocabularyResourceSchema = z.object({
+  ...resourceEnvelopeShape,
+  resource_type: z.literal("vocabulary"),
   body: z.object({
     items: z.array(vocabularyItemSchema),
     subtopics: z.array(vocabularySubtopicSchema).optional(),
   }),
-  updated_at: z.string(),
 }) satisfies z.ZodType<components["schemas"]["VocabularyResource"]>;
 
 export type CatalogModule = z.infer<typeof moduleSchema>;
+export type CatalogResource = z.infer<typeof resourceSummarySchema>;
 export type VocabularyResource = z.infer<typeof vocabularyResourceSchema>;

@@ -10,12 +10,20 @@ interface ModuleLoadStateProps {
     error: unknown;
     refetch: () => Promise<unknown>;
   };
+  columns?: 1 | 2;
 }
 
-export function ModuleLoadState({ query }: ModuleLoadStateProps) {
+export function ModuleLoadState({ query, columns = 2 }: ModuleLoadStateProps) {
   if (query.isPending) {
     return (
-      <div className="grid grid-cols-2 gap-2" aria-busy="true" aria-live="polite">
+      <div
+        className={cn(
+          "grid gap-2",
+          columns === 1 ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" : "grid-cols-2",
+        )}
+        aria-busy="true"
+        aria-live="polite"
+      >
         <span className="sr-only">Loading modules</span>
         <Skeleton className="h-28 w-full" />
         <Skeleton className="h-28 w-full" />

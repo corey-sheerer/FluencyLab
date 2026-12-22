@@ -2,8 +2,12 @@ import { Link, Outlet, useNavigate, useParams, useRouterState, useSearch } from 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { CreateLibrarySlot } from "@/app/CreateLibrarySlot";
 import { CreateModuleSlot } from "@/app/CreateModuleSlot";
 import { CREATE_RESOURCE_OPTIONS } from "@/app/createResourceOptions";
+import { HomeMyLibrarySlot } from "@/app/HomeMyLibrarySlot";
+import { ManageModuleScreen } from "@/app/ManageModuleRoute";
+import { ModuleRouteView } from "@/app/ModuleRouteView";
 import { studyTools } from "@/app/studyTools";
 import { studySensesFromVocabulary, studySubtopicsFromVocabulary } from "@/app/toStudySenses";
 import { AppShell, type AppView } from "@/components/layout/AppShell";
@@ -16,8 +20,10 @@ import { LoginPage } from "@/domains/auth/components/LoginPage";
 import type { SignInBackLink } from "@/domains/auth/components/SignInPanel";
 import { buildLoginRedirectTarget, sanitizeRedirectPath } from "@/domains/auth/redirectPath";
 import { useCurrentUser } from "@/domains/auth/useCurrentUser";
+import { CatalogPage } from "@/domains/catalog/components/CatalogPage";
 import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
-import { ModulePage } from "@/domains/catalog/components/ModulePage";
+import { MyLibraryTab } from "@/domains/catalog/components/MyLibraryTab";
+import type { CatalogModule } from "@/domains/catalog/schemas";
 import { useModule } from "@/domains/catalog/useModule";
 import { useGlobalModules } from "@/domains/catalog/useModules";
 import { useVocabularyResource } from "@/domains/catalog/useVocabularyResource";
@@ -31,13 +37,15 @@ export function RootLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { status, sessionExpired, clearSessionExpired } = useAuth();
   const modules = useGlobalModules();
-  const activeModuleId = extractModuleIdFromPath(pathname);
+  const isManageModulePath = pathname.startsWith("/create/modules/");
+  const activeModuleId =
+    isManageModulePath && status !== "authenticated" ? "" : extractModuleIdFromPath(pathname);
   const activeModule = useModule(activeModuleId, {
-    enabled: status !== "initializing",
+    enabled: isManageModulePath ? status === "authenticated" : status !== "initializing",
     isAuthenticated: status === "authenticated",
   });
   const view = shellView(pathname);
-  const headerTitle = headerFor(pathname, modules.data, activeModule.data?.title ?? null);
+  const headerTitle = headerFor(pathname, modules.data, activeModule.data ?? null);
 
   useEffect(() => {
     if (!sessionExpired) {
@@ -95,6 +103,7 @@ export function HomeRoute() {
       signInNotice={signInNotice}
       signInError={signInError}
       canRetryWithRedirect={canRetryWithRedirect}
+      myLibrarySlot={<HomeMyLibrarySlot />}
       onSignIn={() => {
         void handleSignIn("popup");
       }}
@@ -117,9 +126,35 @@ export function LoginRoute() {
   return <LoginPage redirect={redirect} contextLabel={contextLabel} backLink={backLink} />;
 }
 
+export function CatalogRoute() {
+  const { status } = useAuth();
+  const rawSearch = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const isAuthenticated = status === "authenticated";
+  const tabParam = readStringSearch(rawSearch, "tab");
+  const activeTab: "catalog" | "library" =
+    isAuthenticated && tabParam === "library" ? "library" : "catalog";
+
+  return (
+    <CatalogPage
+      showTabs={isAuthenticated}
+      activeTab={activeTab}
+      onTabChange={(nextTab) => {
+        if (nextTab === "library") {
+          void navigate({ to: "/catalog", search: { tab: "library" } });
+          return;
+        }
+        void navigate({ to: "/catalog", search: {} });
+      }}
+      myLibrarySlot={
+        isAuthenticated && activeTab === "library" ? <MyLibraryTab /> : undefined
+      }
+    />
+  );
+}
+
 export function ModuleRoute() {
   const { moduleId } = useParams({ strict: false });
-  const navigate = useNavigate();
   const location = useRouterState({ select: (state) => state.location });
   const { status } = useAuth();
   const moduleQuery = useModule(moduleId ?? "", {
@@ -172,27 +207,10 @@ export function ModuleRoute() {
   }
 
   return (
-    <ModulePage
+    <ModuleRouteView
+      key={module.id}
       module={module}
       isAuthenticated={status === "authenticated"}
-      onBack={() => {
-        void navigate({ to: "/catalog" });
-      }}
-      onOpenLaunch={(resourceId, launchId) => {
-        void navigate({
-          to: "/resources/$resourceId/$toolId",
-          params: { resourceId, toolId: launchId },
-          search: { module: module.id },
-        });
-      }}
-      onRequireSignIn={(resourceId, launchId) => {
-        void navigate({
-          to: "/login",
-          search: {
-            redirect: `/resources/${encodeURIComponent(resourceId)}/${encodeURIComponent(launchId)}?module=${encodeURIComponent(module.id)}`,
-          },
-        });
-      }}
     />
   );
 }
@@ -201,6 +219,7 @@ export function StudyRoute() {
   const { resourceId, toolId } = useParams({ strict: false });
   const rawSearch = useSearch({ strict: false });
   const moduleId = readStringSearch(rawSearch, "module");
+  const from = readStringSearch(rawSearch, "from");
   const navigate = useNavigate();
   const location = useRouterState({ select: (state) => state.location });
   const { status } = useAuth();
@@ -229,9 +248,19 @@ export function StudyRoute() {
     [resourceQuery.data],
   );
 
+  const backLabel = moduleId
+    ? "Back to module"
+    : from === "library"
+      ? "Back to My Library"
+      : "Back to catalog";
+
   function onBack() {
     if (moduleId) {
       void navigate({ to: "/modules/$moduleId", params: { moduleId } });
+      return;
+    }
+    if (from === "library") {
+      void navigate({ to: "/catalog", search: { tab: "library" } });
       return;
     }
     void navigate({ to: "/catalog" });
@@ -257,6 +286,7 @@ export function StudyRoute() {
         error={null}
         onRetry={() => {}}
         onBack={onBack}
+        backLabel={backLabel}
       />
     );
   }
@@ -272,13 +302,19 @@ export function StudyRoute() {
         void resourceQuery.refetch();
       }}
       onBack={onBack}
+      backLabel={backLabel}
     />
   );
 }
 
 export function CreateHubRoute() {
   const { status } = useAuth();
-  return <CreatePage isSignedOut={status === "unauthenticated"} />;
+  return (
+    <CreatePage
+      isSignedOut={status === "unauthenticated"}
+      librarySlot={<CreateLibrarySlot />}
+    />
+  );
 }
 
 export function CreateModuleRoute() {
@@ -295,6 +331,11 @@ export function CreateModuleRoute() {
   );
 }
 
+export function ManageModuleRoute() {
+  const { moduleId } = useParams({ strict: false });
+  return <ManageModuleScreen moduleId={moduleId ?? ""} />;
+}
+
 export function CreateResourcesRoute() {
   const rawSearch = useSearch({ strict: false });
   const moduleId = parseModuleId(readStringSearch(rawSearch, "module"));
@@ -308,7 +349,12 @@ export function CreateResourcesRoute() {
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-5">
       <Button asChild variant="ghost" className="min-h-11 min-w-11 w-fit max-w-full gap-2 px-2">
-        {moduleQuery.data ? (
+        {moduleQuery.data?.visibility === "personal" ? (
+          <Link to="/create/modules/$moduleId" params={{ moduleId: moduleQuery.data.id }}>
+            <AppIcon icon="lucide:arrow-left" size={18} className="shrink-0" />
+            <span className="min-w-0 truncate">Back to {moduleQuery.data.title}</span>
+          </Link>
+        ) : moduleQuery.data ? (
           <Link to="/modules/$moduleId" params={{ moduleId: moduleQuery.data.id }}>
             <AppIcon icon="lucide:arrow-left" size={18} className="shrink-0" />
             <span className="min-w-0 truncate">Back to {moduleQuery.data.title}</span>
@@ -376,13 +422,19 @@ function ModuleNotFoundFallback({ showSignIn, redirectTarget }: ModuleNotFoundFa
 
 function extractModuleIdFromPath(pathname: string): string {
   const segments = pathname.split("/");
-  if (segments[1] !== "modules" || !segments[2]) {
+  let rawId = "";
+  if (segments[1] === "modules" && segments[2]) {
+    rawId = segments[2];
+  } else if (segments[1] === "create" && segments[2] === "modules" && segments[3]) {
+    rawId = segments[3];
+  }
+  if (!rawId) {
     return "";
   }
   try {
-    return decodeURIComponent(segments[2]);
+    return decodeURIComponent(rawId);
   } catch {
-    return segments[2];
+    return rawId;
   }
 }
 
@@ -402,13 +454,16 @@ function shellView(pathname: string): AppView {
 function headerFor(
   pathname: string,
   modules: ReturnType<typeof useGlobalModules>["data"],
-  activeModuleTitle: string | null = null,
+  activeModule: CatalogModule | null = null,
 ): string | null {
   if (pathname.startsWith("/login")) {
     return "Sign in";
   }
   if (pathname === "/create/module") {
     return "New module";
+  }
+  if (pathname.startsWith("/create/modules/")) {
+    return activeModule?.visibility === "personal" ? activeModule.title : "Manage module";
   }
   if (pathname === "/create/resources") {
     return "New resource";
@@ -419,7 +474,7 @@ function headerFor(
   if (pathname.startsWith("/modules/")) {
     const moduleId = extractModuleIdFromPath(pathname);
     return (
-      activeModuleTitle ??
+      activeModule?.title ??
       modules?.find((module) => module.id === moduleId)?.title ??
       null
     );

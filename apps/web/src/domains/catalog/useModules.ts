@@ -1,15 +1,42 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 
-import { request } from "@/lib/http/request";
-
+import { compareUpdatedAtDesc } from "@/domains/catalog/moduleResources";
 import { moduleListSchema, type CatalogModule } from "@/domains/catalog/schemas";
+import { request } from "@/lib/http/request";
 
 export const catalogQueryKeys = {
   globalModules: ["catalog", "modules", "global"] as const,
   personalModules: ["catalog", "modules", "personal"] as const,
   moduleDetail: (moduleId: string) =>
     ["catalog", "modules", "detail", moduleId] as const,
+  personalResources: ["catalog", "resources", "personal"] as const,
+  globalResources: ["catalog", "resources", "global"] as const,
 };
+
+/**
+ * Synchronizes an updated module into the detail cache, patches any cached
+ * personal modules list in-place sorted by recency, and invalidates the list.
+ */
+export function syncUpdatedModuleInCache(
+  queryClient: QueryClient,
+  updated: CatalogModule,
+): void {
+  queryClient.setQueryData(catalogQueryKeys.moduleDetail(updated.id), updated);
+  queryClient.setQueryData<CatalogModule[]>(
+    catalogQueryKeys.personalModules,
+    (existing) => {
+      if (!existing) {
+        return undefined;
+      }
+      return existing
+        .map((module) => (module.id === updated.id ? updated : module))
+        .sort(compareUpdatedAtDesc);
+    },
+  );
+  void queryClient.invalidateQueries({
+    queryKey: catalogQueryKeys.personalModules,
+  });
+}
 
 export interface UsePersonalModulesOptions {
   enabled?: boolean;

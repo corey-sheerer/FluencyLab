@@ -1,15 +1,17 @@
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 import { AppIcon } from "@/components/ui/AppIcon";
 
 export interface CreatePageProps {
   readonly isSignedOut?: boolean;
+  readonly librarySlot?: ReactNode;
 }
 
 const HUB_CARD_CLASS =
   "flex min-h-11 flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/40 hover:bg-accent/35 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:p-5";
 
-export function CreatePage({ isSignedOut = false }: CreatePageProps) {
+export function CreatePage({ isSignedOut = false, librarySlot }: CreatePageProps) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-5">
       <h2 className="font-display text-xl text-foreground sm:text-2xl">
@@ -72,6 +74,8 @@ export function CreatePage({ isSignedOut = false }: CreatePageProps) {
           </div>
         </Link>
       </div>
+
+      {librarySlot ?? null}
     </div>
   );
 }

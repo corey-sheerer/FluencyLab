@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +22,7 @@ export interface HomePageProps {
   signInNotice?: string | null;
   signInError?: string | null;
   canRetryWithRedirect?: boolean;
+  myLibrarySlot?: ReactNode;
   onSignIn?: () => void;
   onSignInWithRedirect?: () => void;
 }
@@ -33,6 +34,7 @@ export function HomePage({
   signInNotice,
   signInError,
   canRetryWithRedirect = false,
+  myLibrarySlot,
   onSignIn,
   onSignInWithRedirect,
 }: HomePageProps) {
@@ -118,6 +120,8 @@ export function HomePage({
           ) : null}
         </section>
       )}
+
+      {myLibrarySlot}
 
       <section aria-labelledby="modules-heading" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">

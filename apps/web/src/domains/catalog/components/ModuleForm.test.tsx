@@ -466,4 +466,38 @@ describe("ModuleForm", () => {
 
     expect(onSubmit).not.toHaveBeenCalled();
   });
+
+  it("supports variant='plain', showHeading={false}, showPrivacyHint={false}, and resourcesSlot", () => {
+    const { container, rerender } = render(
+      <ModuleForm
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        variant="plain"
+        showHeading={false}
+        showPrivacyHint={false}
+        resourcesSlot={<div>Linked resources slot</div>}
+      />,
+    );
+
+    expect(container.querySelector('[data-slot="card"]')).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Saved privately to My Library · Spanish (es)"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Linked resources slot")).toBeInTheDocument();
+
+    rerender(
+      <ModuleForm
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        variant="card"
+        showHeading
+        showPrivacyHint
+      />,
+    );
+
+    expect(container.querySelector('[data-slot="card"]')).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Create a module" })).toBeInTheDocument();
+    expect(screen.getByText("Saved privately to My Library · Spanish (es)")).toBeInTheDocument();
+  });
 });

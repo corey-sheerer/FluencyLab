@@ -158,6 +158,13 @@ function expectTouchTarget(element: HTMLElement) {
   expect(element.className).toContain("min-w-11");
 }
 
+function modulesHandler(globalModules: readonly unknown[]) {
+  return http.get("http://localhost:8000/v1/modules", ({ request }) => {
+    const visibility = new URL(request.url).searchParams.get("visibility");
+    return HttpResponse.json(visibility === "personal" ? [] : globalModules);
+  });
+}
+
 describe("App navigation & auth flows", () => {
   afterEach(() => {
     resetHttpAuth();
@@ -166,7 +173,7 @@ describe("App navigation & auth flows", () => {
   it("renders signed-out Home welcome card, clickable Explore modules, Module sign-in cue, and keeps Coming soon Story local", async () => {
     const user = userEvent.setup();
     server.use(
-      http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([cooking, travel])),
+      modulesHandler([cooking, travel]),
     );
 
     const { history } = renderApp("/", createMemoryAuthAdapter({ initialState: null }));
@@ -206,7 +213,7 @@ describe("App navigation & auth flows", () => {
 
   it("renders Home initializing skeleton in top slot while public Explore modules render immediately", async () => {
     server.use(
-      http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([cooking])),
+      modulesHandler([cooking]),
     );
 
     renderApp("/", createMemoryAuthAdapter({ initialState: "initializing" }));
@@ -219,7 +226,7 @@ describe("App navigation & auth flows", () => {
   it("redirects deep-linked /resources/... while unauthenticated to /login without fetching resource", async () => {
     let resourceFetches = 0;
     server.use(
-      http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([cooking])),
+      modulesHandler([cooking]),
       http.get("http://localhost:8000/v1/resources/:resourceId", () => {
         resourceFetches += 1;
         return HttpResponse.json(cookingVocabulary);
@@ -242,7 +249,8 @@ describe("App navigation & auth flows", () => {
     const user = userEvent.setup();
     server.use(
       http.get("http://localhost:8000/v1/me", () => HttpResponse.json(API_USER_PAYLOAD)),
-      http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([cooking, travel])),
+      modulesHandler([cooking, travel]),
+      http.get("http://localhost:8000/v1/resources", () => HttpResponse.json([])),
       http.get("http://localhost:8000/v1/resources/:resourceId", () => HttpResponse.json(cookingVocabulary)),
     );
 
@@ -322,21 +330,20 @@ describe("App navigation & auth flows", () => {
     const user = userEvent.setup();
     server.use(
       http.get("http://localhost:8000/v1/me", () => HttpResponse.json(API_USER_PAYLOAD)),
-      http.get("http://localhost:8000/v1/modules", () =>
-        HttpResponse.json([
-          {
-            ...cooking,
-            resources: [
-              ...cooking.resources,
-              {
-                id: "RECIPE-01",
-                resource_type: "recipe",
-                title: "Tortilla de patatas",
-              },
-            ],
-          },
-        ]),
-      ),
+      modulesHandler([
+        {
+          ...cooking,
+          resources: [
+            ...cooking.resources,
+            {
+              id: "RECIPE-01",
+              resource_type: "recipe",
+              title: "Tortilla de patatas",
+            },
+          ],
+        },
+      ]),
+      http.get("http://localhost:8000/v1/resources", () => HttpResponse.json([])),
     );
     renderApp("/", createMemoryAuthAdapter({ initialState: SIGNED_IN_USER }));
 
@@ -353,7 +360,8 @@ describe("App navigation & auth flows", () => {
     const user = userEvent.setup();
     server.use(
       http.get("http://localhost:8000/v1/me", () => HttpResponse.json(API_USER_PAYLOAD)),
-      http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([cooking, travel])),
+      modulesHandler([cooking, travel]),
+      http.get("http://localhost:8000/v1/resources", () => HttpResponse.json([])),
       http.get("http://localhost:8000/v1/resources/:resourceId", () => HttpResponse.json(cookingVocabulary)),
     );
     renderApp("/", createMemoryAuthAdapter({ initialState: SIGNED_IN_USER }));
@@ -388,7 +396,7 @@ describe("App navigation & auth flows", () => {
     const user = userEvent.setup();
     let meCalls = 0;
     server.use(
-      http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([cooking])),
+      modulesHandler([cooking]),
       http.get("http://localhost:8000/v1/resources/:resourceId", () => HttpResponse.json(cookingVocabulary)),
       http.get("http://localhost:8000/v1/me", () => {
         meCalls += 1;

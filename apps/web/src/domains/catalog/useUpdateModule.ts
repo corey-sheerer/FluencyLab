@@ -5,7 +5,7 @@ import {
   type CatalogModule,
   type UpdateModuleInput,
 } from "@/domains/catalog/schemas";
-import { catalogQueryKeys } from "@/domains/catalog/useModules";
+import { syncUpdatedModuleInCache } from "@/domains/catalog/useModules";
 import { request } from "@/lib/http/request";
 
 export interface UpdateModuleVariables {
@@ -14,24 +14,23 @@ export interface UpdateModuleVariables {
 }
 
 /**
- * Partially updates a personal module, updates its detail cache entry, and
- * refreshes the personal modules list.
+ * Partially updates a personal module, updates its detail cache entry, patches
+ * the personal modules cache in-place, and triggers background invalidation.
  */
 export function useUpdateModule() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    retry: false,
     mutationFn: ({ moduleId, input }: UpdateModuleVariables): Promise<CatalogModule> =>
       request(`/v1/modules/${encodeURIComponent(moduleId)}`, {
         method: "PATCH",
         body: input,
+        retry: false,
         schema: moduleSchema,
       }),
     onSuccess: (updated) => {
-      queryClient.setQueryData(catalogQueryKeys.moduleDetail(updated.id), updated);
-      void queryClient.invalidateQueries({
-        queryKey: catalogQueryKeys.personalModules,
-      });
+      syncUpdatedModuleInCache(queryClient, updated);
     },
   });
 }
