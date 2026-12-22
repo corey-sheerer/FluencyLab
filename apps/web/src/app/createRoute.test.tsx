@@ -4,6 +4,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "@/App";
@@ -98,6 +99,7 @@ function renderCreateApp(
 
 describe("Create routes integration", () => {
   afterEach(() => {
+    toast.dismiss();
     resetHttpAuth();
   });
 
@@ -331,6 +333,113 @@ describe("Create routes integration", () => {
       history.back();
       await waitFor(() => {
         expect(history.location.pathname).toBe("/catalog");
+      });
+    });
+
+    it("starts Link existing resources collapsed, lets user pick and remove resources, and submits resource_ids when >= 1 selected", async () => {
+      const user = userEvent.setup();
+      let capturedBody: unknown = null;
+
+      const resourceA = {
+        schema_version: "1.0" as const,
+        id: "VOCAB-00000000000000A1",
+        language: "es",
+        resource_type: "vocabulary" as const,
+        visibility: "personal" as const,
+        owner_user_id: "uid-learner-1",
+        curation_status: "private" as const,
+        cefr_level: "A2" as const,
+        title: "Market Phrases",
+        visual_icon: "lucide:library",
+        updated_at: "2026-12-22T12:00:00Z",
+      };
+      const resourceB = {
+        ...resourceA,
+        id: "SONG-00000000000000B2",
+        resource_type: "song" as const,
+        title: "Cielito Lindo",
+        visual_icon: "lucide:music",
+      };
+      const createdWithResources = {
+        ...PERSONAL_MODULE,
+        resources: [
+          {
+            id: resourceB.id,
+            resource_type: resourceB.resource_type,
+            title: resourceB.title,
+          },
+        ],
+      };
+
+      server.use(
+        http.get("http://localhost:8000/v1/me", () => HttpResponse.json(API_USER_PAYLOAD)),
+        http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([COOKING_MODULE])),
+        http.get("http://localhost:8000/v1/resources", ({ request: req }) => {
+          const visibility = new URL(req.url).searchParams.get("visibility");
+          if (visibility === "personal") {
+            return HttpResponse.json([resourceA, resourceB]);
+          }
+          return HttpResponse.json([]);
+        }),
+        http.post("http://localhost:8000/v1/modules", async ({ request: req }) => {
+          capturedBody = await req.json();
+          return HttpResponse.json(createdWithResources, { status: 201 });
+        }),
+      );
+
+      const { history } = renderCreateApp(["/create", "/create/module"], SIGNED_IN_USER);
+
+      const toggleButton = await screen.findByRole("button", { name: /Link existing resources/i });
+      expect(toggleButton).toHaveAttribute("aria-expanded", "false");
+      expect(toggleButton).toHaveTextContent("Optional");
+      expect(screen.queryByRole("button", { name: "Browse resources" })).not.toBeInTheDocument();
+
+      await user.click(toggleButton);
+      expect(toggleButton).toHaveAttribute("aria-expanded", "true");
+
+      const browseButton = screen.getByRole("button", { name: "Browse resources" });
+      await user.click(browseButton);
+
+      const pickerDialog = await screen.findByRole("dialog", { name: "Add resources" });
+      await user.click(await within(pickerDialog).findByRole("button", { name: /Market Phrases/i }));
+      await user.click(within(pickerDialog).getByRole("button", { name: /Cielito Lindo/i }));
+      await user.click(within(pickerDialog).getByRole("button", { name: "Add 2 resources" }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      });
+
+      expect(toggleButton).toHaveTextContent("2 linked");
+      expect(screen.getByText("Market Phrases")).toBeInTheDocument();
+      expect(screen.getByText("Cielito Lindo")).toBeInTheDocument();
+
+      const removeFirstButton = screen.getByRole("button", { name: "Remove Market Phrases" });
+      expect(removeFirstButton).toHaveClass("min-h-11", "min-w-11");
+      await user.click(removeFirstButton);
+
+      expect(screen.queryByText("Market Phrases")).not.toBeInTheDocument();
+      expect(screen.getByText("Cielito Lindo")).toBeInTheDocument();
+      expect(toggleButton).toHaveTextContent("1 linked");
+
+      await user.type(screen.getByLabelText("Title"), "Oaxaca Street Food");
+      await user.type(
+        screen.getByLabelText("Description"),
+        "Key phrases for ordering tacos and salsas.",
+      );
+      await user.click(screen.getByRole("button", { name: "Create module" }));
+
+      expect(await screen.findByText("Created in My Library")).toBeInTheDocument();
+      await waitFor(() => {
+        expect(history.location.pathname).toBe(`/modules/${PERSONAL_MODULE.id}`);
+      });
+
+      expect(capturedBody).toEqual({
+        title: "Oaxaca Street Food",
+        description: "Key phrases for ordering tacos and salsas.",
+        language: "es",
+        cefr_level: null,
+        visual_icon: "lucide:book-open",
+        resource_ids: [resourceB.id],
       });
     });
   });
