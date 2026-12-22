@@ -87,6 +87,9 @@ func (r *FirestoreRepository) queryModules(ctx context.Context, query firestore.
 		if err := doc.DataTo(&module); err != nil {
 			return nil, fmt.Errorf("%s: %w", op, err)
 		}
+		if module.Resources == nil {
+			module.Resources = []ResourceRef{}
+		}
 		modules = append(modules, module)
 	}
 	return modules, nil
@@ -128,6 +131,9 @@ func (r *FirestoreRepository) getModuleByPath(ctx context.Context, path, op stri
 	var module Module
 	if err := doc.DataTo(&module); err != nil {
 		return Module{}, fmt.Errorf("%s: %w", op, err)
+	}
+	if module.Resources == nil {
+		module.Resources = []ResourceRef{}
 	}
 	return module, nil
 }

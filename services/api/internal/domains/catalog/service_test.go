@@ -669,3 +669,55 @@ func TestServiceUpdatePersonalModule(t *testing.T) {
 		}
 	})
 }
+
+func TestServiceNormalizesNilModuleResourcesFromRepo(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	globalMod := sampleModule()
+	globalMod.Resources = nil
+	personalMod := personalModuleFor("user-1", "MOD-4444444444444444", "es", now)
+	personalMod.Resources = nil
+
+	repo := NewMemoryRepository()
+	if err := repo.UpsertModule(ctx, globalMod); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpsertModule(ctx, personalMod); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(repo)
+
+	globalList, err := service.ListModules(ctx, "", string(VisibilityGlobal), "")
+	if err != nil {
+		t.Fatalf("ListModules(global) error = %v", err)
+	}
+	if len(globalList) != 1 || globalList[0].Resources == nil || len(globalList[0].Resources) != 0 {
+		t.Fatalf("globalList[0].Resources = %#v, want non-nil empty slice", globalList)
+	}
+
+	personalList, err := service.ListModules(ctx, "user-1", string(VisibilityPersonal), "")
+	if err != nil {
+		t.Fatalf("ListModules(personal) error = %v", err)
+	}
+	if len(personalList) != 1 || personalList[0].Resources == nil || len(personalList[0].Resources) != 0 {
+		t.Fatalf("personalList[0].Resources = %#v, want non-nil empty slice", personalList)
+	}
+
+	gotGlobal, err := service.GetModule(ctx, "", globalMod.ID)
+	if err != nil {
+		t.Fatalf("GetModule(global) error = %v", err)
+	}
+	if gotGlobal.Resources == nil || len(gotGlobal.Resources) != 0 {
+		t.Fatalf("gotGlobal.Resources = %#v, want non-nil empty slice", gotGlobal.Resources)
+	}
+
+	gotPersonal, err := service.GetModule(ctx, "user-1", personalMod.ID)
+	if err != nil {
+		t.Fatalf("GetModule(personal) error = %v", err)
+	}
+	if gotPersonal.Resources == nil || len(gotPersonal.Resources) != 0 {
+		t.Fatalf("gotPersonal.Resources = %#v, want non-nil empty slice", gotPersonal.Resources)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestVisualAssetValidate(t *testing.T) {
@@ -241,6 +242,100 @@ func TestVocabularySubtopicsOmitempty(t *testing.T) {
 	if bytes.Contains(encoded, []byte(`"subtopics"`)) {
 		t.Fatalf("empty subtopics was serialized: %s", encoded)
 	}
+}
+
+func TestModuleMarshalJSON(t *testing.T) {
+	t.Parallel()
+
+	t.Run("nil resources serializes as empty JSON array and preserves envelope fields", func(t *testing.T) {
+		t.Parallel()
+
+		mod := sampleModule()
+		mod.Resources = nil
+
+		encoded, err := json.Marshal(mod)
+		if err != nil {
+			t.Fatalf("json.Marshal() error = %v", err)
+		}
+		if bytes.Contains(encoded, []byte(`"resources":null`)) {
+			t.Fatalf("nil resources serialized as null: %s", encoded)
+		}
+		if !bytes.Contains(encoded, []byte(`"resources":[]`)) {
+			t.Fatalf("expected empty resources array in %s", encoded)
+		}
+
+		var raw map[string]any
+		if err := json.Unmarshal(encoded, &raw); err != nil {
+			t.Fatalf("json.Unmarshal() error = %v", err)
+		}
+		for _, key := range []string{
+			"schema_version", "id", "slug", "language", "visibility",
+			"owner_user_id", "curation_status", "cefr_level", "title",
+			"description", "visual_icon", "resources", "updated_at",
+		} {
+			if _, ok := raw[key]; !ok {
+				t.Fatalf("missing %s in %s", key, encoded)
+			}
+		}
+		resources, ok := raw["resources"].([]any)
+		if !ok || len(resources) != 0 {
+			t.Fatalf("resources = %#v, want empty []any", raw["resources"])
+		}
+	})
+
+	t.Run("non-empty resources and populated envelope round-trip cleanly", func(t *testing.T) {
+		t.Parallel()
+
+		owner := "user-123"
+		level := CEFRLevel("B1")
+		mod := Module{
+			Envelope: Envelope{
+				SchemaVersion:  SchemaVersionV1,
+				ID:             "MOD-1111222233334444",
+				Language:       "es-MX",
+				Visibility:     VisibilityPersonal,
+				OwnerUserID:    &owner,
+				CurationStatus: CurationPrivate,
+				CEFRLevel:      &level,
+				Title:          "Oaxaca Market",
+				VisualIcon:     "lucide:utensils",
+				UpdatedAt:      time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC),
+			},
+			Slug:        "oaxaca-market",
+			Description: "Food and bargaining terms.",
+			Resources: []ResourceRef{
+				{
+					ID:           "VOCAB-8DFE31A04C92B7E1",
+					ResourceType: ResourceTypeVocabulary,
+					Title:        "Market Vocabulary",
+				},
+			},
+		}
+
+		encoded, err := json.Marshal(mod)
+		if err != nil {
+			t.Fatalf("json.Marshal() error = %v", err)
+		}
+		decoded, err := DecodeModule(encoded)
+		if err != nil {
+			t.Fatalf("DecodeModule() error = %v", err)
+		}
+		if decoded.SchemaVersion != mod.SchemaVersion ||
+			decoded.ID != mod.ID ||
+			decoded.Language != mod.Language ||
+			decoded.Visibility != mod.Visibility ||
+			decoded.OwnerUserID == nil || *decoded.OwnerUserID != owner ||
+			decoded.CurationStatus != mod.CurationStatus ||
+			decoded.CEFRLevel == nil || *decoded.CEFRLevel != level ||
+			decoded.Title != mod.Title ||
+			decoded.VisualIcon != mod.VisualIcon ||
+			!decoded.UpdatedAt.Equal(mod.UpdatedAt) ||
+			decoded.Slug != mod.Slug ||
+			decoded.Description != mod.Description ||
+			!reflect.DeepEqual(decoded.Resources, mod.Resources) {
+			t.Fatalf("round-trip mismatch:\ngot  = %#v\nwant = %#v", decoded, mod)
+		}
+	})
 }
 
 func sampleSense() VocabularySense {

@@ -213,6 +213,27 @@ type Module struct {
 	Resources   []ResourceRef `json:"resources" firestore:"resources"`
 }
 
+// MarshalJSON writes the shared envelope and ensures resources never serializes as null.
+func (m Module) MarshalJSON() ([]byte, error) {
+	resources := m.Resources
+	if resources == nil {
+		resources = []ResourceRef{}
+	}
+	type envelope Envelope
+	payload := struct {
+		envelope
+		Slug        string        `json:"slug"`
+		Description string        `json:"description"`
+		Resources   []ResourceRef `json:"resources"`
+	}{
+		envelope:    envelope(m.Envelope),
+		Slug:        m.Slug,
+		Description: m.Description,
+		Resources:   resources,
+	}
+	return json.Marshal(payload)
+}
+
 // ResourceRef is an ordered pointer from a module to a learning resource.
 type ResourceRef struct {
 	ID           string       `json:"id" firestore:"id"`

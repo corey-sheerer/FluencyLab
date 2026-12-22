@@ -751,6 +751,79 @@ func TestUpdateModuleHandler(t *testing.T) {
 	})
 }
 
+func TestGetAndListModulesNormalizeNilResources(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	personalMod := personalModuleFor("user-1", "MOD-1111111111111111", "es", now)
+	personalMod.Resources = nil
+
+	globalMod := sampleModule()
+	globalMod.Resources = nil
+
+	repo := NewMemoryRepository()
+	if err := repo.UpsertModule(t.Context(), personalMod); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpsertModule(t.Context(), globalMod); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	NewHandler(NewService(repo)).Register(mux)
+
+	listResp := serveAs(mux, http.MethodGet, "/v1/modules?visibility=personal", "user-1")
+	if listResp.Code != http.StatusOK {
+		t.Fatalf("GET /v1/modules?visibility=personal status = %d, body = %s", listResp.Code, listResp.Body.String())
+	}
+	if strings.Contains(listResp.Body.String(), `"resources":null`) {
+		t.Fatalf("list response serialized nil resources as null: %s", listResp.Body.String())
+	}
+	var listed []map[string]any
+	if err := json.Unmarshal(listResp.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 {
+		t.Fatalf("listed len = %d, want 1", len(listed))
+	}
+	listedResources, ok := listed[0]["resources"].([]any)
+	if !ok || len(listedResources) != 0 {
+		t.Fatalf("listed[0].resources = %#v, want empty JSON array []", listed[0]["resources"])
+	}
+
+	getResp := serveAs(mux, http.MethodGet, "/v1/modules/"+personalMod.ID, "user-1")
+	if getResp.Code != http.StatusOK {
+		t.Fatalf("GET /v1/modules/{id} status = %d, body = %s", getResp.Code, getResp.Body.String())
+	}
+	if strings.Contains(getResp.Body.String(), `"resources":null`) {
+		t.Fatalf("get response serialized nil resources as null: %s", getResp.Body.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(getResp.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	gotResources, ok := got["resources"].([]any)
+	if !ok || len(gotResources) != 0 {
+		t.Fatalf("got.resources = %#v, want empty JSON array []", got["resources"])
+	}
+
+	globalListResp := serve(mux, http.MethodGet, "/v1/modules?visibility=global")
+	if globalListResp.Code != http.StatusOK {
+		t.Fatalf("GET /v1/modules?visibility=global status = %d, body = %s", globalListResp.Code, globalListResp.Body.String())
+	}
+	if strings.Contains(globalListResp.Body.String(), `"resources":null`) {
+		t.Fatalf("global list response serialized nil resources as null: %s", globalListResp.Body.String())
+	}
+
+	globalGetResp := serve(mux, http.MethodGet, "/v1/modules/"+globalMod.ID)
+	if globalGetResp.Code != http.StatusOK {
+		t.Fatalf("GET /v1/modules/{global_id} status = %d, body = %s", globalGetResp.Code, globalGetResp.Body.String())
+	}
+	if strings.Contains(globalGetResp.Body.String(), `"resources":null`) {
+		t.Fatalf("global get response serialized nil resources as null: %s", globalGetResp.Body.String())
+	}
+}
+
 func newTestHandler(t *testing.T) http.Handler {
 	t.Helper()
 	repo := NewMemoryRepository()
