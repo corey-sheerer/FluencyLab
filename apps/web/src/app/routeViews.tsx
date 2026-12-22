@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { CreateModuleSlot } from "@/app/CreateModuleSlot";
 import { CREATE_RESOURCE_OPTIONS } from "@/app/createResourceOptions";
+import { HomeMyLibrarySlot } from "@/app/HomeMyLibrarySlot";
 import { ModuleRouteView } from "@/app/ModuleRouteView";
 import { studyTools } from "@/app/studyTools";
 import { studySensesFromVocabulary, studySubtopicsFromVocabulary } from "@/app/toStudySenses";
@@ -97,6 +98,7 @@ export function HomeRoute() {
       signInNotice={signInNotice}
       signInError={signInError}
       canRetryWithRedirect={canRetryWithRedirect}
+      myLibrarySlot={<HomeMyLibrarySlot />}
       onSignIn={() => {
         void handleSignIn("popup");
       }}
