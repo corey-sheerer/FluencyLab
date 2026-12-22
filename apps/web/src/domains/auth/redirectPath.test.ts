@@ -13,6 +13,9 @@ describe("sanitizeRedirectPath", () => {
     expect(sanitizeRedirectPath("/modules/MOD-001#vocab")).toBe("/modules/MOD-001#vocab");
     expect(sanitizeRedirectPath("  /catalog?q=kitchen  ")).toBe("/catalog?q=kitchen");
     expect(sanitizeRedirectPath("/create/module")).toBe("/create/module");
+    expect(sanitizeRedirectPath("/create/modules/MOD-A17C4E90B2D86F31")).toBe(
+      "/create/modules/MOD-A17C4E90B2D86F31",
+    );
     expect(sanitizeRedirectPath("/create/resources")).toBe("/create/resources");
     expect(sanitizeRedirectPath("/create/resources?module=MOD-A17C4E90B2D86F31")).toBe(
       "/create/resources?module=MOD-A17C4E90B2D86F31",

@@ -179,7 +179,7 @@ export function CreateModuleSlot() {
             const created = await createModule.mutateAsync(input);
             toast.success("Created in My Library");
             await navigate({
-              to: "/modules/$moduleId",
+              to: "/create/modules/$moduleId",
               params: { moduleId: created.id },
               replace: true,
             });

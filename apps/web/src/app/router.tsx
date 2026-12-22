@@ -8,6 +8,7 @@ import {
   CreateResourcesRoute,
   HomeRoute,
   LoginRoute,
+  ManageModuleRoute,
   ModuleRoute,
   RootLayout,
   StudyRoute,
@@ -85,6 +86,12 @@ const createModuleRoute = createRoute({
   component: CreateModuleRoute,
 });
 
+const manageModuleRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/create/modules/$moduleId",
+  component: ManageModuleRoute,
+});
+
 const createResourcesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/create/resources",
@@ -119,6 +126,7 @@ const routeTree = rootRoute.addChildren([
   studyRoute,
   createHubRoute,
   createModuleRoute,
+  manageModuleRoute,
   createResourcesRoute,
   servicesRoute,
   loginRoute,

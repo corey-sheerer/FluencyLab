@@ -212,7 +212,7 @@ describe("Create routes integration", () => {
       expect(parsed.searchParams.get("redirect")).toBe("/create/module");
     });
 
-    it("creates a personal module, toasts Created in My Library, and replaces history to /modules/<id>", async () => {
+    it("creates a personal module, toasts Created in My Library, and replaces history to /create/modules/<id>", async () => {
       const user = userEvent.setup();
       let capturedBody: unknown = null;
       let detailGetCalls = 0;
@@ -256,7 +256,7 @@ describe("Create routes integration", () => {
 
       expect(await screen.findByText("Created in My Library")).toBeInTheDocument();
       await waitFor(() => {
-        expect(history.location.pathname).toBe("/modules/MOD-PERSONAL00000001");
+        expect(history.location.pathname).toBe("/create/modules/MOD-PERSONAL00000001");
       });
 
       expect(capturedBody).toEqual({
@@ -430,7 +430,7 @@ describe("Create routes integration", () => {
 
       expect(await screen.findByText("Created in My Library")).toBeInTheDocument();
       await waitFor(() => {
-        expect(history.location.pathname).toBe(`/modules/${PERSONAL_MODULE.id}`);
+        expect(history.location.pathname).toBe(`/create/modules/${PERSONAL_MODULE.id}`);
       });
 
       expect(capturedBody).toEqual({
@@ -522,7 +522,7 @@ describe("Create routes integration", () => {
       const backLink = await screen.findByRole("link", {
         name: `Back to ${PERSONAL_MODULE.title}`,
       });
-      expect(backLink).toHaveAttribute("href", `/modules/${PERSONAL_MODULE.id}`);
+      expect(backLink).toHaveAttribute("href", `/create/modules/${PERSONAL_MODULE.id}`);
       expect(detailGetCalls).toBe(1);
       expect(screen.getByRole("status")).toHaveTextContent(
         `Linking to module: ${PERSONAL_MODULE.title}`,

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { CreateModuleSlot } from "@/app/CreateModuleSlot";
 import { CREATE_RESOURCE_OPTIONS } from "@/app/createResourceOptions";
 import { HomeMyLibrarySlot } from "@/app/HomeMyLibrarySlot";
+import { ManageModuleScreen } from "@/app/ManageModuleRoute";
 import { ModuleRouteView } from "@/app/ModuleRouteView";
 import { studyTools } from "@/app/studyTools";
 import { studySensesFromVocabulary, studySubtopicsFromVocabulary } from "@/app/toStudySenses";
@@ -21,6 +22,7 @@ import { useCurrentUser } from "@/domains/auth/useCurrentUser";
 import { CatalogPage } from "@/domains/catalog/components/CatalogPage";
 import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
 import { MyLibraryTab } from "@/domains/catalog/components/MyLibraryTab";
+import type { CatalogModule } from "@/domains/catalog/schemas";
 import { useModule } from "@/domains/catalog/useModule";
 import { useGlobalModules } from "@/domains/catalog/useModules";
 import { useVocabularyResource } from "@/domains/catalog/useVocabularyResource";
@@ -34,13 +36,15 @@ export function RootLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { status, sessionExpired, clearSessionExpired } = useAuth();
   const modules = useGlobalModules();
-  const activeModuleId = extractModuleIdFromPath(pathname);
+  const isManageModulePath = pathname.startsWith("/create/modules/");
+  const activeModuleId =
+    isManageModulePath && status !== "authenticated" ? "" : extractModuleIdFromPath(pathname);
   const activeModule = useModule(activeModuleId, {
-    enabled: status !== "initializing",
+    enabled: isManageModulePath ? status === "authenticated" : status !== "initializing",
     isAuthenticated: status === "authenticated",
   });
   const view = shellView(pathname);
-  const headerTitle = headerFor(pathname, modules.data, activeModule.data?.title ?? null);
+  const headerTitle = headerFor(pathname, modules.data, activeModule.data ?? null);
 
   useEffect(() => {
     if (!sessionExpired) {
@@ -321,6 +325,11 @@ export function CreateModuleRoute() {
   );
 }
 
+export function ManageModuleRoute() {
+  const { moduleId } = useParams({ strict: false });
+  return <ManageModuleScreen moduleId={moduleId ?? ""} />;
+}
+
 export function CreateResourcesRoute() {
   const rawSearch = useSearch({ strict: false });
   const moduleId = parseModuleId(readStringSearch(rawSearch, "module"));
@@ -334,7 +343,12 @@ export function CreateResourcesRoute() {
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-5">
       <Button asChild variant="ghost" className="min-h-11 min-w-11 w-fit max-w-full gap-2 px-2">
-        {moduleQuery.data ? (
+        {moduleQuery.data?.visibility === "personal" ? (
+          <Link to="/create/modules/$moduleId" params={{ moduleId: moduleQuery.data.id }}>
+            <AppIcon icon="lucide:arrow-left" size={18} className="shrink-0" />
+            <span className="min-w-0 truncate">Back to {moduleQuery.data.title}</span>
+          </Link>
+        ) : moduleQuery.data ? (
           <Link to="/modules/$moduleId" params={{ moduleId: moduleQuery.data.id }}>
             <AppIcon icon="lucide:arrow-left" size={18} className="shrink-0" />
             <span className="min-w-0 truncate">Back to {moduleQuery.data.title}</span>
@@ -402,13 +416,19 @@ function ModuleNotFoundFallback({ showSignIn, redirectTarget }: ModuleNotFoundFa
 
 function extractModuleIdFromPath(pathname: string): string {
   const segments = pathname.split("/");
-  if (segments[1] !== "modules" || !segments[2]) {
+  let rawId = "";
+  if (segments[1] === "modules" && segments[2]) {
+    rawId = segments[2];
+  } else if (segments[1] === "create" && segments[2] === "modules" && segments[3]) {
+    rawId = segments[3];
+  }
+  if (!rawId) {
     return "";
   }
   try {
-    return decodeURIComponent(segments[2]);
+    return decodeURIComponent(rawId);
   } catch {
-    return segments[2];
+    return rawId;
   }
 }
 
@@ -428,13 +448,16 @@ function shellView(pathname: string): AppView {
 function headerFor(
   pathname: string,
   modules: ReturnType<typeof useGlobalModules>["data"],
-  activeModuleTitle: string | null = null,
+  activeModule: CatalogModule | null = null,
 ): string | null {
   if (pathname.startsWith("/login")) {
     return "Sign in";
   }
   if (pathname === "/create/module") {
     return "New module";
+  }
+  if (pathname.startsWith("/create/modules/")) {
+    return activeModule?.visibility === "personal" ? activeModule.title : "Manage module";
   }
   if (pathname === "/create/resources") {
     return "New resource";
@@ -445,7 +468,7 @@ function headerFor(
   if (pathname.startsWith("/modules/")) {
     const moduleId = extractModuleIdFromPath(pathname);
     return (
-      activeModuleTitle ??
+      activeModule?.title ??
       modules?.find((module) => module.id === moduleId)?.title ??
       null
     );
