@@ -17,7 +17,9 @@ import { LoginPage } from "@/domains/auth/components/LoginPage";
 import type { SignInBackLink } from "@/domains/auth/components/SignInPanel";
 import { buildLoginRedirectTarget, sanitizeRedirectPath } from "@/domains/auth/redirectPath";
 import { useCurrentUser } from "@/domains/auth/useCurrentUser";
+import { CatalogPage } from "@/domains/catalog/components/CatalogPage";
 import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
+import { MyLibraryTab } from "@/domains/catalog/components/MyLibraryTab";
 import { useModule } from "@/domains/catalog/useModule";
 import { useGlobalModules } from "@/domains/catalog/useModules";
 import { useVocabularyResource } from "@/domains/catalog/useVocabularyResource";
@@ -117,6 +119,33 @@ export function LoginRoute() {
   return <LoginPage redirect={redirect} contextLabel={contextLabel} backLink={backLink} />;
 }
 
+export function CatalogRoute() {
+  const { status } = useAuth();
+  const rawSearch = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const isAuthenticated = status === "authenticated";
+  const tabParam = readStringSearch(rawSearch, "tab");
+  const activeTab: "catalog" | "library" =
+    isAuthenticated && tabParam === "library" ? "library" : "catalog";
+
+  return (
+    <CatalogPage
+      showTabs={isAuthenticated}
+      activeTab={activeTab}
+      onTabChange={(nextTab) => {
+        if (nextTab === "library") {
+          void navigate({ to: "/catalog", search: { tab: "library" } });
+          return;
+        }
+        void navigate({ to: "/catalog", search: {} });
+      }}
+      myLibrarySlot={
+        isAuthenticated && activeTab === "library" ? <MyLibraryTab /> : undefined
+      }
+    />
+  );
+}
+
 export function ModuleRoute() {
   const { moduleId } = useParams({ strict: false });
   const location = useRouterState({ select: (state) => state.location });
@@ -183,6 +212,7 @@ export function StudyRoute() {
   const { resourceId, toolId } = useParams({ strict: false });
   const rawSearch = useSearch({ strict: false });
   const moduleId = readStringSearch(rawSearch, "module");
+  const from = readStringSearch(rawSearch, "from");
   const navigate = useNavigate();
   const location = useRouterState({ select: (state) => state.location });
   const { status } = useAuth();
@@ -211,9 +241,19 @@ export function StudyRoute() {
     [resourceQuery.data],
   );
 
+  const backLabel = moduleId
+    ? "Back to module"
+    : from === "library"
+      ? "Back to My Library"
+      : "Back to catalog";
+
   function onBack() {
     if (moduleId) {
       void navigate({ to: "/modules/$moduleId", params: { moduleId } });
+      return;
+    }
+    if (from === "library") {
+      void navigate({ to: "/catalog", search: { tab: "library" } });
       return;
     }
     void navigate({ to: "/catalog" });
@@ -239,6 +279,7 @@ export function StudyRoute() {
         error={null}
         onRetry={() => {}}
         onBack={onBack}
+        backLabel={backLabel}
       />
     );
   }
@@ -254,6 +295,7 @@ export function StudyRoute() {
         void resourceQuery.refetch();
       }}
       onBack={onBack}
+      backLabel={backLabel}
     />
   );
 }

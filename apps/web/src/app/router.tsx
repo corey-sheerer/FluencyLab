@@ -2,6 +2,7 @@ import type { RouterHistory } from "@tanstack/history";
 import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 
 import {
+  CatalogRoute,
   CreateHubRoute,
   CreateModuleRoute,
   CreateResourcesRoute,
@@ -11,7 +12,6 @@ import {
   RootLayout,
   StudyRoute,
 } from "@/app/routeViews";
-import { CatalogPage } from "@/domains/catalog/components/CatalogPage";
 import {
   parseCreateResourcesSearch,
   parseModuleId,
@@ -32,9 +32,9 @@ const homeRoute = createRoute({
 const catalogRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/catalog",
-  validateSearch: (search: Record<string, unknown>): { tab?: "catalog" | "library" } =>
-    search.tab === "catalog" || search.tab === "library" ? { tab: search.tab } : {},
-  component: CatalogPage,
+  validateSearch: (search: Record<string, unknown>): { tab?: "library" } =>
+    search.tab === "library" ? { tab: "library" } : {},
+  component: CatalogRoute,
 });
 
 const moduleRoute = createRoute({
@@ -46,8 +46,11 @@ const moduleRoute = createRoute({
 const studyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/resources/$resourceId/$toolId",
-  validateSearch: (search: Record<string, unknown>): { module: string } => ({
-    module: typeof search.module === "string" ? search.module : "",
+  validateSearch: (search: Record<string, unknown>): { module?: string; from?: "library" } => ({
+    ...(typeof search.module === "string" && search.module.length > 0
+      ? { module: search.module }
+      : {}),
+    ...(search.from === "library" ? { from: "library" } : {}),
   }),
   component: StudyRoute,
 });

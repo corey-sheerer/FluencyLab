@@ -1,17 +1,33 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { resolvePermissiveIcon } from "@/components/ui/icon-allowlist";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
 import type { CatalogModule } from "@/domains/catalog/schemas";
 import { searchModules } from "@/domains/catalog/searchModules";
 import { useGlobalModules } from "@/domains/catalog/useModules";
 import { cn } from "@/lib/utils";
 
-export function CatalogPage() {
+export interface CatalogPageProps {
+  showTabs?: boolean;
+  activeTab?: "catalog" | "library";
+  onTabChange?: (tab: "catalog" | "library") => void;
+  myLibrarySlot?: ReactNode;
+}
+
+const TAB_TRIGGER_CLASS =
+  "min-h-11 min-w-11 flex-1 rounded-md px-3 py-2 text-sm font-medium data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm";
+
+export function CatalogPage({
+  showTabs = false,
+  activeTab = "catalog",
+  onTabChange,
+  myLibrarySlot,
+}: CatalogPageProps) {
   const navigate = useNavigate();
   const modulesQuery = useGlobalModules();
   const [query, setQuery] = useState("");
@@ -22,8 +38,8 @@ export function CatalogPage() {
     void navigate({ to: "/modules/$moduleId", params: { moduleId: module.id } });
   }
 
-  return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-5">
+  const catalogContent = (
+    <>
       <section className="flex flex-col gap-3">
         <label htmlFor="module-search" className="sr-only">
           Search modules
@@ -93,6 +109,45 @@ export function CatalogPage() {
           </li>
         ))}
       </ul>
+    </>
+  );
+
+  if (!showTabs) {
+    return (
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-5">
+        {catalogContent}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-5">
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => {
+          if (value === "catalog" || value === "library") {
+            onTabChange?.(value);
+          }
+        }}
+        className="flex flex-col gap-4"
+      >
+        <TabsList className="grid h-auto w-full max-w-sm grid-cols-2 rounded-xl bg-muted p-1">
+          <TabsTrigger value="catalog" className={TAB_TRIGGER_CLASS}>
+            Catalog
+          </TabsTrigger>
+          <TabsTrigger value="library" className={TAB_TRIGGER_CLASS}>
+            My Library
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="catalog" className="mt-0 flex flex-col gap-4">
+          {catalogContent}
+        </TabsContent>
+
+        <TabsContent value="library" className="mt-0">
+          {myLibrarySlot}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
