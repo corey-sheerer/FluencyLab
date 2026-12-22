@@ -1,5 +1,4 @@
-import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
@@ -7,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resourceTypeIcon, resourceTypeLabel } from "@/domains/catalog/resourceTypes";
 import type { CatalogResource } from "@/domains/catalog/schemas";
-import { studyLaunchesFor } from "@/domains/catalog/studyLaunches";
 import { ApiRequestError } from "@/lib/http/errors";
 
 export interface UnlinkedResourcesSectionProps {
@@ -18,16 +16,14 @@ export interface UnlinkedResourcesSectionProps {
   error: unknown;
   onRetry: () => void;
   modulesStatus: "pending" | "error" | "success";
-  modulesCount: number;
   searchQuery: string;
-  onAddToModule?: (resource: CatalogResource) => void;
-  renderActions?: (resource: CatalogResource) => ReactNode;
+  renderActions: (resource: CatalogResource) => ReactNode;
   headingLevel?: "h2" | "h3";
 }
 
 /**
  * Displays standalone personal resources not yet linked to a personal module,
- * with configurable row actions (defaulting to direct study launches and "Add to module").
+ * with caller-provided row actions plus loading, error, and empty states.
  */
 export function UnlinkedResourcesSection({
   resources,
@@ -37,12 +33,11 @@ export function UnlinkedResourcesSection({
   error,
   onRetry,
   modulesStatus,
-  modulesCount,
   searchQuery,
-  onAddToModule,
   renderActions,
   headingLevel = "h2",
 }: UnlinkedResourcesSectionProps) {
+  const headingId = useId();
   const hasSearchQuery = searchQuery.trim().length > 0;
   const HeadingTag = headingLevel;
   const headingClassName =
@@ -52,8 +47,8 @@ export function UnlinkedResourcesSection({
 
   if (isError) {
     return (
-      <section aria-labelledby="unlinked-resources-heading" className="flex flex-col gap-3">
-        <HeadingTag id="unlinked-resources-heading" className={headingClassName}>
+      <section aria-labelledby={headingId} className="flex flex-col gap-3">
+        <HeadingTag id={headingId} className={headingClassName}>
           Unlinked Resources
         </HeadingTag>
         <div
@@ -71,8 +66,8 @@ export function UnlinkedResourcesSection({
 
   if (isPending || modulesStatus === "pending") {
     return (
-      <section aria-labelledby="unlinked-resources-heading" className="flex flex-col gap-3">
-        <HeadingTag id="unlinked-resources-heading" className={headingClassName}>
+      <section aria-labelledby={headingId} className="flex flex-col gap-3">
+        <HeadingTag id={headingId} className={headingClassName}>
           Unlinked Resources
         </HeadingTag>
         <div className="flex flex-col gap-2" aria-busy="true" aria-live="polite">
@@ -84,7 +79,7 @@ export function UnlinkedResourcesSection({
     );
   }
 
-  if (modulesStatus === "success" && totalUnlinkedCount === 0 && modulesCount >= 1) {
+  if (modulesStatus === "success" && totalUnlinkedCount === 0) {
     return null;
   }
 
@@ -93,9 +88,9 @@ export function UnlinkedResourcesSection({
   }
 
   return (
-    <section aria-labelledby="unlinked-resources-heading" className="flex flex-col gap-3">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <HeadingTag id="unlinked-resources-heading" className={headingClassName}>
+        <HeadingTag id={headingId} className={headingClassName}>
           Unlinked Resources
         </HeadingTag>
         {modulesStatus === "error" ? (
@@ -110,10 +105,7 @@ export function UnlinkedResourcesSection({
       ) : (
         <ul className="flex flex-col gap-3">
           {resources.map((resource) => {
-            const customActions = renderActions ? renderActions(resource) : undefined;
-            const readyLaunches = renderActions
-              ? []
-              : studyLaunchesFor(resource.resource_type).filter((launch) => launch.ready);
+            const actions = renderActions(resource);
 
             return (
               <li
@@ -145,54 +137,9 @@ export function UnlinkedResourcesSection({
                   </div>
                 </div>
 
-                {renderActions ? (
-                  customActions !== null &&
-                  customActions !== undefined &&
-                  customActions !== false ? (
-                    <div className="flex flex-wrap items-center gap-2">{customActions}</div>
-                  ) : null
-                ) : (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {readyLaunches.map((launch) => (
-                      <Button
-                        key={launch.id}
-                        asChild
-                        variant="outline"
-                        className="min-h-11 min-w-11 gap-1.5 px-3"
-                      >
-                        <Link
-                          to="/resources/$resourceId/$toolId"
-                          params={{ resourceId: resource.id, toolId: launch.id }}
-                          search={{ from: "library" }}
-                        >
-                          <AppIcon icon={launch.icon} size={16} />
-                          {launch.label}
-                        </Link>
-                      </Button>
-                    ))}
-
-                    {modulesStatus === "success" && modulesCount > 0 ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-11 min-w-11 gap-1.5 px-3"
-                        onClick={() => {
-                          onAddToModule?.(resource);
-                        }}
-                      >
-                        <AppIcon icon="lucide:folder-plus" size={16} />
-                        Add to module
-                      </Button>
-                    ) : modulesStatus === "success" && modulesCount === 0 ? (
-                      <Button asChild variant="outline" className="min-h-11 min-w-11 gap-1.5 px-3">
-                        <Link to="/create/module">
-                          <AppIcon icon="lucide:folder-plus" size={16} />
-                          Add to module
-                        </Link>
-                      </Button>
-                    ) : null}
-                  </div>
-                )}
+                {actions !== null && actions !== undefined && actions !== false ? (
+                  <div className="flex flex-wrap items-center gap-2">{actions}</div>
+                ) : null}
               </li>
             );
           })}

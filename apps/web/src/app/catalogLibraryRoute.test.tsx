@@ -241,6 +241,12 @@ describe("/catalog & My Library route integration", () => {
     expect(personalModuleCalls).toBe(1);
     expect(personalResourceCalls).toBe(1);
 
+    // Learn My Library tab is strictly read-only: zero authoring controls
+    expect(screen.queryByRole("button", { name: /Add to module/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Add to module/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /New module/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /New module/i })).not.toBeInTheDocument();
+
     // Launch Flashcards from the unlinked resource
     await user.click(screen.getByRole("link", { name: "Flashcards" }));
 

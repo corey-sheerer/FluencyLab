@@ -113,6 +113,7 @@ export function CreateLibrarySection({ className }: CreateLibrarySectionProps) {
                 <PersonalModulesGrid
                   modules={filteredModules}
                   linkTo="/create/modules/$moduleId"
+                  columns={2}
                 />
               ) : null}
             </section>
@@ -129,7 +130,6 @@ export function CreateLibrarySection({ className }: CreateLibrarySectionProps) {
               void refetchResources();
             }}
             modulesStatus={modulesStatus}
-            modulesCount={modules.length}
             searchQuery={searchQuery}
             renderActions={(resource) => {
               if (modulesStatus !== "success") {

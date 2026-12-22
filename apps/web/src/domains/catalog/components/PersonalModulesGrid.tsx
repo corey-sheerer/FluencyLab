@@ -4,19 +4,30 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
 import { resolvePermissiveIcon } from "@/components/ui/icon-allowlist";
 import type { CatalogModule } from "@/domains/catalog/schemas";
+import { cn } from "@/lib/utils";
 
 export interface PersonalModulesGridProps {
   modules: readonly CatalogModule[];
   linkTo: "/modules/$moduleId" | "/create/modules/$moduleId";
+  columns?: 2 | 3;
 }
 
 /**
  * Responsive grid of personal module cards linking either to study view (`/modules/$moduleId`)
  * or management view (`/create/modules/$moduleId`).
  */
-export function PersonalModulesGrid({ modules, linkTo }: PersonalModulesGridProps) {
+export function PersonalModulesGrid({
+  modules,
+  linkTo,
+  columns = 3,
+}: PersonalModulesGridProps) {
   return (
-    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <ul
+      className={cn(
+        "grid grid-cols-1 gap-3 sm:grid-cols-2",
+        columns === 3 && "lg:grid-cols-3",
+      )}
+    >
       {modules.map((module) => {
         const count = module.resources.length;
         return (

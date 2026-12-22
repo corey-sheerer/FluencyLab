@@ -48,6 +48,22 @@ const PERSONAL_MODULE = {
   updated_at: "2026-12-21T16:00:00Z",
 };
 
+const POPULATED_PERSONAL_MODULE = {
+  ...PERSONAL_MODULE,
+  resources: [
+    {
+      id: "VOCAB-PERSONAL00000001",
+      resource_type: "vocabulary",
+      title: "Fruit & Produce Stand",
+    },
+    {
+      id: "VOCAB-PERSONAL00000002",
+      resource_type: "vocabulary",
+      title: "Bargaining Numbers",
+    },
+  ],
+};
+
 const GLOBAL_MODULE = {
   schema_version: "1.0",
   id: "MOD-A17C4E90B2D86F31",
@@ -62,6 +78,17 @@ const GLOBAL_MODULE = {
   visual_icon: "fluent-emoji-flat:shallow-pan-of-food",
   resources: [],
   updated_at: "2026-11-28T17:41:00Z",
+};
+
+const POPULATED_GLOBAL_MODULE = {
+  ...GLOBAL_MODULE,
+  resources: [
+    {
+      id: "VOCAB-8DFE31A04C92B7E1",
+      resource_type: "vocabulary",
+      title: "Cooking & Kitchen Vocabulary",
+    },
+  ],
 };
 
 function renderModuleApp(
@@ -266,6 +293,146 @@ describe("/modules/$moduleId route integration", () => {
     ).toBeInTheDocument();
     await waitFor(() => {
       expect(attempts).toBe(attemptsBeforeRetry + 1);
+    });
+  });
+
+  it("renders global modules as strictly read-only for both signed-out and signed-in learners with zero Create or manage controls", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("http://localhost:8000/v1/me", () => HttpResponse.json(API_USER_PAYLOAD)),
+      http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([GLOBAL_MODULE])),
+      http.get("http://localhost:8000/v1/modules/:moduleId", () => HttpResponse.json(GLOBAL_MODULE)),
+    );
+
+    const signedOut = renderModuleApp(`/modules/${GLOBAL_MODULE.id}`, null);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Cooking & Kitchen" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to catalog" })).toBeInTheDocument();
+    expect(screen.getByText("This module has no resources yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Manage in Create/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Add resources in Create/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Edit details/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add resource/i })).not.toBeInTheDocument();
+    signedOut.unmount();
+
+    server.use(
+      http.get("http://localhost:8000/v1/modules/:moduleId", () =>
+        HttpResponse.json(POPULATED_GLOBAL_MODULE),
+      ),
+    );
+    const { history } = renderModuleApp(`/modules/${GLOBAL_MODULE.id}`, SIGNED_IN_USER);
+    expect(await screen.findByText("Cooking & Kitchen Vocabulary")).toBeInTheDocument();
+    const backButton = screen.getByRole("button", { name: "Back to catalog" });
+    expect(backButton).toBeInTheDocument();
+    expect(screen.queryByLabelText("Personal, only visible to you")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Manage in Create/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Edit details/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add resource/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Move .* up/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Move .* down/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Remove .* from module/i })).not.toBeInTheDocument();
+
+    await user.click(backButton);
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/catalog");
+      expect(history.location.search).toBe("");
+    });
+  });
+
+  it("renders empty personal module with Back to My Library and Add resources in Create CTA without Manage in Create or inline authoring controls", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("http://localhost:8000/v1/me", () => HttpResponse.json(API_USER_PAYLOAD)),
+      http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([PERSONAL_MODULE])),
+      http.get("http://localhost:8000/v1/modules/:moduleId", () =>
+        HttpResponse.json(PERSONAL_MODULE),
+      ),
+    );
+
+    const { history } = renderModuleApp(`/modules/${PERSONAL_MODULE.id}`, SIGNED_IN_USER);
+
+    expect(
+      await screen.findByRole("heading", { level: 3, name: "No resources yet" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to My Library" })).toBeInTheDocument();
+
+    const addInCreateLink = screen.getByRole("link", { name: "Add resources in Create" });
+    expect(addInCreateLink.className).toContain("min-h-11");
+    expect(addInCreateLink).toHaveAttribute("href", `/create/modules/${PERSONAL_MODULE.id}`);
+
+    expect(screen.queryByRole("link", { name: "Manage in Create" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Edit details/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add existing resource/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(addInCreateLink);
+    await waitFor(() => {
+      expect(history.location.pathname).toBe(`/create/modules/${PERSONAL_MODULE.id}`);
+    });
+  });
+
+  it("renders populated personal module as read-only study view with study launches and one quiet Manage in Create link", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("http://localhost:8000/v1/me", () => HttpResponse.json(API_USER_PAYLOAD)),
+      http.get("http://localhost:8000/v1/modules", () =>
+        HttpResponse.json([POPULATED_PERSONAL_MODULE]),
+      ),
+      http.get("http://localhost:8000/v1/modules/:moduleId", () =>
+        HttpResponse.json(POPULATED_PERSONAL_MODULE),
+      ),
+    );
+
+    const { history } = renderModuleApp(`/modules/${PERSONAL_MODULE.id}`, SIGNED_IN_USER);
+
+    expect(await screen.findByText("Fruit & Produce Stand")).toBeInTheDocument();
+    expect(screen.getByText("Bargaining Numbers")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to My Library" })).toBeInTheDocument();
+
+    const manageLinks = screen.getAllByRole("link", { name: "Manage in Create" });
+    expect(manageLinks).toHaveLength(1);
+    expect(manageLinks[0]).toHaveAttribute("href", `/create/modules/${PERSONAL_MODULE.id}`);
+    expect(manageLinks[0]?.className).toContain("min-h-11");
+
+    expect(screen.queryByRole("button", { name: /Edit details/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add resource/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Move .* up/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Move .* down/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Remove .* from module/i })).not.toBeInTheDocument();
+
+    const [firstLaunchButton] = screen.getAllByRole("button", { name: "Open Flashcards" });
+    if (!firstLaunchButton) {
+      throw new Error("Expected at least one Open Flashcards button");
+    }
+    await user.click(firstLaunchButton);
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe(
+        `/resources/${POPULATED_PERSONAL_MODULE.resources[0]?.id}/flashcards`,
+      );
+      expect(history.location.search).toBe(`?module=${PERSONAL_MODULE.id}`);
+    });
+  });
+
+  it("navigates Back to My Library to /catalog?tab=library from a personal module", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("http://localhost:8000/v1/me", () => HttpResponse.json(API_USER_PAYLOAD)),
+      http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([PERSONAL_MODULE])),
+      http.get("http://localhost:8000/v1/modules/:moduleId", () =>
+        HttpResponse.json(PERSONAL_MODULE),
+      ),
+    );
+
+    const { history } = renderModuleApp(`/modules/${PERSONAL_MODULE.id}`, SIGNED_IN_USER);
+
+    const backButton = await screen.findByRole("button", { name: "Back to My Library" });
+    await user.click(backButton);
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe("/catalog");
+      expect(history.location.search).toBe("?tab=library");
     });
   });
 });

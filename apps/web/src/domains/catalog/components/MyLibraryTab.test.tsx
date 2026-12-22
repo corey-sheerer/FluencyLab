@@ -7,12 +7,10 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { Toaster, toast } from "sonner";
 import { afterEach, describe, expect, it } from "vitest";
-import { z } from "zod";
 
 import { MyLibraryTab } from "@/domains/catalog/components/MyLibraryTab";
 import type { CatalogModule, CatalogResource, ResourceRef } from "@/domains/catalog/schemas";
@@ -99,10 +97,6 @@ const MODULE_TRANSIT: CatalogModule = {
   updated_at: "2026-12-20T12:00:00Z",
 };
 
-const patchBodySchema = z.object({
-  resource_ids: z.array(z.string()),
-});
-
 function renderMyLibraryTab() {
   const history = createMemoryHistory({ initialEntries: ["/catalog?tab=library"] });
   const client = new QueryClient({
@@ -113,7 +107,6 @@ function renderMyLibraryTab() {
     component: () => (
       <QueryClientProvider client={client}>
         <Outlet />
-        <Toaster />
       </QueryClientProvider>
     ),
   });
@@ -163,11 +156,10 @@ function renderMyLibraryTab() {
 
 describe("MyLibraryTab", () => {
   afterEach(() => {
-    toast.dismiss();
     resetHttpAuth();
   });
 
-  it("renders My Modules and Unlinked Resources while excluding resources already linked to a module", async () => {
+  it("renders strictly read-only My Modules and Unlinked Resources with ready study launches and zero authoring controls", async () => {
     server.use(
       http.get("http://localhost:8000/v1/modules", ({ request }) => {
         const visibility = new URL(request.url).searchParams.get("visibility");
@@ -186,22 +178,27 @@ describe("MyLibraryTab", () => {
     expect(
       await screen.findByRole("link", { name: /Oaxaca Street Food/i }),
     ).toHaveAttribute("href", `/modules/${MODULE_OAXACA.id}`);
-    expect(screen.getByRole("link", { name: /Metro & Transit/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Metro & Transit/i })).toHaveAttribute(
+      "href",
+      `/modules/${MODULE_TRANSIT.id}`,
+    );
 
     const unlinkedSection = screen.getByRole("region", { name: "Unlinked Resources" });
     expect(await within(unlinkedSection).findByText("Street Market Bargaining")).toBeInTheDocument();
     expect(within(unlinkedSection).getByText("Café Bolero Lyrics")).toBeInTheDocument();
     expect(within(unlinkedSection).queryByText("Taco Stand Basics")).not.toBeInTheDocument();
 
+    const unlinkedLinks = within(unlinkedSection).getAllByRole("link");
+    expect(unlinkedLinks).toHaveLength(1);
     const flashcardsLink = within(unlinkedSection).getByRole("link", { name: "Flashcards" });
     expect(flashcardsLink).toHaveAttribute(
       "href",
       `/resources/${RESOURCE_UNLINKED.id}/flashcards?from=library`,
     );
-    expect(screen.getByRole("link", { name: /New module/i })).toHaveAttribute(
-      "href",
-      "/create/module",
-    );
+    expect(screen.queryByRole("button", { name: /Add to module/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Add to module/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /New module/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /New module/i })).not.toBeInTheDocument();
   });
 
   it("filters both My Modules and Unlinked Resources by search and supports Clear search", async () => {
@@ -260,7 +257,7 @@ describe("MyLibraryTab", () => {
     expect(screen.queryByText(/personal library is empty/i)).not.toBeInTheDocument();
   });
 
-  it("renders the empty library card with Create module and Add resource CTAs when 0 modules and 0 resources exist", async () => {
+  it("renders the empty library card with Create module and Add resource CTAs and hides search input when 0 modules and 0 resources exist", async () => {
     server.use(
       http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([])),
       http.get("http://localhost:8000/v1/resources", () => HttpResponse.json([])),
@@ -271,6 +268,7 @@ describe("MyLibraryTab", () => {
     expect(
       await screen.findByRole("heading", { name: "Your personal library is empty" }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Search my library" })).not.toBeInTheDocument();
 
     const createModuleCta = screen.getByRole("link", { name: "Create module" });
     const addResourceCta = screen.getByRole("link", { name: "Add resource" });
@@ -280,57 +278,7 @@ describe("MyLibraryTab", () => {
     expect(addResourceCta.className).toContain("min-h-11");
   });
 
-  it("opens ModulePickerSheet from Add to module, PATCHes module, removes resource from unlinked list, and toasts success", async () => {
-    const user = userEvent.setup();
-    const modulesState = [MODULE_OAXACA, MODULE_TRANSIT];
-    let patchPayload: string[] | null = null;
-
-    server.use(
-      http.get("http://localhost:8000/v1/modules", () => HttpResponse.json(modulesState)),
-      http.get("http://localhost:8000/v1/resources", () =>
-        HttpResponse.json([RESOURCE_LINKED, RESOURCE_UNLINKED]),
-      ),
-      http.patch(`http://localhost:8000/v1/modules/${MODULE_TRANSIT.id}`, async ({ request }) => {
-        const parsed = patchBodySchema.parse(await request.json());
-        patchPayload = parsed.resource_ids;
-        const updated: CatalogModule = {
-          ...MODULE_TRANSIT,
-          resources: [
-            {
-              id: RESOURCE_UNLINKED.id,
-              resource_type: RESOURCE_UNLINKED.resource_type,
-              title: RESOURCE_UNLINKED.title,
-            },
-          ],
-          updated_at: "2026-12-22T12:00:00Z",
-        };
-        modulesState[1] = updated;
-        return HttpResponse.json(updated);
-      }),
-    );
-
-    renderMyLibraryTab();
-
-    const addButton = await screen.findByRole("button", { name: "Add to module" });
-    expect(addButton.className).toContain("min-h-11");
-    await user.click(addButton);
-
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: "Add to module" })).toBeInTheDocument();
-
-    await user.click(within(dialog).getByRole("button", { name: /Metro & Transit/i }));
-
-    await waitFor(() => {
-      expect(patchPayload).toEqual([RESOURCE_UNLINKED.id]);
-    });
-    expect(await screen.findByText(`Added to ${MODULE_TRANSIT.title}`)).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    });
-    expect(screen.queryByRole("heading", { name: "Unlinked Resources" })).not.toBeInTheDocument();
-  });
-
-  it("links Add to module to /create/module when 0 personal modules and at least 1 standalone resource exist", async () => {
+  it("renders standalone unlinked resource study launch without Add to module when 0 personal modules exist", async () => {
     server.use(
       http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([])),
       http.get("http://localhost:8000/v1/resources", () => HttpResponse.json([RESOURCE_UNLINKED])),
@@ -339,9 +287,16 @@ describe("MyLibraryTab", () => {
     renderMyLibraryTab();
 
     expect(await screen.findByText("Street Market Bargaining")).toBeInTheDocument();
-    const addToModuleLink = screen.getByRole("link", { name: "Add to module" });
-    expect(addToModuleLink).toHaveAttribute("href", "/create/module");
-    expect(addToModuleLink.className).toContain("min-h-11");
+    expect(screen.getByText("No personal modules yet.")).toBeInTheDocument();
+    const flashcardsLink = screen.getByRole("link", { name: "Flashcards" });
+    expect(flashcardsLink).toHaveAttribute(
+      "href",
+      `/resources/${RESOURCE_UNLINKED.id}/flashcards?from=library`,
+    );
+    expect(screen.queryByRole("button", { name: /Add to module/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Add to module/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /New module/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /New module/i })).not.toBeInTheDocument();
   });
 
   it("isolates module fetch 500 while showing all personal resources with explanatory note, and recovers on retry", async () => {
@@ -390,7 +345,10 @@ describe("MyLibraryTab", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Taco Stand Basics")).not.toBeInTheDocument();
     expect(screen.getByText("Street Market Bargaining")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add to module" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Flashcards" })).toHaveAttribute(
+      "href",
+      `/resources/${RESOURCE_UNLINKED.id}/flashcards?from=library`,
+    );
   });
 
   it("isolates resource fetch 500 while My Modules still renders, and recovers on retry", async () => {
