@@ -5,6 +5,25 @@ export type HomeLibraryItem =
   | { kind: "module"; module: CatalogModule }
   | { kind: "resource"; resource: CatalogResource };
 
+export type PersonalLibraryFilter = "all" | "modules" | "resources";
+
+export type PersonalLibraryItem = HomeLibraryItem;
+
+function compareLibraryItemsDesc(
+  a: { updated_at: string; id: string },
+  b: { updated_at: string; id: string },
+): number {
+  const recency = compareUpdatedAtDesc(a, b);
+  if (recency !== 0) {
+    return recency;
+  }
+  return a.id.localeCompare(b.id);
+}
+
+function libraryItemTimestampEntry(item: PersonalLibraryItem): { updated_at: string; id: string } {
+  return item.kind === "module" ? item.module : item.resource;
+}
+
 function normalizeSearchText(value: string): string {
   return value
     .normalize("NFD")
@@ -71,4 +90,35 @@ export function buildHomeLibraryItems(
   ];
 
   return items.slice(0, maxItems);
+}
+
+/**
+ * Builds the unified "My Library" item list filtered by type and sorted
+ * interleaved by `updated_at` descending (tie-breaking by `id` ascending).
+ */
+export function buildUnifiedLibraryItems(
+  modules: readonly CatalogModule[],
+  unlinkedResources: readonly CatalogResource[],
+  filter: PersonalLibraryFilter = "all",
+): PersonalLibraryItem[] {
+  if (filter === "modules") {
+    return [...modules]
+      .sort(compareLibraryItemsDesc)
+      .map((module): PersonalLibraryItem => ({ kind: "module", module }));
+  }
+
+  if (filter === "resources") {
+    return [...unlinkedResources]
+      .sort(compareLibraryItemsDesc)
+      .map((resource): PersonalLibraryItem => ({ kind: "resource", resource }));
+  }
+
+  const combined: PersonalLibraryItem[] = [
+    ...modules.map((module): PersonalLibraryItem => ({ kind: "module", module })),
+    ...unlinkedResources.map((resource): PersonalLibraryItem => ({ kind: "resource", resource })),
+  ];
+
+  return combined.sort((a, b) =>
+    compareLibraryItemsDesc(libraryItemTimestampEntry(a), libraryItemTimestampEntry(b)),
+  );
 }

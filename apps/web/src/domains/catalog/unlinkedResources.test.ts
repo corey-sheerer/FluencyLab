@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CatalogModule, CatalogResource } from "@/domains/catalog/schemas";
 import {
   buildHomeLibraryItems,
+  buildUnifiedLibraryItems,
   getUnlinkedPersonalResources,
   searchResources,
 } from "@/domains/catalog/unlinkedResources";
@@ -152,6 +153,64 @@ describe("unlinkedResources helpers", () => {
       "MOD-0000000000000004",
       "MOD-0000000000000003",
       "MOD-0000000000000002",
+    ]);
+  });
+
+  it("builds unified library items interleaved by updated_at desc with id asc tie-breaking and type filters", () => {
+    const modNewest = makeModule({
+      id: "MOD-0000000000000002",
+      title: "Newest Module",
+      updated_at: "2026-12-22T12:00:00Z",
+    });
+    const resMid = makeResource({
+      id: "VOCAB-0000000000000003",
+      title: "Mid Resource",
+      updated_at: "2026-12-21T15:00:00Z",
+    });
+    const modTie = makeModule({
+      id: "MOD-0000000000000001",
+      title: "Tie Module",
+      updated_at: "2026-12-20T10:00:00Z",
+    });
+    const resTie = makeResource({
+      id: "VOCAB-0000000000000001",
+      title: "Tie Resource",
+      updated_at: "2026-12-20T10:00:00Z",
+    });
+    const resOldest = makeResource({
+      id: "SONG-0000000000000004",
+      resource_type: "song",
+      title: "Oldest Song",
+      updated_at: "2026-12-19T08:00:00Z",
+    });
+
+    expect(
+      buildUnifiedLibraryItems(
+        [modTie, modNewest],
+        [resOldest, resTie, resMid],
+        "all",
+      ),
+    ).toEqual([
+      { kind: "module", module: modNewest },
+      { kind: "resource", resource: resMid },
+      { kind: "module", module: modTie },
+      { kind: "resource", resource: resTie },
+      { kind: "resource", resource: resOldest },
+    ]);
+
+    expect(
+      buildUnifiedLibraryItems([modTie, modNewest], [resOldest, resTie, resMid], "modules"),
+    ).toEqual([
+      { kind: "module", module: modNewest },
+      { kind: "module", module: modTie },
+    ]);
+
+    expect(
+      buildUnifiedLibraryItems([modTie, modNewest], [resOldest, resTie, resMid], "resources"),
+    ).toEqual([
+      { kind: "resource", resource: resMid },
+      { kind: "resource", resource: resTie },
+      { kind: "resource", resource: resOldest },
     ]);
   });
 });

@@ -127,6 +127,11 @@ function renderCreateLibrarySection() {
     path: "/create/module",
     component: () => <div>Create module page</div>,
   });
+  const createResourcesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/create/resources",
+    component: () => <div>Create resources page</div>,
+  });
   const manageModuleRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/create/modules/$moduleId",
@@ -134,7 +139,12 @@ function renderCreateLibrarySection() {
   });
 
   const router = createRouter({
-    routeTree: rootRoute.addChildren([createRouteObj, createModuleRoute, manageModuleRoute]),
+    routeTree: rootRoute.addChildren([
+      createRouteObj,
+      createModuleRoute,
+      createResourcesRoute,
+      manageModuleRoute,
+    ]),
     history,
   });
 
@@ -151,7 +161,7 @@ describe("CreateLibrarySection", () => {
     resetHttpAuth();
   });
 
-  it("renders personal modules linking to /create/modules/$moduleId and unlinked resources with Add to module ONLY (no Flashcards study buttons)", async () => {
+  it("renders unified recency-ordered grid with type badges, no Personal pill, no stacked headings, and Add to module ONLY", async () => {
     server.use(
       http.get("http://localhost:8000/v1/modules", ({ request }) => {
         expect(new URL(request.url).searchParams.get("visibility")).toBe("personal");
@@ -166,7 +176,9 @@ describe("CreateLibrarySection", () => {
     renderCreateLibrarySection();
 
     expect(await screen.findByRole("heading", { level: 2, name: "My Library" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "My Modules" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "My Modules" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Unlinked Resources" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Personal, only visible to you")).not.toBeInTheDocument();
 
     const oaxacaLink = await screen.findByRole("link", { name: /Oaxaca Street Food/i });
     expect(oaxacaLink).toHaveAttribute("href", `/create/modules/${MODULE_OAXACA.id}`);
@@ -175,18 +187,99 @@ describe("CreateLibrarySection", () => {
       `/create/modules/${MODULE_TRANSIT.id}`,
     );
 
-    const unlinkedSection = screen.getByRole("region", { name: "Unlinked Resources" });
-    expect(within(unlinkedSection).getByRole("heading", { level: 3, name: "Unlinked Resources" })).toBeInTheDocument();
-    expect(await within(unlinkedSection).findByText("Street Market Bargaining")).toBeInTheDocument();
-    expect(within(unlinkedSection).getByText("Café Bolero Lyrics")).toBeInTheDocument();
-    expect(within(unlinkedSection).queryByText("Taco Stand Basics")).not.toBeInTheDocument();
+    const list = screen.getByRole("list");
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(4);
 
-    expect(within(unlinkedSection).getAllByRole("button", { name: "Add to module" })).toHaveLength(2);
-    expect(within(unlinkedSection).queryByRole("link", { name: /Flashcards/i })).not.toBeInTheDocument();
-    expect(within(unlinkedSection).queryByRole("button", { name: /Flashcards/i })).not.toBeInTheDocument();
+    // Interleaved strictly by updated_at desc:
+    // RESOURCE_UNLINKED (Dec 22 10:00) -> MODULE_OAXACA (Dec 21 18:00) -> MODULE_TRANSIT (Dec 20 12:00) -> RESOURCE_UNLINKED_SONG (Dec 20 09:00)
+    expect(within(items[0]!).getByText("Street Market Bargaining")).toBeInTheDocument();
+    expect(within(items[0]!).getByText("Vocabulary")).toBeInTheDocument();
+    expect(within(items[1]!).getByText("Oaxaca Street Food")).toBeInTheDocument();
+    expect(within(items[1]!).getByText("Module")).toBeInTheDocument();
+    expect(within(items[2]!).getByText("Metro & Transit")).toBeInTheDocument();
+    expect(within(items[2]!).getByText("Module")).toBeInTheDocument();
+    expect(within(items[3]!).getByText("Café Bolero Lyrics")).toBeInTheDocument();
+    expect(within(items[3]!).getByText("Song")).toBeInTheDocument();
+
+    expect(screen.queryByText("Taco Stand Basics")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Add to module" })).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: /Flashcards/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Flashcards/i })).not.toBeInTheDocument();
   });
 
-  it("filters both My Modules and Unlinked Resources via search input and clears cleanly", async () => {
+  it("filters unified grid by All / Modules / Resources pills with counts and handles empty filter state", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("http://localhost:8000/v1/modules", () =>
+        HttpResponse.json([MODULE_OAXACA, MODULE_TRANSIT]),
+      ),
+      http.get("http://localhost:8000/v1/resources", () =>
+        HttpResponse.json([RESOURCE_LINKED, RESOURCE_UNLINKED, RESOURCE_UNLINKED_SONG]),
+      ),
+    );
+
+    renderCreateLibrarySection();
+    expect(await screen.findByText("Oaxaca Street Food")).toBeInTheDocument();
+
+    const filterGroup = screen.getByRole("group", { name: "Filter library by type" });
+    const allPill = within(filterGroup).getByRole("button", { name: /^All\s*4$/i });
+    const modulesPill = within(filterGroup).getByRole("button", { name: /^Modules\s*2$/i });
+    const resourcesPill = within(filterGroup).getByRole("button", { name: /^Resources\s*2$/i });
+
+    expect(allPill).toHaveAttribute("aria-pressed", "true");
+    expect(allPill.className).toContain("min-h-11");
+    expect(modulesPill).toHaveAttribute("aria-pressed", "false");
+    expect(modulesPill.className).toContain("min-h-11");
+    expect(resourcesPill).toHaveAttribute("aria-pressed", "false");
+    expect(resourcesPill.className).toContain("min-h-11");
+
+    await user.click(modulesPill);
+    expect(modulesPill).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Oaxaca Street Food")).toBeInTheDocument();
+    expect(screen.getByText("Metro & Transit")).toBeInTheDocument();
+    expect(screen.queryByText("Street Market Bargaining")).not.toBeInTheDocument();
+    expect(screen.queryByText("Café Bolero Lyrics")).not.toBeInTheDocument();
+
+    await user.click(resourcesPill);
+    expect(resourcesPill).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("Oaxaca Street Food")).not.toBeInTheDocument();
+    expect(screen.getByText("Street Market Bargaining")).toBeInTheDocument();
+    expect(screen.getByText("Café Bolero Lyrics")).toBeInTheDocument();
+
+    await user.click(allPill);
+    expect(allPill).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Oaxaca Street Food")).toBeInTheDocument();
+    expect(screen.getByText("Street Market Bargaining")).toBeInTheDocument();
+  });
+
+  it("shows calm empty filter state when filtering to Resources with 0 standalone resources and resets on Show all", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([MODULE_OAXACA])),
+      http.get("http://localhost:8000/v1/resources", () => HttpResponse.json([RESOURCE_LINKED])),
+    );
+
+    renderCreateLibrarySection();
+    expect(await screen.findByText("Oaxaca Street Food")).toBeInTheDocument();
+
+    const filterGroup = screen.getByRole("group", { name: "Filter library by type" });
+    await user.click(within(filterGroup).getByRole("button", { name: /^Resources\s*0$/i }));
+
+    expect(screen.getByText("No standalone resources yet.")).toBeInTheDocument();
+    const addResourceLink = screen.getByRole("link", { name: "Add resource" });
+    expect(addResourceLink).toHaveAttribute("href", "/create/resources");
+    expect(addResourceLink.className).toContain("min-h-11");
+
+    const showAllButton = screen.getByRole("button", { name: "Show all" });
+    expect(showAllButton.className).toContain("min-h-11");
+    await user.click(showAllButton);
+
+    expect(screen.getByText("Oaxaca Street Food")).toBeInTheDocument();
+    expect(screen.queryByText("No standalone resources yet.")).not.toBeInTheDocument();
+  });
+
+  it("filters unified library via search input and clears cleanly", async () => {
     const user = userEvent.setup();
     server.use(
       http.get("http://localhost:8000/v1/modules", () =>
@@ -232,7 +325,7 @@ describe("CreateLibrarySection", () => {
     expect(screen.getByText("Street Market Bargaining")).toBeInTheDocument();
   });
 
-  it("renders quiet 1-line helper note with no search bar and no repeated Create cards when library is empty", async () => {
+  it("renders quiet 1-line helper note with no search bar, filter pills, or Create cards when library is empty", async () => {
     server.use(
       http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([])),
       http.get("http://localhost:8000/v1/resources", () => HttpResponse.json([])),
@@ -245,6 +338,7 @@ describe("CreateLibrarySection", () => {
       await screen.findByText("Modules and resources you create will appear here."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Filter library by type" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Create module" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Add resource" })).not.toBeInTheDocument();
   });
@@ -296,7 +390,7 @@ describe("CreateLibrarySection", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
-    expect(screen.queryByRole("heading", { name: "Unlinked Resources" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Street Market Bargaining")).not.toBeInTheDocument();
   });
 
   it("links Add to module to /create/module when 0 personal modules and at least 1 standalone resource exist", async () => {
@@ -362,7 +456,7 @@ describe("CreateLibrarySection", () => {
     expect(screen.getByRole("button", { name: "Add to module" })).toBeInTheDocument();
   });
 
-  it("isolates resource fetch 500 while My Modules remains rendered, and recovers on retry", async () => {
+  it("isolates resource fetch 500 while loaded modules remain rendered, and recovers on retry", async () => {
     const user = userEvent.setup();
     let shouldFailResources = true;
 

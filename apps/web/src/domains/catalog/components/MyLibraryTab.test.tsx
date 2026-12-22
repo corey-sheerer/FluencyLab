@@ -159,7 +159,7 @@ describe("MyLibraryTab", () => {
     resetHttpAuth();
   });
 
-  it("renders strictly read-only My Modules and Unlinked Resources with ready study launches and zero authoring controls", async () => {
+  it("renders unified recency-ordered grid with type badges, study launches (?from=library), no Personal pill, and zero authoring controls", async () => {
     server.use(
       http.get("http://localhost:8000/v1/modules", ({ request }) => {
         const visibility = new URL(request.url).searchParams.get("visibility");
@@ -183,15 +183,26 @@ describe("MyLibraryTab", () => {
       `/modules/${MODULE_TRANSIT.id}`,
     );
 
-    const unlinkedSection = screen.getByRole("region", { name: "Unlinked Resources" });
-    expect(await within(unlinkedSection).findByText("Street Market Bargaining")).toBeInTheDocument();
-    expect(within(unlinkedSection).getByText("Café Bolero Lyrics")).toBeInTheDocument();
-    expect(within(unlinkedSection).queryByText("Taco Stand Basics")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "My Modules" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Unlinked Resources" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Personal, only visible to you")).not.toBeInTheDocument();
 
-    const unlinkedLinks = within(unlinkedSection).getAllByRole("link");
-    expect(unlinkedLinks).toHaveLength(1);
-    const flashcardsLink = within(unlinkedSection).getByRole("link", { name: "Flashcards" });
-    expect(flashcardsLink).toHaveAttribute(
+    const list = screen.getByRole("list");
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(4);
+    expect(within(items[0]!).getByText("Street Market Bargaining")).toBeInTheDocument();
+    expect(within(items[0]!).getByText("Vocabulary")).toBeInTheDocument();
+    expect(within(items[1]!).getByText("Oaxaca Street Food")).toBeInTheDocument();
+    expect(within(items[1]!).getByText("Module")).toBeInTheDocument();
+    expect(within(items[2]!).getByText("Metro & Transit")).toBeInTheDocument();
+    expect(within(items[3]!).getByText("Café Bolero Lyrics")).toBeInTheDocument();
+    expect(within(items[3]!).getByText("Song")).toBeInTheDocument();
+
+    expect(screen.queryByText("Taco Stand Basics")).not.toBeInTheDocument();
+
+    const flashcardsLinks = screen.getAllByRole("link", { name: "Flashcards" });
+    expect(flashcardsLinks).toHaveLength(1);
+    expect(flashcardsLinks[0]).toHaveAttribute(
       "href",
       `/resources/${RESOURCE_UNLINKED.id}/flashcards?from=library`,
     );
@@ -201,7 +212,35 @@ describe("MyLibraryTab", () => {
     expect(screen.queryByRole("link", { name: /New module/i })).not.toBeInTheDocument();
   });
 
-  it("filters both My Modules and Unlinked Resources by search and supports Clear search", async () => {
+  it("switches All / Modules / Resources filter pills and shows calm empty filter state when a filter has 0 items", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("http://localhost:8000/v1/modules", () =>
+        HttpResponse.json([MODULE_OAXACA, MODULE_TRANSIT]),
+      ),
+      http.get("http://localhost:8000/v1/resources", () =>
+        HttpResponse.json([RESOURCE_LINKED, RESOURCE_UNLINKED]),
+      ),
+    );
+
+    renderMyLibraryTab();
+    expect(await screen.findByText("Oaxaca Street Food")).toBeInTheDocument();
+
+    const filterGroup = screen.getByRole("group", { name: "Filter library by type" });
+    await user.click(within(filterGroup).getByRole("button", { name: /^Modules\s*2$/i }));
+    expect(screen.getByText("Oaxaca Street Food")).toBeInTheDocument();
+    expect(screen.queryByText("Street Market Bargaining")).not.toBeInTheDocument();
+
+    await user.click(within(filterGroup).getByRole("button", { name: /^Resources\s*1$/i }));
+    expect(screen.queryByText("Oaxaca Street Food")).not.toBeInTheDocument();
+    expect(screen.getByText("Street Market Bargaining")).toBeInTheDocument();
+
+    await user.click(within(filterGroup).getByRole("button", { name: /^All\s*3$/i }));
+    expect(screen.getByText("Oaxaca Street Food")).toBeInTheDocument();
+    expect(screen.getByText("Street Market Bargaining")).toBeInTheDocument();
+  });
+
+  it("filters unified library by search and supports Clear search", async () => {
     const user = userEvent.setup();
     server.use(
       http.get("http://localhost:8000/v1/modules", () =>
@@ -244,7 +283,8 @@ describe("MyLibraryTab", () => {
     expect(screen.getByText("Street Market Bargaining")).toBeInTheDocument();
   });
 
-  it("hides Unlinked Resources quietly when count is 0 and at least 1 personal module exists", async () => {
+  it("shows filter pills even with 1 module and 0 standalone resources, with empty state on Resources pill", async () => {
+    const user = userEvent.setup();
     server.use(
       http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([MODULE_OAXACA])),
       http.get("http://localhost:8000/v1/resources", () => HttpResponse.json([RESOURCE_LINKED])),
@@ -255,6 +295,12 @@ describe("MyLibraryTab", () => {
     expect(await screen.findByText("Oaxaca Street Food")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Unlinked Resources" })).not.toBeInTheDocument();
     expect(screen.queryByText(/personal library is empty/i)).not.toBeInTheDocument();
+
+    const filterGroup = screen.getByRole("group", { name: "Filter library by type" });
+    await user.click(within(filterGroup).getByRole("button", { name: /^Resources\s*0$/i }));
+    expect(screen.getByText("No standalone resources yet.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show all" }));
+    expect(screen.getByText("Oaxaca Street Food")).toBeInTheDocument();
   });
 
   it("renders the empty library card with Create module and Add resource CTAs and hides search input when 0 modules and 0 resources exist", async () => {
@@ -269,6 +315,7 @@ describe("MyLibraryTab", () => {
       await screen.findByRole("heading", { name: "Your personal library is empty" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("searchbox", { name: "Search my library" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Filter library by type" })).not.toBeInTheDocument();
 
     const createModuleCta = screen.getByRole("link", { name: "Create module" });
     const addResourceCta = screen.getByRole("link", { name: "Add resource" });
@@ -278,7 +325,8 @@ describe("MyLibraryTab", () => {
     expect(addResourceCta.className).toContain("min-h-11");
   });
 
-  it("renders standalone unlinked resource study launch without Add to module when 0 personal modules exist", async () => {
+  it("renders standalone unlinked resource study launch without Add to module when 0 personal modules exist and shows calm state on Modules filter", async () => {
+    const user = userEvent.setup();
     server.use(
       http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([])),
       http.get("http://localhost:8000/v1/resources", () => HttpResponse.json([RESOURCE_UNLINKED])),
@@ -287,7 +335,6 @@ describe("MyLibraryTab", () => {
     renderMyLibraryTab();
 
     expect(await screen.findByText("Street Market Bargaining")).toBeInTheDocument();
-    expect(screen.getByText("No personal modules yet.")).toBeInTheDocument();
     const flashcardsLink = screen.getByRole("link", { name: "Flashcards" });
     expect(flashcardsLink).toHaveAttribute(
       "href",
@@ -297,6 +344,10 @@ describe("MyLibraryTab", () => {
     expect(screen.queryByRole("link", { name: /Add to module/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /New module/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /New module/i })).not.toBeInTheDocument();
+
+    const filterGroup = screen.getByRole("group", { name: "Filter library by type" });
+    await user.click(within(filterGroup).getByRole("button", { name: /^Modules\s*0$/i }));
+    expect(screen.getByText("No modules yet.")).toBeInTheDocument();
   });
 
   it("isolates module fetch 500 while showing all personal resources with explanatory note, and recovers on retry", async () => {
@@ -351,7 +402,7 @@ describe("MyLibraryTab", () => {
     );
   });
 
-  it("isolates resource fetch 500 while My Modules still renders, and recovers on retry", async () => {
+  it("isolates resource fetch 500 while loaded modules still render, and recovers on retry", async () => {
     const user = userEvent.setup();
     let shouldFailResources = true;
 

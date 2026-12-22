@@ -228,6 +228,15 @@ describe("Create routes integration", () => {
 
       const moduleCard = await screen.findByRole("link", { name: /Oaxaca Street Food/i });
       expect(moduleCard).toHaveAttribute("href", `/create/modules/${PERSONAL_MODULE.id}`);
+      expect(screen.queryByRole("heading", { name: "My Modules" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Unlinked Resources" })).not.toBeInTheDocument();
+      const filterGroup = screen.getByRole("group", { name: "Filter library by type" });
+      expect(within(filterGroup).getByRole("button", { name: /^All\s*1$/i })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(within(filterGroup).getByRole("button", { name: /^Modules\s*1$/i })).toBeInTheDocument();
+      expect(within(filterGroup).getByRole("button", { name: /^Resources\s*0$/i })).toBeInTheDocument();
 
       await user.click(moduleCard);
       await waitFor(() => {

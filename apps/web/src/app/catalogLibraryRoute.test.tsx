@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
@@ -176,7 +176,7 @@ describe("/catalog & My Library route integration", () => {
     renderApp("/catalog?tab=library", null);
     expect(await screen.findByText("Cooking & Kitchen")).toBeInTheDocument();
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "My Modules" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Filter library by type" })).not.toBeInTheDocument();
     expect(personalModuleCalls).toBe(0);
     expect(personalResourceCalls).toBe(0);
   });
@@ -238,6 +238,15 @@ describe("/catalog & My Library route integration", () => {
     });
     expect(await screen.findByText("Oaxaca Market Phrases")).toBeInTheDocument();
     expect(screen.getByText("Street Food Drinks")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "My Modules" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Unlinked Resources" })).not.toBeInTheDocument();
+    const filterGroup = screen.getByRole("group", { name: "Filter library by type" });
+    expect(within(filterGroup).getByRole("button", { name: /^All\s*2$/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(filterGroup).getByRole("button", { name: /^Modules\s*1$/i })).toBeInTheDocument();
+    expect(within(filterGroup).getByRole("button", { name: /^Resources\s*1$/i })).toBeInTheDocument();
     expect(personalModuleCalls).toBe(1);
     expect(personalResourceCalls).toBe(1);
 
