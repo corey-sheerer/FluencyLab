@@ -1,4 +1,10 @@
-.PHONY: emulator api seed-local openapi web
+.PHONY: dev dev-stop emulator api seed-local openapi web
+
+dev:
+	./scripts/dev-local.sh
+
+dev-stop:
+	./scripts/dev-local-stop.sh
 
 emulator:
 	firebase emulators:start --only firestore,auth --project hablacraft-local
