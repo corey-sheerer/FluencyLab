@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -33,6 +34,7 @@ type Repository interface {
 	GetResource(ctx context.Context, resourceID string) (Resource, error)
 	ListPersonalResources(ctx context.Context, ownerUserID string, resourceType ResourceType, language string) ([]Resource, error)
 	GetPersonalResource(ctx context.Context, ownerUserID string, resourceID string) (Resource, error)
+	CreatePersonalResource(ctx context.Context, resource Resource) error
 	UpsertResource(ctx context.Context, resource Resource) error
 	DeleteResource(ctx context.Context, resourceID string) error
 	ListResourcesByOwner(ctx context.Context, ownerUserID string, filter ResourceOwnerFilter) ([]Resource, error)
@@ -40,17 +42,19 @@ type Repository interface {
 
 // Service applies catalog rules and delegates persistence.
 type Service struct {
-	repo  Repository
-	now   func() time.Time
-	idGen func() (string, error)
+	repo          Repository
+	now           func() time.Time
+	idGen         func() (string, error)
+	resourceIDGen func(prefix string) (string, error)
 }
 
 // NewService returns a catalog service.
 func NewService(repo Repository, opts ...ServiceOption) *Service {
 	s := &Service{
-		repo:  repo,
-		now:   time.Now,
-		idGen: newModuleID,
+		repo:          repo,
+		now:           time.Now,
+		idGen:         newModuleID,
+		resourceIDGen: newPrefixedID,
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -235,6 +239,67 @@ func (s *Service) SaveResource(ctx context.Context, resource Resource) error {
 		return fmt.Errorf("catalog.Service.SaveResource: %w", err)
 	}
 	return nil
+}
+
+// CreatePersonalResource decodes, validates, normalizes, and persists a personal resource for callerUserID.
+func (s *Service) CreatePersonalResource(ctx context.Context, callerUserID string, rawPayload []byte) (Resource, error) {
+	if callerUserID == "" || auth.ValidateUserID(callerUserID) != nil {
+		return Resource{}, fmt.Errorf("catalog.Service.CreatePersonalResource: %w", ErrUnauthorized)
+	}
+
+	decoded, err := DecodeCreateResourceRequest(rawPayload)
+	if err != nil {
+		return Resource{}, fmt.Errorf("catalog.Service.CreatePersonalResource: %w", err)
+	}
+
+	switch req := decoded.(type) {
+	case CreateVocabularyResourceRequest:
+		v := validator.New()
+		parsed := validateCreateVocabularyRequest(v, req)
+		if !v.Valid() {
+			return Resource{}, &ValidationError{Fields: v.Errors}
+		}
+
+		resourceID, err := s.resourceIDGen("VOCAB")
+		if err != nil {
+			return Resource{}, fmt.Errorf("catalog.Service.CreatePersonalResource: %w", err)
+		}
+		body, err := buildNormalizedVocabularyBody(parsed, s.resourceIDGen)
+		if err != nil {
+			return Resource{}, fmt.Errorf("catalog.Service.CreatePersonalResource: %w", err)
+		}
+		bodyJSON, err := json.Marshal(body)
+		if err != nil {
+			return Resource{}, fmt.Errorf("catalog.Service.CreatePersonalResource: %w", err)
+		}
+
+		owner := callerUserID
+		res := Resource{
+			Envelope: Envelope{
+				SchemaVersion:  SchemaVersionV1,
+				ID:             resourceID,
+				Language:       parsed.language,
+				Visibility:     VisibilityPersonal,
+				OwnerUserID:    &owner,
+				CurationStatus: CurationPrivate,
+				CEFRLevel:      parsed.cefrLevel,
+				Title:          parsed.title,
+				VisualIcon:     parsed.visualIcon,
+				UpdatedAt:      s.now().UTC(),
+			},
+			ResourceType: ResourceTypeVocabulary,
+			Body:         bodyJSON,
+		}
+		if err := res.Validate(); err != nil {
+			return Resource{}, fmt.Errorf("catalog.Service.CreatePersonalResource: %w", err)
+		}
+		if err := s.repo.CreatePersonalResource(ctx, res); err != nil {
+			return Resource{}, fmt.Errorf("catalog.Service.CreatePersonalResource: %w", err)
+		}
+		return res, nil
+	default:
+		return Resource{}, &ValidationError{Fields: map[string]string{"resource_type": "must be vocabulary"}}
+	}
 }
 
 // DeleteResource removes one learning resource by id.

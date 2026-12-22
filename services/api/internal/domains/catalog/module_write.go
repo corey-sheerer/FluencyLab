@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -41,7 +40,7 @@ func (o *Optional[T]) UnmarshalJSON(data []byte) error {
 	}
 	o.Null = false
 	var value T
-	if err := json.Unmarshal(trimmed, &value); err != nil {
+	if err := decodeStrict(trimmed, &value); err != nil {
 		o.Value = zero
 		return err
 	}
@@ -89,12 +88,19 @@ func WithIDGenerator(idGen func() (string, error)) ServiceOption {
 	}
 }
 
-func newModuleID() (string, error) {
+func newPrefixedID(prefix string) (string, error) {
+	if prefix == "" {
+		return "", fmt.Errorf("catalog.newPrefixedID: prefix is required")
+	}
 	var buf [8]byte
 	if _, err := rand.Read(buf[:]); err != nil {
-		return "", fmt.Errorf("catalog.newModuleID: %w", err)
+		return "", fmt.Errorf("catalog.newPrefixedID: %w", err)
 	}
-	return "MOD-" + strings.ToUpper(hex.EncodeToString(buf[:])), nil
+	return prefix + "-" + strings.ToUpper(hex.EncodeToString(buf[:])), nil
+}
+
+func newModuleID() (string, error) {
+	return newPrefixedID("MOD")
 }
 
 func validCatalogDocID(id string) bool {

@@ -335,6 +335,31 @@ func (r *MemoryRepository) UpsertResource(_ context.Context, resource Resource) 
 	return nil
 }
 
+// CreatePersonalResource creates a new personal resource document, returning ErrConflict if it already exists.
+func (r *MemoryRepository) CreatePersonalResource(ctx context.Context, res Resource) error {
+	if res.Visibility != VisibilityPersonal {
+		return fmt.Errorf("catalog.MemoryRepository.CreatePersonalResource: personal resource must have personal visibility")
+	}
+	if !validCatalogDocID(res.ID) {
+		return fmt.Errorf("catalog.MemoryRepository.CreatePersonalResource: invalid resource id")
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("catalog.MemoryRepository.CreatePersonalResource: %w", err)
+	}
+	path, err := resourceDocPath(res)
+	if err != nil {
+		return fmt.Errorf("catalog.MemoryRepository.CreatePersonalResource: %w", err)
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, exists := r.resources[path]; exists {
+		return fmt.Errorf("catalog.MemoryRepository.CreatePersonalResource: %w", ErrConflict)
+	}
+	r.resources[path] = cloneResource(res)
+	return nil
+}
+
 // DeleteModule removes one module.
 func (r *MemoryRepository) DeleteModule(_ context.Context, moduleID string) error {
 	r.mu.Lock()
