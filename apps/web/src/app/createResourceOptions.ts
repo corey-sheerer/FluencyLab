@@ -33,7 +33,7 @@ const RESOURCE_SPECS = {
     badge: "Coming soon",
     isAvailable: false,
     placeholderNote:
-      "Lyrics authoring and Spanish text extraction are coming soon — standalone or linked to a Module.",
+      "Song authoring and Spanish text extraction are coming soon — standalone or linked to a Module.",
     studyTools: [
       { id: "lyric-reader", label: "Read lyrics", icon: "lucide:music", ready: false },
       { id: "flashcards", label: "Flashcards", icon: "lucide:layers", ready: false },
@@ -57,7 +57,7 @@ const RESOURCE_SPECS = {
     badge: "Coming soon",
     isAvailable: false,
     placeholderNote:
-      "Short story authoring and prose vocabulary extraction are coming soon — standalone or linked to a Module.",
+      "Story authoring and prose vocabulary extraction are coming soon — standalone or linked to a Module.",
     studyTools: [
       { id: "story-reader", label: "Read story", icon: "lucide:book-open", ready: false },
       { id: "flashcards", label: "Flashcards", icon: "lucide:layers", ready: false },

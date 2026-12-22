@@ -7,6 +7,7 @@ import { CREATE_RESOURCE_OPTIONS } from "@/app/createResourceOptions";
 import { studyTools } from "@/app/studyTools";
 import { studySensesFromVocabulary, studySubtopicsFromVocabulary } from "@/app/toStudySenses";
 import { AppShell, type AppView } from "@/components/layout/AppShell";
+import { AppIcon } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAuth } from "@/domains/auth/authContext";
@@ -21,7 +22,8 @@ import { useModule } from "@/domains/catalog/useModule";
 import { useGlobalModules } from "@/domains/catalog/useModules";
 import { useVocabularyResource } from "@/domains/catalog/useVocabularyResource";
 import { CreatePage } from "@/domains/create/components/CreatePage";
-import { parseCreateSearch } from "@/domains/create/createSearch";
+import { CreateResourcesPanel } from "@/domains/create/components/CreateResourcesPanel";
+import { parseModuleId } from "@/domains/create/createSearch";
 import { HomePage } from "@/domains/home/HomePage";
 import { ApiRequestError } from "@/lib/http/errors";
 
@@ -274,42 +276,61 @@ export function StudyRoute() {
   );
 }
 
-export function CreateRoute() {
-  const rawSearch = useSearch({ strict: false });
-  const search = parseCreateSearch({ ...rawSearch });
-  const navigate = useNavigate();
-  const modulesQuery = useGlobalModules();
+export function CreateHubRoute() {
+  const { status } = useAuth();
+  return <CreatePage isSignedOut={status === "unauthenticated"} />;
+}
 
-  const matchedModule = search.module
-    ? modulesQuery.data?.find((item) => item.id === search.module)
-    : undefined;
-  const moduleContext = search.module
-    ? matchedModule
-      ? { id: search.module, title: matchedModule.title }
-      : { id: search.module }
-    : null;
+export function CreateModuleRoute() {
+  return (
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 py-5">
+      <Button asChild variant="ghost" className="min-h-11 min-w-11 w-fit gap-2 px-2">
+        <Link to="/create">
+          <AppIcon icon="lucide:arrow-left" size={18} className="shrink-0" />
+          Back to Create
+        </Link>
+      </Button>
+      <CreateModuleSlot />
+    </div>
+  );
+}
+
+export function CreateResourcesRoute() {
+  const rawSearch = useSearch({ strict: false });
+  const moduleId = parseModuleId(readStringSearch(rawSearch, "module"));
+  const navigate = useNavigate();
+  const { status } = useAuth();
+  const moduleQuery = useModule(moduleId ?? "", {
+    enabled: Boolean(moduleId) && status !== "initializing",
+    isAuthenticated: status === "authenticated",
+  });
 
   return (
-    <CreatePage
-      activeTab={search.tab}
-      onTabChange={(tab) => {
-        void navigate({
-          to: "/create",
-          search: search.module ? { tab, module: search.module } : { tab },
-          replace: true,
-        });
-      }}
-      resourceOptions={CREATE_RESOURCE_OPTIONS}
-      moduleContext={moduleContext}
-      onClearModuleContext={() => {
-        void navigate({
-          to: "/create",
-          search: { tab: search.tab },
-          replace: true,
-        });
-      }}
-      modulesSlot={<CreateModuleSlot moduleContextId={search.module} />}
-    />
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-5">
+      <Button asChild variant="ghost" className="min-h-11 min-w-11 w-fit max-w-full gap-2 px-2">
+        {moduleQuery.data ? (
+          <Link to="/modules/$moduleId" params={{ moduleId: moduleQuery.data.id }}>
+            <AppIcon icon="lucide:arrow-left" size={18} className="shrink-0" />
+            <span className="min-w-0 truncate">Back to {moduleQuery.data.title}</span>
+          </Link>
+        ) : (
+          <Link to="/create">
+            <AppIcon icon="lucide:arrow-left" size={18} className="shrink-0" />
+            Back to Create
+          </Link>
+        )}
+      </Button>
+
+      <h2 className="font-display text-xl text-foreground sm:text-2xl">Choose a resource type</h2>
+
+      <CreateResourcesPanel
+        resourceOptions={CREATE_RESOURCE_OPTIONS}
+        moduleContext={moduleId ? { id: moduleId, title: moduleQuery.data?.title } : null}
+        onClearModuleContext={() => {
+          void navigate({ to: "/create/resources", search: {}, replace: true });
+        }}
+      />
+    </div>
   );
 }
 
@@ -369,7 +390,7 @@ function shellView(pathname: string): AppView {
   if (pathname.startsWith("/services")) {
     return "services";
   }
-  if (pathname.startsWith("/create")) {
+  if (pathname === "/create" || pathname.startsWith("/create/")) {
     return "create";
   }
   if (pathname.startsWith("/catalog") || pathname.startsWith("/modules/") || pathname.startsWith("/resources/")) {
@@ -385,6 +406,15 @@ function headerFor(
 ): string | null {
   if (pathname.startsWith("/login")) {
     return "Sign in";
+  }
+  if (pathname === "/create/module") {
+    return "New module";
+  }
+  if (pathname === "/create/resources") {
+    return "New resource";
+  }
+  if (pathname === "/create") {
+    return "Create";
   }
   if (pathname.startsWith("/modules/")) {
     const moduleId = extractModuleIdFromPath(pathname);

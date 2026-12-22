@@ -40,6 +40,7 @@ export interface ModuleFormProps {
     Pick<CreateModuleInput, "title" | "description" | "cefr_level" | "visual_icon" | "language">
   >;
   heading?: string;
+  readonly headingLevel?: "h2" | "h3";
   submitLabel?: string;
   submittingLabel?: string;
 }
@@ -104,9 +105,11 @@ export function ModuleForm({
   submitError,
   initialValues,
   heading = "Create a module",
+  headingLevel = "h3",
   submitLabel = "Create module",
   submittingLabel = "Creating…",
 }: ModuleFormProps) {
+  const HeadingTag = headingLevel;
   const baseId = useId();
   const [title, setTitle] = useState(initialValues?.title ?? "");
   const [description, setDescription] = useState(initialValues?.description ?? "");
@@ -181,7 +184,7 @@ export function ModuleForm({
     <Card className="w-full max-w-xl bg-card">
       <CardHeader>
         <CardTitle>
-          <h3 className="font-display text-lg font-medium text-foreground">{heading}</h3>
+          <HeadingTag className="font-display text-lg font-medium text-foreground">{heading}</HeadingTag>
         </CardTitle>
       </CardHeader>
       <CardContent>

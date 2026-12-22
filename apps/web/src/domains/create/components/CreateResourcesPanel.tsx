@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
@@ -13,11 +13,19 @@ import type {
   CreateResourceType,
 } from "../types";
 
+export interface CreateAvailableOptionRenderProps {
+  readonly option: CreateResourceOption;
+  readonly moduleContext: CreateModuleContext | null;
+  readonly className: string;
+  readonly children: ReactNode;
+}
+
 export interface CreateResourcesPanelProps {
   readonly resourceOptions: readonly CreateResourceOption[];
   readonly moduleContext?: CreateModuleContext | null;
   readonly onClearModuleContext?: () => void;
   readonly resourceDetailSlot?: (props: CreateResourceDetailSlotProps) => ReactNode;
+  readonly renderAvailableOption?: (props: CreateAvailableOptionRenderProps) => ReactNode;
 }
 
 function resolveInitialResourceType(
@@ -48,6 +56,7 @@ export function CreateResourcesPanel({
   moduleContext = null,
   onClearModuleContext,
   resourceDetailSlot,
+  renderAvailableOption,
 }: CreateResourcesPanelProps) {
   const detailHeadingId = useId();
   const [selectedType, setSelectedType] = useState<CreateResourceType>(() =>
@@ -93,19 +102,14 @@ export function CreateResourcesPanel({
         >
           {resourceOptions.map((option) => {
             const isSelected = selected?.resourceType === option.resourceType;
-            return (
-              <button
-                key={option.resourceType}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => setSelectedType(option.resourceType)}
-                className={cn(
-                  "flex min-h-11 w-full cursor-pointer flex-col items-start gap-2.5 rounded-xl border p-4 text-left transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                  isSelected
-                    ? "border-primary bg-primary/6 ring-2 ring-primary/25"
-                    : "border-border bg-card hover:border-primary/40 hover:bg-accent/35",
-                )}
-              >
+            const tileClassName = cn(
+              "flex min-h-11 w-full cursor-pointer flex-col items-start gap-2.5 rounded-xl border p-4 text-left transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+              isSelected
+                ? "border-primary bg-primary/6 ring-2 ring-primary/25"
+                : "border-border bg-card hover:border-primary/40 hover:bg-accent/35",
+            );
+            const tileChildren = (
+              <>
                 <span className="flex w-full items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 font-medium text-foreground">
                     <AppIcon
@@ -122,6 +126,31 @@ export function CreateResourcesPanel({
                 <span className="block text-xs leading-relaxed text-muted-foreground">
                   {option.summary}
                 </span>
+              </>
+            );
+
+            if (option.isAvailable && renderAvailableOption) {
+              return (
+                <Fragment key={option.resourceType}>
+                  {renderAvailableOption({
+                    option,
+                    moduleContext: moduleContext ?? null,
+                    className: tileClassName,
+                    children: tileChildren,
+                  })}
+                </Fragment>
+              );
+            }
+
+            return (
+              <button
+                key={option.resourceType}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => setSelectedType(option.resourceType)}
+                className={tileClassName}
+              >
+                {tileChildren}
               </button>
             );
           })}
