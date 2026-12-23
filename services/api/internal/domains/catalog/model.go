@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/validator"
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/visualasset"
 )
 
 const (
@@ -150,17 +150,12 @@ var (
 	// ErrConflict is returned when creating a catalog record with an ID that already exists.
 	ErrConflict = errors.New("record already exists")
 
-	permissiveIconPattern  = regexp.MustCompile(`^(lucide|tabler|fluent-emoji-flat|noto|phosphor):[a-z0-9-]+$`)
-	slugPattern            = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
-	catalogIDPattern       = regexp.MustCompile(`^[A-Z]+-[0-9A-F]{16}$`)
-	languagePattern        = regexp.MustCompile(`^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$`)
-	contextTagPattern      = regexp.MustCompile(`^[a-z]+(?:_[a-z]+)*$`)
-	visualAssetPathPattern = regexp.MustCompile(`^senses/[a-z0-9-]+/[a-z0-9-]+-[0-9a-f]{8}\.webp$`)
-	conceptKeyPattern      = regexp.MustCompile(`^(noun|verb|adjective|adverb|other):[a-z0-9]+(?:_[a-z0-9]+)*$`)
-	styleVersionPattern    = regexp.MustCompile(`^[a-z0-9-]+$`)
+	permissiveIconPattern = regexp.MustCompile(`^(lucide|tabler|fluent-emoji-flat|noto|phosphor):[a-z0-9-]+$`)
+	slugPattern           = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	catalogIDPattern      = regexp.MustCompile(`^[A-Z]+-[0-9A-F]{16}$`)
+	languagePattern       = regexp.MustCompile(`^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$`)
+	contextTagPattern     = regexp.MustCompile(`^[a-z]+(?:_[a-z]+)*$`)
 )
-
-const visualAssetAltMaxRunes = 140
 
 // ValidLanguage reports whether code is a catalog BCP-47 language tag.
 func ValidLanguage(code string) bool {
@@ -318,24 +313,7 @@ func (a VisualAsset) Validate() error {
 }
 
 func (a VisualAsset) validate(v *validator.Validator, prefix string) {
-	v.Check(validVisualAssetPath(a.Path), fieldName(prefix, "path"), "must be a portable relative WebP path")
-	v.Check(conceptKeyPattern.MatchString(a.ConceptKey), fieldName(prefix, "concept_key"), "must be a pos:concept_slug key")
-	trimmedAlt := strings.TrimSpace(a.Alt)
-	v.Check(trimmedAlt != "" && trimmedAlt == a.Alt, fieldName(prefix, "alt"), "must be a trimmed non-empty description")
-	if trimmedAlt != "" && trimmedAlt == a.Alt {
-		v.Check(utf8.RuneCountInString(a.Alt) <= visualAssetAltMaxRunes, fieldName(prefix, "alt"), "must be at most 140 characters")
-	}
-	v.Check(styleVersionPattern.MatchString(a.StyleVersion), fieldName(prefix, "style_version"), "must be a lowercase style version")
-	if styleVersionPattern.MatchString(a.StyleVersion) && visualAssetPathPattern.MatchString(a.Path) {
-		v.Check(strings.HasPrefix(a.Path, "senses/"+a.StyleVersion+"/"), fieldName(prefix, "style_version"), "must match the style directory in path")
-	}
-}
-
-func validVisualAssetPath(path string) bool {
-	if path == "" || strings.HasPrefix(path, "/") || strings.Contains(path, "..") || strings.Contains(path, `\`) || strings.Contains(path, "://") {
-		return false
-	}
-	return visualAssetPathPattern.MatchString(path)
+	visualasset.ValidateFields(v, prefix, a.Path, a.ConceptKey, a.Alt, a.StyleVersion)
 }
 
 // SeedExample is a ready-to-study sentence pair stored with a sense.
