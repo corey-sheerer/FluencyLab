@@ -440,6 +440,35 @@ func (r *FirestoreRepository) UpsertResource(ctx context.Context, resource Resou
 	return nil
 }
 
+// CreatePersonalResource creates a new personal resource document, returning ErrConflict if it already exists.
+func (r *FirestoreRepository) CreatePersonalResource(ctx context.Context, res Resource) error {
+	if res.Visibility != VisibilityPersonal {
+		return fmt.Errorf("catalog.FirestoreRepository.CreatePersonalResource: personal resource must have personal visibility")
+	}
+	if !validCatalogDocID(res.ID) {
+		return fmt.Errorf("catalog.FirestoreRepository.CreatePersonalResource: invalid resource id")
+	}
+	path, err := resourceDocPath(res)
+	if err != nil {
+		return fmt.Errorf("catalog.FirestoreRepository.CreatePersonalResource: %w", err)
+	}
+	record, err := resourceToRecord(res)
+	if err != nil {
+		return fmt.Errorf("catalog.FirestoreRepository.CreatePersonalResource: %w", err)
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+
+	if _, err := r.client.Doc(path).Create(ctx, record); err != nil {
+		if status.Code(err) == codes.AlreadyExists {
+			return fmt.Errorf("catalog.FirestoreRepository.CreatePersonalResource: %w", ErrConflict)
+		}
+		return fmt.Errorf("catalog.FirestoreRepository.CreatePersonalResource: %w", err)
+	}
+	return nil
+}
+
 func resourceToRecord(resource Resource) (resourceRecord, error) {
 	body, err := bodyToValue(resource.Body)
 	if err != nil {

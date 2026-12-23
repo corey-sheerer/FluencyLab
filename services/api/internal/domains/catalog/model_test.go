@@ -244,6 +244,98 @@ func TestVocabularySubtopicsOmitempty(t *testing.T) {
 	}
 }
 
+func TestVocabularyEmptySeedExamplesAndDuplicateIDs(t *testing.T) {
+	t.Parallel()
+
+	t.Run("empty seed_examples is allowed", func(t *testing.T) {
+		t.Parallel()
+
+		sense := sampleSense()
+		sense.SeedExamples = []SeedExample{}
+		if err := sense.Validate(); err != nil {
+			t.Fatalf("sense.Validate() with empty seed_examples error = %v", err)
+		}
+
+		res := sampleResource()
+		var body VocabularyBody
+		if err := json.Unmarshal(res.Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		body.Items[0].Senses[0].SeedExamples = []SeedExample{}
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body = encoded
+		if err := res.Validate(); err != nil {
+			t.Fatalf("res.Validate() with empty seed_examples error = %v", err)
+		}
+	})
+
+	t.Run("seed_examples require trimmed non-empty target and english", func(t *testing.T) {
+		t.Parallel()
+
+		for _, tc := range []struct {
+			name    string
+			example SeedExample
+			field   string
+		}{
+			{name: "blank target", example: SeedExample{Target: "   ", English: "Hello"}, field: "seed_examples[0].target"},
+			{name: "untrimmed target", example: SeedExample{Target: " Hola ", English: "Hello"}, field: "seed_examples[0].target"},
+			{name: "blank english", example: SeedExample{Target: "Hola", English: "\t"}, field: "seed_examples[0].english"},
+			{name: "untrimmed english", example: SeedExample{Target: "Hola", English: " Hello "}, field: "seed_examples[0].english"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				sense := sampleSense()
+				sense.SeedExamples = []SeedExample{tc.example}
+				assertField(t, sense.Validate(), tc.field)
+			})
+		}
+	})
+
+	t.Run("duplicate lexeme_id across body.items rejected", func(t *testing.T) {
+		t.Parallel()
+
+		res := sampleResource()
+		var body VocabularyBody
+		if err := json.Unmarshal(res.Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		second := body.Items[0]
+		second.Term = "cortar"
+		second.Senses = []VocabularySense{sampleSense()}
+		second.Senses[0].SenseID = "SENSE-8888888888888888"
+		body.Items = append(body.Items, second)
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body = encoded
+		assertField(t, res.Validate(), "body.items[1].lexeme_id")
+	})
+
+	t.Run("duplicate sense_id across body.items rejected", func(t *testing.T) {
+		t.Parallel()
+
+		res := sampleResource()
+		var body VocabularyBody
+		if err := json.Unmarshal(res.Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		second := body.Items[0]
+		second.LexemeID = "LEX-9999999999999999"
+		second.Term = "cortar"
+		body.Items = append(body.Items, second)
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body = encoded
+		assertField(t, res.Validate(), "body.items[1].senses[0].sense_id")
+	})
+}
+
 func TestModuleMarshalJSON(t *testing.T) {
 	t.Parallel()
 

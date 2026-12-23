@@ -388,16 +388,26 @@ func (r Resource) Validate() error {
 func validateVocabulary(v *validator.Validator, body VocabularyBody) {
 	items := body.Items
 	v.Check(len(items) > 0, "body.items", "must include at least one item")
+	seenLexemes := make(map[string]struct{}, len(items))
 	knownSenses := make(map[string]struct{}, len(items))
 	for i, item := range items {
 		prefix := indexed("body.items", i)
-		v.Check(catalogIDPattern.MatchString(item.LexemeID), prefix+".lexeme_id", "must match PREFIX-XXXXXXXXXXXXXXXX")
+		lexemeValid := catalogIDPattern.MatchString(item.LexemeID)
+		v.Check(lexemeValid, prefix+".lexeme_id", "must match PREFIX-XXXXXXXXXXXXXXXX")
+		if lexemeValid {
+			_, duplicate := seenLexemes[item.LexemeID]
+			v.Check(!duplicate, prefix+".lexeme_id", "must be unique within body.items")
+			seenLexemes[item.LexemeID] = struct{}{}
+		}
 		v.Check(item.Term != "", prefix+".term", "must be provided")
 		v.Check(item.PartOfSpeech.Valid(), prefix+".part_of_speech", "must be noun, verb, adjective, adverb, or other")
 		v.Check(len(item.Senses) > 0, prefix+".senses", "must include at least one sense")
 		for j, sense := range item.Senses {
-			sense.validate(v, indexed(prefix+".senses", j))
+			sensePrefix := indexed(prefix+".senses", j)
+			sense.validate(v, sensePrefix)
 			if catalogIDPattern.MatchString(sense.SenseID) {
+				_, duplicate := knownSenses[sense.SenseID]
+				v.Check(!duplicate, sensePrefix+".sense_id", "must be unique within body.items")
 				knownSenses[sense.SenseID] = struct{}{}
 			}
 		}
@@ -452,11 +462,12 @@ func (s VocabularySense) validate(v *validator.Validator, prefix string) {
 	if s.VisualAsset != nil {
 		s.VisualAsset.validate(v, fieldName(prefix, "visual_asset"))
 	}
-	v.Check(len(s.SeedExamples) > 0, fieldName(prefix, "seed_examples"), "must include at least one example")
 	for k, example := range s.SeedExamples {
 		examplePrefix := indexed(fieldName(prefix, "seed_examples"), k)
-		v.Check(example.Target != "", examplePrefix+".target", "must be provided")
-		v.Check(example.English != "", examplePrefix+".english", "must be provided")
+		trimmedTarget := strings.TrimSpace(example.Target)
+		v.Check(trimmedTarget != "" && trimmedTarget == example.Target, examplePrefix+".target", "must be a trimmed non-empty sentence")
+		trimmedEnglish := strings.TrimSpace(example.English)
+		v.Check(trimmedEnglish != "" && trimmedEnglish == example.English, examplePrefix+".english", "must be a trimmed non-empty sentence")
 	}
 }
 

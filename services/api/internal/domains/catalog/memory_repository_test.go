@@ -450,6 +450,82 @@ func TestMemoryRepositoryCreatePersonalModule(t *testing.T) {
 	}
 }
 
+func TestMemoryRepositoryCreatePersonalResource(t *testing.T) {
+	t.Parallel()
+
+	repo := NewMemoryRepository()
+	ctx := t.Context()
+	user1 := "user-1"
+	now := time.Date(2026, 12, 22, 16, 0, 0, 0, time.UTC)
+	level := CEFRLevel("A2")
+
+	res := personalResourceFor(user1, "VOCAB-1111111111111111", "es", now)
+	res.Title = "Original Resource"
+	res.CEFRLevel = &level
+
+	if err := repo.CreatePersonalResource(ctx, res); err != nil {
+		t.Fatalf("CreatePersonalResource() error = %v", err)
+	}
+
+	// Mutating caller input after write must not mutate stored state
+	res.Body[0] = 'X'
+	*res.OwnerUserID = "tampered"
+	*res.CEFRLevel = "C2"
+
+	got, err := repo.GetPersonalResource(ctx, user1, res.ID)
+	if err != nil {
+		t.Fatalf("GetPersonalResource() error = %v", err)
+	}
+	if got.Title != "Original Resource" || *got.OwnerUserID != user1 || *got.CEFRLevel != CEFRLevel("A2") || got.Body[0] != '{' {
+		t.Fatalf("clone isolation on write failed: %#v", got)
+	}
+
+	// Mutating returned value must not mutate stored state
+	got.Body[0] = 'Y'
+	*got.CEFRLevel = "B2"
+	again, err := repo.GetPersonalResource(ctx, user1, res.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Body[0] != '{' || *again.CEFRLevel != CEFRLevel("A2") {
+		t.Fatalf("clone isolation on read failed: %#v", again)
+	}
+
+	// Duplicate ID returns ErrConflict and preserves original resource
+	dup := personalResourceFor(user1, res.ID, "es", now)
+	dup.Title = "Overwrite Attempt"
+	if err := repo.CreatePersonalResource(ctx, dup); !errors.Is(err, ErrConflict) {
+		t.Fatalf("duplicate CreatePersonalResource err = %v, want ErrConflict", err)
+	}
+	stored, err := repo.GetPersonalResource(ctx, user1, res.ID)
+	if err != nil || stored.Title != "Original Resource" {
+		t.Fatalf("existing resource mutated on conflict: (%#v, %v)", stored.Title, err)
+	}
+
+	// Preconditions: visibility, owner, invalid id, canceled ctx
+	global := sampleResource()
+	if err := repo.CreatePersonalResource(ctx, global); err == nil {
+		t.Fatal("expected error for global visibility")
+	}
+	noOwner := personalResourceFor(user1, "VOCAB-2222222222222222", "es", now)
+	noOwner.OwnerUserID = nil
+	if err := repo.CreatePersonalResource(ctx, noOwner); err == nil {
+		t.Fatal("expected error for nil owner")
+	}
+	for _, badID := range []string{"", ".", "..", "a/b"} {
+		bad := personalResourceFor(user1, badID, "es", now)
+		if err := repo.CreatePersonalResource(ctx, bad); err == nil {
+			t.Fatalf("expected error for bad id %q", badID)
+		}
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	fresh := personalResourceFor(user1, "VOCAB-3333333333333333", "es", now)
+	if err := repo.CreatePersonalResource(canceled, fresh); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled ctx err = %v, want context.Canceled", err)
+	}
+}
+
 func TestMemoryRepositoryUpdatePersonalModuleConcurrency(t *testing.T) {
 	t.Parallel()
 

@@ -1,7 +1,9 @@
 package catalog
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/auth"
@@ -10,7 +12,10 @@ import (
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/validator"
 )
 
-const maxModuleWriteBytes int64 = 64 << 10
+const (
+	maxModuleWriteBytes   int64 = 64 << 10
+	maxResourceWriteBytes int64 = 512 << 10
+)
 
 // Handler serves catalog read and write endpoints.
 type Handler struct {
@@ -29,6 +34,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/modules/{module_id}", h.GetModule)
 	mux.HandleFunc("PATCH /v1/modules/{module_id}", h.UpdateModule)
 	mux.HandleFunc("GET /v1/resources", h.ListResources)
+	mux.HandleFunc("POST /v1/resources", h.CreateResource)
 	mux.HandleFunc("GET /v1/resources/{resource_id}", h.GetResource)
 }
 
@@ -121,6 +127,27 @@ func (h *Handler) GetResource(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, http.StatusOK, resource)
 }
 
+// CreateResource handles POST /v1/resources.
+func (h *Handler) CreateResource(w http.ResponseWriter, r *http.Request) {
+	callerID := callerUserIDFromRequest(r)
+	if callerID == "" {
+		httperr.Unauthorized(w, "unauthorized", "authentication required")
+		return
+	}
+	var rawPayload json.RawMessage
+	if err := jsonutil.ReadJSONLimit(w, r, &rawPayload, maxResourceWriteBytes); err != nil {
+		writeDecodeError(w, r, err)
+		return
+	}
+	created, err := h.service.CreatePersonalResource(r.Context(), callerID, rawPayload)
+	if err != nil {
+		writeServiceError(w, r, err, "")
+		return
+	}
+	w.Header().Set("Location", "/v1/resources/"+created.ID)
+	writeJSON(w, r, http.StatusCreated, created)
+}
+
 func callerUserIDFromRequest(r *http.Request) string {
 	principal, ok := auth.PrincipalFromContext(r.Context())
 	if !ok {
@@ -190,7 +217,11 @@ func knownQueryKeys(w http.ResponseWriter, r *http.Request, allowed map[string]s
 func writeDecodeError(w http.ResponseWriter, r *http.Request, err error) {
 	var tooLarge *jsonutil.BodyTooLargeError
 	if errors.As(err, &tooLarge) {
-		httperr.PayloadTooLarge(w, "request body must not be larger than 64 KiB")
+		detail := fmt.Sprintf("request body must not be larger than %d bytes", tooLarge.Limit)
+		if tooLarge.Limit > 0 && tooLarge.Limit%1024 == 0 {
+			detail = fmt.Sprintf("request body must not be larger than %d KiB", tooLarge.Limit>>10)
+		}
+		httperr.PayloadTooLarge(w, detail)
 		return
 	}
 	var malformed *jsonutil.MalformedRequestError
@@ -212,6 +243,11 @@ func writeServiceError(w http.ResponseWriter, r *http.Request, err error, notFou
 	}
 	if errors.Is(err, ErrRecordNotFound) {
 		httperr.NotFound(w, notFoundDetail)
+		return
+	}
+	var decodeErr *DecodeError
+	if errors.As(err, &decodeErr) {
+		httperr.BadRequest(w, decodeErr.Message)
 		return
 	}
 	var validation *ValidationError

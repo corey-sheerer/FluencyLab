@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { CreateLibrarySlot } from "@/app/CreateLibrarySlot";
 import { CreateModuleSlot } from "@/app/CreateModuleSlot";
 import { CREATE_RESOURCE_OPTIONS } from "@/app/createResourceOptions";
+import { CreateVocabularySlot } from "@/app/CreateVocabularySlot";
 import { HomeMyLibrarySlot } from "@/app/HomeMyLibrarySlot";
 import { ManageModuleScreen } from "@/app/ManageModuleRoute";
 import { ModuleRouteView } from "@/app/ModuleRouteView";
@@ -375,9 +376,26 @@ export function CreateResourcesRoute() {
         onClearModuleContext={() => {
           void navigate({ to: "/create/resources", search: {}, replace: true });
         }}
+        renderAvailableOption={({ option, moduleContext, className, children }) =>
+          option.resourceType === "vocabulary" ? (
+            <Link
+              to="/create/resources/vocabulary"
+              search={moduleContext ? { module: moduleContext.id } : {}}
+              className={className}
+            >
+              {children}
+            </Link>
+          ) : null
+        }
       />
     </div>
   );
+}
+
+export function CreateVocabularyRoute() {
+  const rawSearch = useSearch({ strict: false });
+  const moduleId = parseModuleId(readStringSearch(rawSearch, "module"));
+  return <CreateVocabularySlot key={moduleId ?? "standalone"} moduleId={moduleId} />;
 }
 
 interface ModuleNotFoundFallbackProps {
@@ -467,6 +485,9 @@ function headerFor(
   }
   if (pathname === "/create/resources") {
     return "New resource";
+  }
+  if (pathname === "/create/resources/vocabulary") {
+    return "New vocabulary";
   }
   if (pathname === "/create") {
     return "Create";

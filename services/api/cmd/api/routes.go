@@ -25,6 +25,7 @@ func (app *application) routes() http.Handler {
 	mux.Handle("PATCH /v1/modules/{module_id}", requireAuth(http.HandlerFunc(app.catalog.UpdateModule)))
 	mux.Handle("GET /v1/me", requireAuth(http.HandlerFunc(app.usersHandler.GetMe)))
 	mux.Handle("GET /v1/resources", requireAuth(http.HandlerFunc(app.catalog.ListResources)))
+	mux.Handle("POST /v1/resources", requireAuth(http.HandlerFunc(app.catalog.CreateResource)))
 	mux.Handle("GET /v1/resources/{resource_id}", requireAuth(http.HandlerFunc(app.catalog.GetResource)))
 
 	speechLimiter := middleware.RateLimitByKey(speechRatePerMinute, time.Minute, authUserKey)

@@ -3,10 +3,12 @@ package catalog
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -523,6 +525,9 @@ func TestCreateModuleHandler(t *testing.T) {
 		oversized := `{"title":"A","description":"` + strings.Repeat("a", int(maxModuleWriteBytes)+128) + `"}`
 		resp := serveJSONAs(mux, http.MethodPost, "/v1/modules", "user-1", oversized)
 		assertProblem(t, resp, http.StatusRequestEntityTooLarge, "payload_too_large")
+		if !strings.Contains(resp.Body.String(), "64 KiB") {
+			t.Fatalf("expected 64 KiB in 413 detail, got %s", resp.Body.String())
+		}
 	})
 
 	t.Run("validation failures return 422 with field error map", func(t *testing.T) {
@@ -580,6 +585,354 @@ func TestCreateModuleHandler(t *testing.T) {
 		resp := serveJSONAs(mux, http.MethodPost, "/v1/modules", "user-1", `{"title":"New","description":"Desc"}`)
 		assertProblem(t, resp, http.StatusInternalServerError, "internal_error")
 		if strings.Contains(resp.Body.String(), "already exists") {
+			t.Fatalf("500 response leaked internal error: %s", resp.Body.String())
+		}
+	})
+}
+
+func TestCreateResourceHandler(t *testing.T) {
+	t.Parallel()
+
+	fixedNow := time.Date(2026, 12, 22, 18, 0, 0, 0, time.UTC)
+	newHandler := func(t *testing.T) (http.Handler, *MemoryRepository) {
+		t.Helper()
+		repo := NewMemoryRepository()
+		var seq atomic.Uint64
+		svc := NewService(
+			repo,
+			WithClock(func() time.Time { return fixedNow }),
+			WithResourceIDGenerator(func(prefix string) (string, error) {
+				n := seq.Add(1)
+				return fmt.Sprintf("%s-%016X", prefix, n), nil
+			}),
+		)
+		mux := http.NewServeMux()
+		NewHandler(svc).Register(mux)
+		return mux, repo
+	}
+
+	t.Run("201 minimal payload applies defaults and serializes empty seed_examples array", func(t *testing.T) {
+		t.Parallel()
+		mux, repo := newHandler(t)
+		payload := `{
+			"resource_type": "vocabulary",
+			"title": "  Oaxaca   Market  ",
+			"body": {
+				"items": [{
+					"term": "  el puesto  ",
+					"part_of_speech": "noun",
+					"senses": [{
+						"translation": "  stall  ",
+						"definition": "  A small market booth.  "
+					}]
+				}]
+			}
+		}`
+		resp := serveJSONAs(mux, http.MethodPost, "/v1/resources", "user-1", payload)
+		if resp.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201, body = %s", resp.Code, resp.Body.String())
+		}
+		if got := resp.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
+			t.Fatalf("Content-Type = %q", got)
+		}
+		if got := resp.Header().Get("Location"); got != "/v1/resources/VOCAB-0000000000000001" {
+			t.Fatalf("Location = %q", got)
+		}
+		if !strings.Contains(resp.Body.String(), `"seed_examples":[]`) {
+			t.Fatalf("expected non-null empty seed_examples array in response: %s", resp.Body.String())
+		}
+
+		var created Resource
+		if err := json.Unmarshal(resp.Body.Bytes(), &created); err != nil {
+			t.Fatal(err)
+		}
+		if created.SchemaVersion != SchemaVersionV1 ||
+			created.ID != "VOCAB-0000000000000001" ||
+			created.ResourceType != ResourceTypeVocabulary ||
+			created.Visibility != VisibilityPersonal ||
+			created.OwnerUserID == nil || *created.OwnerUserID != "user-1" ||
+			created.CurationStatus != CurationPrivate ||
+			created.Language != "es" ||
+			created.CEFRLevel != nil ||
+			created.VisualIcon != IconSlug("lucide:library") ||
+			created.Title != "Oaxaca   Market" ||
+			!created.UpdatedAt.Equal(fixedNow) {
+			t.Fatalf("created resource = %#v", created)
+		}
+
+		var body VocabularyBody
+		if err := json.Unmarshal(created.Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		if len(body.Items) != 1 || body.Items[0].LexemeID != "LEX-0000000000000002" || body.Items[0].Term != "el puesto" {
+			t.Fatalf("body.Items = %#v", body.Items)
+		}
+		if len(body.Items[0].Senses) != 1 {
+			t.Fatalf("senses len = %d, want 1", len(body.Items[0].Senses))
+		}
+		sense := body.Items[0].Senses[0]
+		if sense.SenseID != "SENSE-0000000000000003" ||
+			sense.ContextTag != "general" ||
+			sense.Frequency != FrequencyStandard ||
+			sense.VisualIcon != IconSlug("lucide:book-open") ||
+			sense.SeedExamples == nil ||
+			len(sense.SeedExamples) != 0 {
+			t.Fatalf("sense defaults = %#v", sense)
+		}
+
+		persisted, err := repo.GetPersonalResource(t.Context(), "user-1", created.ID)
+		if err != nil {
+			t.Fatalf("GetPersonalResource() error = %v", err)
+		}
+		if persisted.ID != created.ID {
+			t.Fatalf("persisted.ID = %q, want %q", persisted.ID, created.ID)
+		}
+	})
+
+	t.Run("201 full payload with explicit IDs, cefr_level, subtopics, seed_examples", func(t *testing.T) {
+		t.Parallel()
+		mux, repo := newHandler(t)
+		payload := `{
+			"resource_type": "vocabulary",
+			"title": "Kitchen Verbs",
+			"language": "es-419",
+			"cefr_level": "B1",
+			"visual_icon": "tabler:chef-hat",
+			"body": {
+				"items": [{
+					"lexeme_id": "LEX-AABBCCDDEEFF0011",
+					"term": "picar",
+					"part_of_speech": "verb",
+					"senses": [{
+						"sense_id": "SENSE-AABBCCDDEEFF0022",
+						"context_tag": "food_prep",
+						"translation": "to chop",
+						"definition": "To cut food into small pieces.",
+						"frequency": "common",
+						"visual_icon": "fluent-emoji-flat:kitchen-knife",
+						"seed_examples": [{
+							"target": "Pica la cebolla.",
+							"english": "Chop the onion."
+						}]
+					}]
+				}],
+				"subtopics": [{
+					"subtopic_id": "SUB-AABBCCDDEEFF0033",
+					"title": "Preparation",
+					"sense_ids": ["SENSE-AABBCCDDEEFF0022"]
+				}]
+			}
+		}`
+		resp := serveJSONAs(mux, http.MethodPost, "/v1/resources", "user-1", payload)
+		if resp.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201, body = %s", resp.Code, resp.Body.String())
+		}
+		if got := resp.Header().Get("Location"); got != "/v1/resources/VOCAB-0000000000000001" {
+			t.Fatalf("Location = %q", got)
+		}
+		var created Resource
+		if err := json.Unmarshal(resp.Body.Bytes(), &created); err != nil {
+			t.Fatal(err)
+		}
+		if created.Language != "es-419" ||
+			created.CEFRLevel == nil || *created.CEFRLevel != CEFRLevel("B1") ||
+			created.VisualIcon != IconSlug("tabler:chef-hat") {
+			t.Fatalf("created envelope = %#v", created)
+		}
+		var body VocabularyBody
+		if err := json.Unmarshal(created.Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Items[0].LexemeID != "LEX-AABBCCDDEEFF0011" ||
+			body.Items[0].Senses[0].SenseID != "SENSE-AABBCCDDEEFF0022" ||
+			len(body.Items[0].Senses[0].SeedExamples) != 1 ||
+			len(body.Subtopics) != 1 ||
+			body.Subtopics[0].SubtopicID != "SUB-AABBCCDDEEFF0033" {
+			t.Fatalf("body = %#v", body)
+		}
+		if _, err := repo.GetPersonalResource(t.Context(), "user-1", created.ID); err != nil {
+			t.Fatalf("GetPersonalResource() error = %v", err)
+		}
+	})
+
+	t.Run("401 unauthenticated returns WWW-Authenticate", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		resp := serveJSON(mux, http.MethodPost, "/v1/resources", `{"resource_type":"vocabulary","title":"Test","body":{"items":[]}}`)
+		assertProblem(t, resp, http.StatusUnauthorized, "unauthorized")
+		if resp.Header().Get("WWW-Authenticate") == "" {
+			t.Fatal("missing WWW-Authenticate header")
+		}
+	})
+
+	t.Run("400 bad request cases", func(t *testing.T) {
+		t.Parallel()
+		tests := []struct {
+			name string
+			body string
+		}{
+			{name: "malformed json", body: `{"resource_type":`},
+			{name: "empty body", body: ``},
+			{name: "trailing json", body: `{"resource_type":"vocabulary","title":"A","body":{"items":[]}}{}`},
+			{name: "unknown field", body: `{"resource_type":"vocabulary","title":"A","extra":true,"body":{"items":[]}}`},
+			{name: "spoofed visibility", body: `{"resource_type":"vocabulary","title":"A","visibility":"global","body":{"items":[]}}`},
+			{name: "spoofed owner_user_id", body: `{"resource_type":"vocabulary","title":"A","owner_user_id":"user-2","body":{"items":[]}}`},
+			{name: "spoofed schema_version", body: `{"resource_type":"vocabulary","title":"A","schema_version":"1.0","body":{"items":[]}}`},
+			{name: "spoofed id", body: `{"resource_type":"vocabulary","title":"A","id":"VOCAB-1111111111111111","body":{"items":[]}}`},
+			{name: "spoofed visual_asset on sense", body: `{"resource_type":"vocabulary","title":"A","body":{"items":[{"term":"hola","part_of_speech":"other","senses":[{"translation":"hi","definition":"greeting","visual_asset":{"image_url":"https://example.com/a.png"}}]}]}}`},
+			{name: "non-object json null", body: `null`},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+				mux, _ := newHandler(t)
+				resp := serveJSONAs(mux, http.MethodPost, "/v1/resources", "user-1", tt.body)
+				assertProblem(t, resp, http.StatusBadRequest, "bad_request")
+			})
+		}
+	})
+
+	t.Run("413 body over 512 KiB reports 512 KiB", func(t *testing.T) {
+		t.Parallel()
+		mux, _ := newHandler(t)
+		oversized := `{"resource_type":"vocabulary","title":"Big","body":{"items":[{"term":"` + strings.Repeat("a", int(maxResourceWriteBytes)+128) + `","part_of_speech":"noun","senses":[{"translation":"x","definition":"y"}]}]}}`
+		resp := serveJSONAs(mux, http.MethodPost, "/v1/resources", "user-1", oversized)
+		assertProblem(t, resp, http.StatusRequestEntityTooLarge, "payload_too_large")
+		var problem struct {
+			Detail string `json:"detail"`
+		}
+		if err := json.Unmarshal(resp.Body.Bytes(), &problem); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(problem.Detail, "512 KiB") {
+			t.Fatalf("detail = %q, want substring 512 KiB", problem.Detail)
+		}
+	})
+
+	t.Run("422 validation errors", func(t *testing.T) {
+		t.Parallel()
+		tests := []struct {
+			name     string
+			body     string
+			wantKeys []string
+		}{
+			{
+				name:     "missing resource_type",
+				body:     `{"title":"Cooking","body":{"items":[]}}`,
+				wantKeys: []string{"resource_type"},
+			},
+			{
+				name:     "unsupported resource_type",
+				body:     `{"resource_type":"song","title":"Canción","body":{"lines":[]}}`,
+				wantKeys: []string{"resource_type"},
+			},
+			{
+				name:     "missing required fields",
+				body:     `{"resource_type":"vocabulary","title":"   ","body":{"items":[{"term":"  ","part_of_speech":"invalid","senses":[{"translation":"","definition":""}]}]}}`,
+				wantKeys: []string{"title", "body.items[0].term", "body.items[0].part_of_speech", "body.items[0].senses[0].translation", "body.items[0].senses[0].definition"},
+			},
+			{
+				name: "duplicate IDs",
+				body: `{
+					"resource_type": "vocabulary",
+					"title": "Dups",
+					"body": {
+						"items": [
+							{
+								"lexeme_id": "LEX-1111111111111111",
+								"term": "uno",
+								"part_of_speech": "noun",
+								"senses": [
+									{"sense_id": "SENSE-1111111111111111", "translation": "one", "definition": "number 1"},
+									{"sense_id": "SENSE-1111111111111111", "translation": "first", "definition": "first item"}
+								]
+							},
+							{
+								"lexeme_id": "LEX-1111111111111111",
+								"term": "dos",
+								"part_of_speech": "noun",
+								"senses": [
+									{"sense_id": "SENSE-2222222222222222", "translation": "two", "definition": "number 2"}
+								]
+							}
+						],
+						"subtopics": [
+							{"subtopic_id": "SUB-1111111111111111", "title": "A", "sense_ids": ["SENSE-1111111111111111"]},
+							{"subtopic_id": "SUB-1111111111111111", "title": "B", "sense_ids": ["SENSE-2222222222222222"]}
+						]
+					}
+				}`,
+				wantKeys: []string{"body.items[0].senses[1].sense_id", "body.items[1].lexeme_id", "body.subtopics[1].subtopic_id"},
+			},
+			{
+				name: "dangling subtopic sense_ids",
+				body: `{
+					"resource_type": "vocabulary",
+					"title": "Dangling",
+					"body": {
+						"items": [{
+							"term": "uno",
+							"part_of_speech": "noun",
+							"senses": [{"translation": "one", "definition": "number 1"}]
+						}],
+						"subtopics": [{
+							"title": "Group",
+							"sense_ids": ["SENSE-9999999999999999"]
+						}]
+					}
+				}`,
+				wantKeys: []string{"body.subtopics[0].sense_ids[0]"},
+			},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+				mux, _ := newHandler(t)
+				resp := serveJSONAs(mux, http.MethodPost, "/v1/resources", "user-1", tt.body)
+				assertProblem(t, resp, http.StatusUnprocessableEntity, "validation_error")
+
+				var problem struct {
+					Errors map[string]string `json:"errors"`
+				}
+				if err := json.Unmarshal(resp.Body.Bytes(), &problem); err != nil {
+					t.Fatal(err)
+				}
+				for _, key := range tt.wantKeys {
+					if problem.Errors[key] == "" {
+						t.Fatalf("missing validation error for %q in %#v", key, problem.Errors)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("500 on ErrConflict does not leak internal details", func(t *testing.T) {
+		t.Parallel()
+		repo := NewMemoryRepository()
+		if err := repo.UpsertResource(t.Context(), personalResourceFor("user-1", "VOCAB-1111111111111111", "es", fixedNow)); err != nil {
+			t.Fatal(err)
+		}
+		svc := NewService(
+			repo,
+			WithClock(func() time.Time { return fixedNow }),
+			WithResourceIDGenerator(func(prefix string) (string, error) {
+				return prefix + "-1111111111111111", nil
+			}),
+		)
+		mux := http.NewServeMux()
+		NewHandler(svc).Register(mux)
+
+		payload := `{"resource_type":"vocabulary","title":"Conflict","body":{"items":[{"term":"olla","part_of_speech":"noun","senses":[{"translation":"pot","definition":"A cooking pot."}]}]}}`
+		resp := serveJSONAs(mux, http.MethodPost, "/v1/resources", "user-1", payload)
+		assertProblem(t, resp, http.StatusInternalServerError, "internal_error")
+
+		var problem struct {
+			Detail string `json:"detail"`
+		}
+		if err := json.Unmarshal(resp.Body.Bytes(), &problem); err != nil {
+			t.Fatal(err)
+		}
+		if problem.Detail != "The server encountered an unexpected error." || strings.Contains(resp.Body.String(), "already exists") {
 			t.Fatalf("500 response leaked internal error: %s", resp.Body.String())
 		}
 	})

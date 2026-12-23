@@ -72,6 +72,78 @@ export const updateModuleRequestSchema = z
 export type CreateModuleInput = z.infer<typeof createModuleRequestSchema>;
 export type UpdateModuleInput = z.infer<typeof updateModuleRequestSchema>;
 
+const lexemeIdSchema = z.string().regex(/^LEX-[0-9A-F]{16}$/);
+const senseIdSchema = z.string().regex(/^SENSE-[0-9A-F]{16}$/);
+const subtopicIdSchema = z.string().regex(/^SUB-[0-9A-F]{16}$/);
+const contextTagSchema = z.string().regex(/^[a-z]+(?:_[a-z]+)*$/);
+const partOfSpeechSchema = z.enum(["noun", "verb", "adjective", "adverb", "other"]);
+const frequencySchema = z.enum(["common", "standard", "rare"]);
+
+const createSeedExampleSchema = z
+  .object({
+    target: z.string().trim().min(1),
+    english: z.string().trim().min(1),
+  })
+  .strict() satisfies z.ZodType<components["schemas"]["SeedExample"]>;
+
+export const createVocabularySenseSchema = z
+  .object({
+    sense_id: senseIdSchema.nullable().optional(),
+    context_tag: contextTagSchema.nullable().default("general"),
+    translation: z.string().trim().min(1),
+    definition: z.string().trim().min(1),
+    frequency: frequencySchema.nullable().default("standard"),
+    visual_icon: moduleVisualIconSchema.nullable().default("lucide:book-open"),
+    seed_examples: z
+      .array(createSeedExampleSchema)
+      .nullable()
+      .default(() => []),
+  })
+  .strict() satisfies z.ZodType<components["schemas"]["CreateVocabularySense"]>;
+
+export const createVocabularyItemSchema = z
+  .object({
+    lexeme_id: lexemeIdSchema.nullable().optional(),
+    term: z.string().trim().min(1),
+    part_of_speech: partOfSpeechSchema,
+    senses: z.array(createVocabularySenseSchema).min(1),
+  })
+  .strict() satisfies z.ZodType<components["schemas"]["CreateVocabularyItem"]>;
+
+export const createVocabularySubtopicSchema = z
+  .object({
+    subtopic_id: subtopicIdSchema.nullable().optional(),
+    title: z.string().trim().min(1),
+    sense_ids: z
+      .array(senseIdSchema)
+      .min(1)
+      .refine((ids) => new Set(ids).size === ids.length, {
+        error: "Subtopic sense_ids must be unique.",
+      }),
+  })
+  .strict() satisfies z.ZodType<components["schemas"]["CreateVocabularySubtopic"]>;
+
+export const createVocabularyBodySchema = z
+  .object({
+    items: z.array(createVocabularyItemSchema).min(1),
+    subtopics: z.array(createVocabularySubtopicSchema).optional(),
+  })
+  .strict() satisfies z.ZodType<components["schemas"]["CreateVocabularyBody"]>;
+
+export const createVocabularyResourceRequestSchema = z
+  .object({
+    resource_type: z.literal("vocabulary"),
+    title: z.string().trim().min(1).max(120),
+    language: moduleLanguageSchema.default("es"),
+    cefr_level: cefrLevelSchema.nullable().default(null),
+    visual_icon: moduleVisualIconSchema.default("lucide:library"),
+    body: createVocabularyBodySchema,
+  })
+  .strict() satisfies z.ZodType<components["schemas"]["CreateVocabularyResourceRequest"]>;
+
+export type CreateVocabularyResourcePayload = components["schemas"]["CreateVocabularyResourceRequest"];
+export type CreateVocabularyResourceInput = z.input<typeof createVocabularyResourceRequestSchema>;
+
 const seedExampleSchema = z.object({
   target: z.string(),
   english: z.string(),

@@ -545,8 +545,13 @@ describe("Create routes integration", () => {
       ).toBeInTheDocument();
 
       const group = screen.getByRole("group", { name: "Learning Resource types" });
-      expect(within(group).getAllByRole("button")).toHaveLength(6);
-      for (const label of ["Vocabulary", "Song", "Recipe", "Story", "Lesson", "Exercise Set"]) {
+      expect(within(group).getAllByRole("link")).toHaveLength(1);
+      expect(within(group).getAllByRole("button")).toHaveLength(5);
+      expect(within(group).getByRole("link", { name: /^Vocabulary/i })).toHaveAttribute(
+        "href",
+        "/create/resources/vocabulary",
+      );
+      for (const label of ["Song", "Recipe", "Story", "Lesson", "Exercise Set"]) {
         expect(
           within(group).getByRole("button", { name: new RegExp(`^${label}`, "i") }),
         ).toBeInTheDocument();
@@ -555,6 +560,22 @@ describe("Create routes integration", () => {
       expect(
         screen.getByRole("heading", { level: 4, name: "Study tools unlocked" }),
       ).toBeInTheDocument();
+    });
+
+    it("preserves ?module=<id> on the Vocabulary link when module context is present", async () => {
+      server.use(
+        http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([COOKING_MODULE])),
+      );
+
+      renderCreateApp(`/create/resources?module=${COOKING_MODULE.id}`, null, (client) => {
+        client.setQueryData(catalogQueryKeys.globalModules, [COOKING_MODULE]);
+      });
+
+      const group = await screen.findByRole("group", { name: "Learning Resource types" });
+      expect(within(group).getByRole("link", { name: /^Vocabulary/i })).toHaveAttribute(
+        "href",
+        `/create/resources/vocabulary?module=${COOKING_MODULE.id}`,
+      );
     });
 
     it("uses global module cache hit with 0 detail GETs and shows Back to Cooking & Kitchen link", async () => {

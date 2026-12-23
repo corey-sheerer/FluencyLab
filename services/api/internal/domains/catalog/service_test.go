@@ -213,8 +213,9 @@ func (m mismatchedOwnerRepo) ListPersonalResources(context.Context, string, Reso
 func (m mismatchedOwnerRepo) GetPersonalResource(context.Context, string, string) (Resource, error) {
 	return m.res, nil
 }
-func (m mismatchedOwnerRepo) UpsertResource(context.Context, Resource) error { return nil }
-func (m mismatchedOwnerRepo) DeleteResource(context.Context, string) error   { return nil }
+func (m mismatchedOwnerRepo) CreatePersonalResource(context.Context, Resource) error { return nil }
+func (m mismatchedOwnerRepo) UpsertResource(context.Context, Resource) error         { return nil }
+func (m mismatchedOwnerRepo) DeleteResource(context.Context, string) error           { return nil }
 func (m mismatchedOwnerRepo) ListResourcesByOwner(context.Context, string, ResourceOwnerFilter) ([]Resource, error) {
 	return nil, nil
 }

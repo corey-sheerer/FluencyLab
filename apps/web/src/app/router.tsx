@@ -6,6 +6,7 @@ import {
   CreateHubRoute,
   CreateModuleRoute,
   CreateResourcesRoute,
+  CreateVocabularyRoute,
   HomeRoute,
   LoginRoute,
   ManageModuleRoute,
@@ -105,6 +106,19 @@ const createResourcesRoute = createRoute({
   component: CreateResourcesRoute,
 });
 
+const createVocabularyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/create/resources/vocabulary",
+  validateSearch: parseCreateResourcesSearch,
+  beforeLoad: ({ location }) => {
+    const params = new URLSearchParams(location.searchStr);
+    if (params.has("module") && !parseModuleId(params.get("module"))) {
+      throw redirect({ to: "/create/resources/vocabulary", search: {}, replace: true });
+    }
+  },
+  component: CreateVocabularyRoute,
+});
+
 const servicesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/services",
@@ -128,6 +142,7 @@ const routeTree = rootRoute.addChildren([
   createModuleRoute,
   manageModuleRoute,
   createResourcesRoute,
+  createVocabularyRoute,
   servicesRoute,
   loginRoute,
 ]);
