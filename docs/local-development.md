@@ -61,7 +61,7 @@ PORT=8000
 
 `services/api` refuses to start if `FIREBASE_AUTH_EMULATOR_HOST` is set outside `APP_ENV=local`. The seeder refuses to run when `FIRESTORE_EMULATOR_HOST` is empty, so it cannot write to cloud Firestore.
 
-It upserts `services/api/fixtures/sample_cooking/res_cooking_vocab_01.json` into the `resources` collection. That document is the global cooking vocabulary resource `VOCAB-8DFE31A04C92B7E1`. If `services/api/fixtures/sample_cooking/mod_spanish_cooking.json` is present, the seeder upserts that module too. A missing module file is skipped.
+It upserts `services/api/fixtures/sample_cooking/res_cooking_vocab_01.json` into the `resources` collection. That document is the global cooking vocabulary resource `VOCAB-8DFE31A04C92B7E1`. If `services/api/fixtures/sample_cooking/mod_spanish_cooking.json` is present, `cmd/seed` upserts that module too. If `agents/assets/manifest.json` is present, it also seeds the Firestore emulator's `media_assets` collection from that manifest. Missing module or manifest files are skipped cleanly.
 
 Run `make seed-local` again any time you restart the emulator.
 
