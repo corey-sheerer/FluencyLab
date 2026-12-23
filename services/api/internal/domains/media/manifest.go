@@ -46,13 +46,22 @@ func DecodeManifest(r io.Reader) ([]ManifestEntry, error) {
 		return nil, &ValidationError{Fields: v.Errors}
 	}
 
+	validateManifestEntries(v, m.Assets)
+
+	if !v.Valid() {
+		return nil, &ValidationError{Fields: v.Errors}
+	}
+	return m.Assets, nil
+}
+
+func validateManifestEntries(v *validator.Validator, entries []ManifestEntry) {
 	type manifestKey struct {
 		styleVersion string
 		conceptKey   string
 	}
-	seen := make(map[manifestKey]struct{}, len(m.Assets))
+	seen := make(map[manifestKey]struct{}, len(entries))
 
-	for i, entry := range m.Assets {
+	for i, entry := range entries {
 		prefix := fmt.Sprintf("assets[%d]", i)
 		validateManifestEntry(v, prefix, entry)
 
@@ -68,11 +77,6 @@ func DecodeManifest(r io.Reader) ([]ManifestEntry, error) {
 			}
 		}
 	}
-
-	if !v.Valid() {
-		return nil, &ValidationError{Fields: v.Errors}
-	}
-	return m.Assets, nil
 }
 
 func validateManifestEntry(v *validator.Validator, prefix string, entry ManifestEntry) {
