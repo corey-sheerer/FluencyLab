@@ -2,19 +2,16 @@ import { useId, useMemo, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { isPermissiveIconName, type PermissiveIconName } from "@/components/ui/icon-allowlist";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { DEFAULT_RESOURCE_ICON } from "@/domains/catalog/catalogIcons";
+import { VocabularyCoverIconField } from "@/domains/catalog/components/VocabularyCoverIconField";
 import { VocabularyJsonPreview } from "@/domains/catalog/components/VocabularyJsonPreview";
-import {
-  VocabularyJsonToolbar,
-  type VocabularyToolbarFeedback,
-} from "@/domains/catalog/components/VocabularyJsonToolbar";
+import { VocabularyJsonToolbar, type VocabularyToolbarFeedback } from "@/domains/catalog/components/VocabularyJsonToolbar";
+import { VocabularyModuleSelect } from "@/domains/catalog/components/VocabularyModuleSelect";
 import { VocabularyServerErrorAlert } from "@/domains/catalog/components/VocabularyServerErrorAlert";
-import {
-  MAX_MODULE_RESOURCES,
-  type CatalogModule,
-  type CreateVocabularyResourcePayload,
-} from "@/domains/catalog/schemas";
+import { MAX_MODULE_RESOURCES, type CatalogModule, type CreateVocabularyResourcePayload } from "@/domains/catalog/schemas";
 import {
   createBrowserClipboardAdapter,
   createBrowserJsonFileReaderAdapter,
@@ -24,6 +21,7 @@ import {
 } from "@/domains/catalog/vocabularyIoAdapters";
 import {
   parseAndValidateVocabularyJson,
+  partitionVocabularyServerError,
   VOCABULARY_EXAMPLE_JSON,
   VOCABULARY_TEMPLATE_JSON,
   type MappedVocabularyServerErrors,
@@ -47,6 +45,11 @@ export interface VocabularyJsonFormProps {
   fileReaderAdapter?: JsonFileReaderAdapter;
 }
 
+interface IconOverrideState {
+  readonly icon: PermissiveIconName;
+  readonly baseJsonIcon: string;
+}
+
 /**
  * Mobile-first vocabulary JSON editor with template copy, example loader,
  * `.json` file upload, live schema preview, and optional module attachment.
@@ -67,18 +70,33 @@ export function VocabularyJsonForm({
   const baseId = useId();
   const [jsonText, setJsonText] = useState("");
   const [actionFeedback, setActionFeedback] = useState<VocabularyToolbarFeedback | null>(null);
+  const [iconOverride, setIconOverride] = useState<IconOverrideState | null>(null);
+  const [isIconPickerOpen, setIsIconPickerOpen] = useState(false);
 
   const activeClipboard = clipboardAdapter ?? createBrowserClipboardAdapter();
   const activeFileReader = fileReaderAdapter ?? createBrowserJsonFileReaderAdapter();
   const parseResult = useMemo(() => parseAndValidateVocabularyJson(jsonText), [jsonText]);
 
+  const activeOverride: PermissiveIconName | null =
+    parseResult.status === "valid" && iconOverride !== null && parseResult.payload.visual_icon === iconOverride.baseJsonIcon
+      ? iconOverride.icon
+      : null;
+
+  const activeVisualIcon: PermissiveIconName =
+    activeOverride ??
+    (parseResult.status === "valid" && isPermissiveIconName(parseResult.payload.visual_icon)
+      ? parseResult.payload.visual_icon
+      : DEFAULT_RESOURCE_ICON);
+
   const selectedModule = personalModules.find((module) => module.id === selectedModuleId);
-  const isSelectedModuleFull = selectedModule
-    ? selectedModule.resources.length >= MAX_MODULE_RESOURCES
-    : false;
-  const submitLabel =
-    selectedModuleId !== "" ? "Create & add to module" : "Create vocabulary";
+  const isSelectedModuleFull = selectedModule ? selectedModule.resources.length >= MAX_MODULE_RESOURCES : false;
+  const submitLabel = selectedModuleId !== "" ? "Create & add to module" : "Create vocabulary";
   const canSubmit = parseResult.status === "valid" && !isSubmitting && !isSelectedModuleFull;
+
+  function resetIconPicker() {
+    setIconOverride(null);
+    setIsIconPickerOpen(false);
+  }
 
   function updateDraftText(nextValue: string, nextFeedback: VocabularyToolbarFeedback | null) {
     setJsonText(nextValue);
@@ -86,11 +104,14 @@ export function VocabularyJsonForm({
     onDraftChange?.();
   }
 
+  function handleTextareaChange(nextValue: string) {
+    if (nextValue.trim().length === 0) resetIconPicker();
+    updateDraftText(nextValue, null);
+  }
+
   function handleLoadExample() {
-    updateDraftText(VOCABULARY_EXAMPLE_JSON, {
-      kind: "status",
-      message: "Loaded example vocabulary.",
-    });
+    resetIconPicker();
+    updateDraftText(VOCABULARY_EXAMPLE_JSON, { kind: "status", message: "Loaded example vocabulary." });
   }
 
   async function handleCopyTemplate() {
@@ -100,8 +121,7 @@ export function VocabularyJsonForm({
     } catch (error) {
       setActionFeedback({
         kind: "error",
-        message:
-          error instanceof Error ? error.message : "Could not copy template to clipboard.",
+        message: error instanceof Error ? error.message : "Could not copy template to clipboard.",
       });
     }
   }
@@ -112,42 +132,53 @@ export function VocabularyJsonForm({
       setActionFeedback({ kind: "error", message: validationError });
       return;
     }
-
     try {
       const content = await activeFileReader.readText(file);
+      resetIconPicker();
       updateDraftText(content, { kind: "status", message: `Loaded ${file.name}` });
     } catch (error) {
       setActionFeedback({
         kind: "error",
-        message:
-          error instanceof Error ? error.message : "Could not read the selected JSON file.",
+        message: error instanceof Error ? error.message : "Could not read the selected JSON file.",
       });
     }
   }
 
+  function handleCoverIconChange(nextIcon: PermissiveIconName) {
+    if (parseResult.status !== "valid") return;
+    setIconOverride(
+      nextIcon === parseResult.payload.visual_icon ? null : { icon: nextIcon, baseJsonIcon: parseResult.payload.visual_icon },
+    );
+    onDraftChange?.();
+  }
+
   function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSubmit) return;
-    onSubmit(parseResult.payload, parseResult.inputFormat);
+    if (parseResult.status !== "valid" || !canSubmit) return;
+    const payload: CreateVocabularyResourcePayload =
+      activeOverride !== null ? { ...parseResult.payload, visual_icon: activeOverride } : parseResult.payload;
+    onSubmit(payload, parseResult.inputFormat);
   }
 
   const jsonInputId = `${baseId}-json-input`;
-  const moduleSelectId = `${baseId}-module-select`;
   const hintId = `${baseId}-json-hint`;
   const previewErrorId = `${baseId}-preview-error`;
   const serverErrorId = `${baseId}-server-error`;
-  const moduleNoteId = `${baseId}-module-note`;
 
-  const hasServerFieldIssues = Boolean(serverError && serverError.fieldIssues.length > 0);
+  const { visualIconError, alertServerError } = partitionVocabularyServerError(
+    serverError,
+    parseResult.status === "valid",
+  );
+
+  const hasServerFieldIssues = Boolean(alertServerError && alertServerError.fieldIssues.length > 0);
   const hasJsonError = parseResult.status === "invalid" || hasServerFieldIssues;
-  const jsonDescribedBy =
-    [
-      hintId,
-      parseResult.status === "invalid" ? previewErrorId : null,
-      hasServerFieldIssues ? serverErrorId : null,
-    ]
-      .filter((value): value is string => value !== null)
-      .join(" ") || undefined;
+  const jsonDescribedBy = [
+    hintId,
+    parseResult.status === "invalid" ? previewErrorId : null,
+    hasServerFieldIssues ? serverErrorId : null,
+  ]
+    .filter((value): value is string => value !== null)
+    .join(" ");
 
   return (
     <Card className="w-full max-w-2xl bg-card">
@@ -173,8 +204,8 @@ export function VocabularyJsonForm({
               autoCorrect="off"
               placeholder={VOCABULARY_TEMPLATE_JSON}
               aria-invalid={hasJsonError}
-              aria-describedby={jsonDescribedBy}
-              onChange={(event) => updateDraftText(event.target.value, null)}
+              aria-describedby={jsonDescribedBy || undefined}
+              onChange={(event) => handleTextareaChange(event.target.value)}
               className="min-h-64 font-mono text-base leading-relaxed"
             />
             <p id={hintId} className="text-xs text-muted-foreground">
@@ -182,47 +213,36 @@ export function VocabularyJsonForm({
             </p>
           </div>
 
-          <VocabularyJsonPreview parseResult={parseResult} errorId={previewErrorId} />
+          <VocabularyJsonPreview
+            parseResult={parseResult}
+            errorId={previewErrorId}
+            visualIconOverride={activeOverride ?? undefined}
+          />
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={moduleSelectId}>Add to module</Label>
-            <select
-              id={moduleSelectId}
-              value={selectedModuleId}
-              disabled={isSubmitting || isLoadingModules}
-              aria-describedby={moduleInfoNote ? moduleNoteId : undefined}
-              onChange={(event) => onSelectedModuleIdChange(event.target.value)}
-              className="min-h-11 w-full rounded-lg border border-input bg-card px-3 py-2 text-base text-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <option value="">Standalone (My Library only)</option>
-              {personalModules.map((module) => {
-                const isFull = module.resources.length >= MAX_MODULE_RESOURCES;
-                return (
-                  <option key={module.id} value={module.id} disabled={isFull}>
-                    {isFull
-                      ? `${module.title} (Full — ${MAX_MODULE_RESOURCES}/${MAX_MODULE_RESOURCES})`
-                      : module.title}
-                  </option>
-                );
-              })}
-            </select>
-            {moduleInfoNote ? (
-              <p id={moduleNoteId} className="text-sm text-muted-foreground">
-                {moduleInfoNote}
-              </p>
-            ) : null}
-          </div>
-
-          {serverError ? (
-            <VocabularyServerErrorAlert id={serverErrorId} serverError={serverError} />
+          {parseResult.status === "valid" ? (
+            <VocabularyCoverIconField
+              value={activeVisualIcon}
+              isOpen={isIconPickerOpen}
+              onToggleOpen={() => setIsIconPickerOpen((prev) => !prev)}
+              onChange={handleCoverIconChange}
+              disabled={isSubmitting}
+              error={visualIconError}
+              errorId={`${baseId}-cover-icon-error`}
+            />
           ) : null}
 
+          <VocabularyModuleSelect
+            personalModules={personalModules}
+            selectedModuleId={selectedModuleId}
+            onSelectedModuleIdChange={onSelectedModuleIdChange}
+            disabled={isSubmitting || isLoadingModules}
+            infoNote={moduleInfoNote}
+          />
+
+          {alertServerError ? <VocabularyServerErrorAlert id={serverErrorId} serverError={alertServerError} /> : null}
+
           <div className="flex flex-col sm:flex-row sm:justify-end">
-            <Button
-              type="submit"
-              disabled={!canSubmit}
-              className="h-auto min-h-11 w-full px-5 py-2.5 sm:w-auto"
-            >
+            <Button type="submit" disabled={!canSubmit} className="h-auto min-h-11 w-full px-5 py-2.5 sm:w-auto">
               {isSubmitting ? "Creating…" : submitLabel}
             </Button>
           </div>

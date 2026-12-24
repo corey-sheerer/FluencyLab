@@ -543,3 +543,43 @@ export function mapVocabularyServerErrors(
     fieldIssues: [],
   };
 }
+
+export interface PartitionedVocabularyServerError {
+  readonly visualIconError: string | undefined;
+  readonly alertServerError: MappedVocabularyServerErrors | null;
+}
+
+/**
+ * Splits out inline `visual_icon` field errors when the cover icon field is visible
+ * so `visual_icon`-only 422s do not leave an empty summary alert banner behind.
+ */
+export function partitionVocabularyServerError(
+  serverError: MappedVocabularyServerErrors | null,
+  isJsonValid: boolean,
+): PartitionedVocabularyServerError {
+  if (serverError === null) {
+    return { visualIconError: undefined, alertServerError: null };
+  }
+  if (!isJsonValid) {
+    return { visualIconError: undefined, alertServerError: serverError };
+  }
+
+  const visualIconError = serverError.fieldIssues.find(
+    (issue) => issue.path === "visual_icon",
+  )?.message;
+  if (visualIconError === undefined) {
+    return { visualIconError: undefined, alertServerError: serverError };
+  }
+
+  const remainingFieldIssues = serverError.fieldIssues.filter(
+    (issue) => issue.path !== "visual_icon",
+  );
+  if (remainingFieldIssues.length === 0) {
+    return { visualIconError, alertServerError: null };
+  }
+
+  return {
+    visualIconError,
+    alertServerError: { ...serverError, fieldIssues: remainingFieldIssues },
+  };
+}

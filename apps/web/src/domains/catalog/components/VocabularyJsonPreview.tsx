@@ -1,20 +1,25 @@
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { resolvePermissiveIcon } from "@/components/ui/icon-allowlist";
+import { resolvePermissiveIcon, type PermissiveIconName } from "@/components/ui/icon-allowlist";
 import type { VocabularyJsonParseResult } from "@/domains/catalog/vocabularyJson";
 
 const MAX_VISIBLE_ISSUES = 8;
 
 export interface VocabularyJsonPreviewProps {
-  parseResult: VocabularyJsonParseResult;
-  errorId?: string;
+  readonly parseResult: VocabularyJsonParseResult;
+  readonly errorId?: string;
+  readonly visualIconOverride?: PermissiveIconName;
 }
 
 /**
  * Live validation and summary preview for vocabulary JSON input.
  */
-export function VocabularyJsonPreview({ parseResult, errorId }: VocabularyJsonPreviewProps) {
+export function VocabularyJsonPreview({
+  parseResult,
+  errorId,
+  visualIconOverride,
+}: VocabularyJsonPreviewProps) {
   if (parseResult.status === "empty") {
     return (
       <Card size="sm" className="border-dashed bg-muted/30 shadow-none">
@@ -61,6 +66,7 @@ export function VocabularyJsonPreview({ parseResult, errorId }: VocabularyJsonPr
   }
 
   const { preview } = parseResult;
+  const previewIcon = visualIconOverride ?? resolvePermissiveIcon(preview.visualIcon);
   const termLabel = preview.termCount === 1 ? "1 term" : `${preview.termCount} terms`;
   const senseLabel = preview.senseCount === 1 ? "1 sense" : `${preview.senseCount} senses`;
   const subtopicLabel =
@@ -71,7 +77,7 @@ export function VocabularyJsonPreview({ parseResult, errorId }: VocabularyJsonPr
       <CardContent className="flex flex-col gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <AppIcon icon={resolvePermissiveIcon(preview.visualIcon)} size={20} />
+            <AppIcon icon={previewIcon} size={20} />
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <p className="font-heading text-base font-medium break-words text-foreground">
