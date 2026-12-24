@@ -439,4 +439,47 @@ describe("MyLibraryTab", () => {
     expect(await screen.findByText("Street Market Bargaining")).toBeInTheDocument();
     expect(screen.queryByText("Resources unavailable.")).not.toBeInTheDocument();
   });
+
+  it("renders custom resource visual_icon and falls back to resourceTypeIcon when visual_icon is invalid", async () => {
+    const customIconResource: CatalogResource = {
+      ...RESOURCE_UNLINKED,
+      id: "VOCAB-0000000000000010",
+      title: "Travel & Flights",
+      resource_type: "vocabulary",
+      visual_icon: "lucide:plane",
+      updated_at: "2026-12-23T12:00:00Z",
+    };
+    const invalidIconSong: CatalogResource = {
+      ...RESOURCE_UNLINKED_SONG,
+      id: "SONG-0000000000000011",
+      title: "Acoustic Ballad",
+      resource_type: "song",
+      visual_icon: "mdi:music",
+      updated_at: "2026-12-23T11:00:00Z",
+    };
+    const emptyIconVocab: CatalogResource = {
+      ...RESOURCE_UNLINKED,
+      id: "VOCAB-0000000000000012",
+      title: "Daily Verbs",
+      resource_type: "vocabulary",
+      visual_icon: "",
+      updated_at: "2026-12-23T10:00:00Z",
+    };
+
+    server.use(
+      http.get("http://localhost:8000/v1/modules", () => HttpResponse.json([])),
+      http.get("http://localhost:8000/v1/resources", () =>
+        HttpResponse.json([customIconResource, invalidIconSong, emptyIconVocab]),
+      ),
+    );
+
+    renderMyLibraryTab();
+
+    expect(await screen.findByText("Travel & Flights")).toBeInTheDocument();
+    const items = within(screen.getByRole("list")).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(items[0]!.querySelector('[data-icon="lucide:plane"]')).toBeInTheDocument();
+    expect(items[1]!.querySelector('[data-icon="lucide:music"]')).toBeInTheDocument();
+    expect(items[2]!.querySelector('[data-icon="lucide:library"]')).toBeInTheDocument();
+  });
 });

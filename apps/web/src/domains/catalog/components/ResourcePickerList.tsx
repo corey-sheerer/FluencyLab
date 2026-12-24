@@ -4,7 +4,7 @@ import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { resourceTypeIcon, resourceTypeLabel } from "@/domains/catalog/resourceTypes";
+import { resolveResourceIcon, resourceTypeLabel } from "@/domains/catalog/resourceTypes";
 import type { CatalogResource } from "@/domains/catalog/schemas";
 import { ApiRequestError } from "@/lib/http/errors";
 import { cn } from "@/lib/utils";
@@ -146,7 +146,7 @@ export function ResourcePickerList({
               )}
             >
               <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <AppIcon icon={resourceTypeIcon(resource.resource_type)} size={20} />
+                <AppIcon icon={resolveResourceIcon(resource)} size={20} />
               </span>
 
               <span className="flex min-w-0 flex-1 flex-col gap-1">

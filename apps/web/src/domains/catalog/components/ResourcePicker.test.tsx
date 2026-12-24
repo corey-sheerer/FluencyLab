@@ -553,4 +553,54 @@ describe("ResourcePicker", () => {
     expect(screen.getByRole("searchbox", { name: "Search resources" })).toHaveValue("");
     expect(screen.getByRole("button", { name: "Add resources" })).toBeDisabled();
   });
+
+  it("renders custom resource visual_icon and falls back to resourceTypeIcon when visual_icon is invalid", async () => {
+    const customItem = makeResource({
+      id: "VOCAB-00000000000000C1",
+      title: "Cooking Verbs",
+      resource_type: "vocabulary",
+      visual_icon: "fluent-emoji-flat:shallow-pan-of-food",
+    });
+    const invalidSong = makeResource({
+      id: "SONG-00000000000000C2",
+      title: "Guitar Ballad",
+      resource_type: "song",
+      visual_icon: "mdi:music",
+    });
+    const emptyVocab = makeResource({
+      id: "VOCAB-00000000000000C3",
+      title: "Everyday Nouns",
+      resource_type: "vocabulary",
+      visual_icon: "",
+    });
+
+    server.use(
+      http.get("http://localhost:8000/v1/resources", ({ request }) => {
+        const visibility = new URL(request.url).searchParams.get("visibility");
+        if (visibility === "personal") {
+          return HttpResponse.json([customItem, invalidSong, emptyVocab]);
+        }
+        return HttpResponse.json([]);
+      }),
+    );
+
+    renderPicker(
+      <ResourcePicker
+        open
+        onOpenChange={vi.fn()}
+        existingResourceIds={[]}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    const customRow = await screen.findByRole("button", { name: /Cooking Verbs/i });
+    const songRow = screen.getByRole("button", { name: /Guitar Ballad/i });
+    const emptyRow = screen.getByRole("button", { name: /Everyday Nouns/i });
+
+    expect(
+      customRow.querySelector('[data-icon="fluent-emoji-flat:shallow-pan-of-food"]'),
+    ).toBeInTheDocument();
+    expect(songRow.querySelector('[data-icon="lucide:music"]')).toBeInTheDocument();
+    expect(emptyRow.querySelector('[data-icon="lucide:library"]')).toBeInTheDocument();
+  });
 });

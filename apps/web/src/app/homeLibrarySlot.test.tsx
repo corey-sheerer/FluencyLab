@@ -532,4 +532,52 @@ describe("Home My Library slot", () => {
     expect(screen.getByRole("link", { name: /Street Food Drinks/i })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it("renders custom resource visual_icon and falls back to resourceTypeIcon when visual_icon is invalid", async () => {
+    const customVocab: CatalogResource = {
+      ...UNLINKED_VOCAB_SUMMARY,
+      id: "VOCAB-CUSTOM11111111",
+      title: "Airport Phrases",
+      resource_type: "vocabulary",
+      visual_icon: "lucide:plane",
+      updated_at: "2026-12-23T12:00:00Z",
+    };
+    const invalidStory: CatalogResource = {
+      ...UNLINKED_STORY_SUMMARY,
+      id: "STORY-INVALID2222222",
+      title: "Midnight Express",
+      resource_type: "story",
+      visual_icon: "mdi:book",
+      updated_at: "2026-12-23T11:00:00Z",
+    };
+    const emptyVocab: CatalogResource = {
+      ...UNLINKED_VOCAB_SUMMARY,
+      id: "VOCAB-EMPTY333333333",
+      title: "Core Adjectives",
+      resource_type: "vocabulary",
+      visual_icon: "",
+      updated_at: "2026-12-23T10:00:00Z",
+    };
+
+    server.use(
+      http.get("http://localhost:8000/v1/me", () => HttpResponse.json(API_USER_PAYLOAD)),
+      http.get("http://localhost:8000/v1/modules", ({ request }) => {
+        const visibility = new URL(request.url).searchParams.get("visibility");
+        return HttpResponse.json(visibility === "personal" ? [] : [GLOBAL_MODULE]);
+      }),
+      http.get("http://localhost:8000/v1/resources", () =>
+        HttpResponse.json([customVocab, invalidStory, emptyVocab]),
+      ),
+    );
+
+    renderApp("/");
+
+    expect(await screen.findByRole("heading", { name: "My Library" })).toBeInTheDocument();
+    const librarySection = screen.getByRole("region", { name: "My Library" });
+    const listItems = within(librarySection).getAllByRole("listitem");
+    expect(listItems).toHaveLength(3);
+    expect(listItems[0]!.querySelector('[data-icon="lucide:plane"]')).toBeInTheDocument();
+    expect(listItems[1]!.querySelector('[data-icon="lucide:book-open"]')).toBeInTheDocument();
+    expect(listItems[2]!.querySelector('[data-icon="lucide:library"]')).toBeInTheDocument();
+  });
 });
