@@ -12,7 +12,7 @@ import {
   CEFR_OPTIONS, codePointCount, DESCRIPTION_COUNTER_THRESHOLD, DESCRIPTION_MAX,
   mapServerErrors, validateModuleFormValues, type ClientFieldErrors, type ModuleFormField,
 } from "@/domains/catalog/moduleFormValidation";
-import { DEFAULT_MODULE_ICON } from "@/domains/catalog/moduleIcons";
+import { DEFAULT_MODULE_ICON } from "@/domains/catalog/catalogIcons";
 import type { CEFRLevel, CreateModuleInput } from "@/domains/catalog/schemas";
 import { cn } from "@/lib/utils";
 

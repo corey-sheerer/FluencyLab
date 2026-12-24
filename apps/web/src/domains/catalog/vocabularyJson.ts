@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { DEFAULT_RESOURCE_ICON } from "@/domains/catalog/catalogIcons";
 import {
   createVocabularyBodySchema,
   createVocabularyResourceRequestSchema,
@@ -14,7 +15,6 @@ import { ApiRequestError } from "@/lib/http/errors";
 export const MAX_VOCABULARY_JSON_BYTES = 512 * 1024;
 
 const DEFAULT_LANGUAGE = "es";
-const DEFAULT_RESOURCE_ICON = "lucide:library";
 const DEFAULT_SENSE_CONTEXT_TAG = "general";
 const DEFAULT_SENSE_FREQUENCY = "standard";
 const DEFAULT_SENSE_ICON = "lucide:book-open";

@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button";
 import type { PermissiveIconName } from "@/components/ui/icon-allowlist";
 import { Input } from "@/components/ui/input";
 import {
-  CURATED_MODULE_ICONS,
+  CURATED_CATALOG_ICONS,
   DEFAULT_VISIBLE_ICON_COUNT,
-  findModuleIconOption,
-  searchModuleIcons,
-} from "@/domains/catalog/moduleIcons";
+  findCatalogIconOption,
+  searchCatalogIcons,
+} from "@/domains/catalog/catalogIcons";
 import { cn } from "@/lib/utils";
 
 export interface ModuleIconPickerProps {
@@ -31,7 +31,7 @@ export function ModuleIconPicker({
   const resolvedErrorId = errorId ?? generatedErrorId;
 
   const [expanded, setExpanded] = useState(() => {
-    const initialIndex = CURATED_MODULE_ICONS.findIndex((option) => option.icon === value);
+    const initialIndex = CURATED_CATALOG_ICONS.findIndex((option) => option.icon === value);
     return initialIndex >= DEFAULT_VISIBLE_ICON_COUNT;
   });
   const [searchQuery, setSearchQuery] = useState("");
@@ -40,14 +40,14 @@ export function ModuleIconPicker({
   const isSearching = trimmedQuery.length > 0;
 
   const baseVisibleIcons = expanded
-    ? CURATED_MODULE_ICONS
-    : CURATED_MODULE_ICONS.slice(0, DEFAULT_VISIBLE_ICON_COUNT);
-  const selectedExtraOption = CURATED_MODULE_ICONS.some((option) => option.icon === value)
+    ? CURATED_CATALOG_ICONS
+    : CURATED_CATALOG_ICONS.slice(0, DEFAULT_VISIBLE_ICON_COUNT);
+  const selectedExtraOption = CURATED_CATALOG_ICONS.some((option) => option.icon === value)
     ? undefined
-    : findModuleIconOption(value);
+    : findCatalogIconOption(value);
 
   const visibleIcons = isSearching
-    ? searchModuleIcons(searchQuery)
+    ? searchCatalogIcons(searchQuery)
     : selectedExtraOption
       ? [selectedExtraOption, ...baseVisibleIcons]
       : baseVisibleIcons;

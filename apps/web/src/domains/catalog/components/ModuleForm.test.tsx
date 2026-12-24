@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { ModuleForm } from "@/domains/catalog/components/ModuleForm";
-import { CURATED_MODULE_ICONS, DEFAULT_VISIBLE_ICON_COUNT } from "@/domains/catalog/moduleIcons";
+import { CURATED_CATALOG_ICONS, DEFAULT_VISIBLE_ICON_COUNT } from "@/domains/catalog/catalogIcons";
 import { ApiRequestError } from "@/lib/http/errors";
 
 function createDeferred<T>() {
@@ -182,7 +182,7 @@ describe("ModuleForm", () => {
     const expandedTiles = within(iconGroup)
       .getAllByRole("button")
       .filter((button) => button.hasAttribute("aria-pressed"));
-    expect(expandedTiles).toHaveLength(CURATED_MODULE_ICONS.length);
+    expect(expandedTiles).toHaveLength(CURATED_CATALOG_ICONS.length);
     expect(within(iconGroup).getByRole("button", { name: "Show fewer icons" })).toHaveAttribute(
       "aria-expanded",
       "true",
