@@ -110,7 +110,7 @@ terraform -chdir="infra/envs/${ENV}" plan
 terraform -chdir="infra/envs/${ENV}" apply
 ```
 
-> First apply typically takes 5–10 minutes while Cloud Firestore builds all 17 composite indexes.
+> First apply typically takes 5–10 minutes while Cloud Firestore builds all 19 composite indexes.
 
 #### One-time Auth Console bootstrap (required before testing `/login`)
 
@@ -458,6 +458,35 @@ Use `services/api/fixtures/sample_cooking/mod_spanish_cooking.json` and `service
    curl -fsS -H "Authorization: Bearer <id-token>" "${VITE_API_BASE_URL}/v1/resources/<RESOURCE-ID>"
    ```
 
+### Syncing the curated media manifest (`media_assets`)
+
+To sync `agents/assets/manifest.json` into Cloud Firestore's `media_assets` collection (for example after publishing new illustrations or bootstrapping an environment), use `services/api/cmd/publish-media-manifest`. `infra/firestore.rules` denies all direct client reads and writes to Cloud Firestore, and Terraform (`infra/modules/firestore/indexes.tf`) must be applied **before** runtime queries run against `media_assets`.
+
+```bash
+unset FIRESTORE_EMULATOR_HOST
+
+# Dry-run validation (--dry-run is the default; writes nothing)
+(cd services/api && go run ./cmd/publish-media-manifest \
+  --project "$GCP_PROJECT_ID" \
+  --database "$FIRESTORE_DATABASE_ID" \
+  --manifest ../../agents/assets/manifest.json \
+  --dry-run)
+
+# Apply upserts to Cloud Firestore
+(cd services/api && go run ./cmd/publish-media-manifest \
+  --project "$GCP_PROJECT_ID" \
+  --database "$FIRESTORE_DATABASE_ID" \
+  --apply)
+```
+
+Flags and guardrails:
+- `--project` is required and must match `GCP_PROJECT_ID` in your shell environment.
+- `--database` is optional (defaults to `FIRESTORE_DATABASE_ID` if set, otherwise `(default)`); if `FIRESTORE_DATABASE_ID` is set, `--database` must match it.
+- `--manifest` is optional (defaults to `../../agents/assets/manifest.json` relative to `services/api`).
+- `--dry-run` is the default (`true`); writes require `--apply`.
+- Uses Application Default Credentials (ADC) only and ignores `services/api/.env`.
+- Refuses `FIRESTORE_EMULATOR_HOST` when `--apply` is passed (`cmd/seed` is the emulator writer).
+
 ### Adding new query filters (composite indexes)
 
 The local Firestore emulator runs multi-field queries without indexes, but Cloud Firestore rejects them with `FAILED_PRECONDITION`. Whenever a new API query combines `Where` filters with `OrderBy`, add the matching index to `infra/modules/firestore/indexes.tf` and apply Terraform **before** deploying the API change.
@@ -511,4 +540,4 @@ export MEDIA_BUCKET_NAME=$(terraform -chdir="infra/envs/${ENV}" output -raw MEDI
   --fixture ../services/api/fixtures/<topic_name>/<vocab_file>.json)
 ```
 
-Finally, run the Go and web checks (`TestCookingVocabularyFixture` + `fixtureIcons.test.ts`), then publish the patched fixture to Cloud Firestore using `cmd/publish-catalog --dry-run` and `--apply` above.
+Finally, run the Go and web checks (`TestCookingVocabularyFixture` + `fixtureIcons.test.ts`), publish the patched fixture to Cloud Firestore using `cmd/publish-catalog --dry-run` and `--apply` above, and sync `agents/assets/manifest.json` into `media_assets` via [Syncing the curated media manifest (`media_assets`)](#syncing-the-curated-media-manifest-media_assets).

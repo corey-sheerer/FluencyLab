@@ -169,3 +169,44 @@ resource "google_firestore_index" "catalog" {
     }
   }
 }
+
+locals {
+  media_indexes = {
+    media_assets_style_status_aliases = {
+      collection  = "media_assets"
+      query_scope = "COLLECTION"
+      fields = [
+        { field_path = "style_version", order = "ASCENDING", array_config = null },
+        { field_path = "status", order = "ASCENDING", array_config = null },
+        { field_path = "aliases", order = null, array_config = "CONTAINS" },
+      ]
+    }
+    media_assets_style_status_updated = {
+      collection  = "media_assets"
+      query_scope = "COLLECTION"
+      fields = [
+        { field_path = "style_version", order = "ASCENDING", array_config = null },
+        { field_path = "status", order = "ASCENDING", array_config = null },
+        { field_path = "updated_at", order = "DESCENDING", array_config = null },
+      ]
+    }
+  }
+}
+
+resource "google_firestore_index" "media_assets" {
+  for_each = local.media_indexes
+
+  project     = var.project_id
+  database    = google_firestore_database.this.name
+  collection  = each.value.collection
+  query_scope = each.value.query_scope
+
+  dynamic "fields" {
+    for_each = each.value.fields
+    content {
+      field_path   = fields.value.field_path
+      order        = fields.value.order
+      array_config = fields.value.array_config
+    }
+  }
+}

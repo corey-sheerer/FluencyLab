@@ -10,12 +10,15 @@ import (
 	"cloud.google.com/go/firestore"
 
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/catalog"
+	"github.com/corey-sheerer/FluencyLab/services/api/internal/domains/media"
 	"github.com/corey-sheerer/FluencyLab/services/api/internal/platform/config"
 )
 
 const (
-	moduleFixture   = "fixtures/sample_cooking/mod_spanish_cooking.json"
-	resourceFixture = "fixtures/sample_cooking/res_cooking_vocab_01.json"
+	moduleFixture        = "fixtures/sample_cooking/mod_spanish_cooking.json"
+	resourceFixture      = "fixtures/sample_cooking/res_cooking_vocab_01.json"
+	mediaManifestFixture = "../../agents/assets/manifest.json"
+	seedTimeout          = 60 * time.Second
 )
 
 func main() {
@@ -39,7 +42,7 @@ func run() error {
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), seedTimeout)
 	defer cancel()
 
 	client, err := firestore.NewClientWithDatabase(ctx, cfg.GCPProjectID, cfg.FirestoreDatabaseID)
@@ -60,7 +63,60 @@ func run() error {
 		return err
 	}
 	slog.Info("seeded local fixtures", "resource", resourceFixture)
+
+	mediaService, err := media.NewService(media.NewFirestoreRepository(client))
+	if err != nil {
+		return fmt.Errorf("cmd/seed: media service: %w", err)
+	}
+	if err := seedMediaManifestIfPresent(ctx, mediaService, mediaManifestFixture); err != nil {
+		return err
+	}
 	return nil
+}
+
+func seedMediaManifestIfPresent(ctx context.Context, mediaService *media.Service, path string) error {
+	summary, found, err := syncMediaManifestIfPresent(ctx, mediaService, path)
+	if err != nil {
+		return err
+	}
+	if !found {
+		slog.Info("media manifest not present, skipping", "path", path)
+		return nil
+	}
+	slog.Info("seeded curated media assets",
+		"path", path,
+		"total", summary.Total,
+		"created", summary.Created,
+		"updated", summary.Updated,
+		"unchanged", summary.Unchanged,
+		"skipped_rejected", summary.SkippedRejected,
+	)
+	return nil
+}
+
+func syncMediaManifestIfPresent(ctx context.Context, mediaService *media.Service, path string) (summary media.SyncSummary, found bool, err error) {
+	file, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return media.SyncSummary{}, false, nil
+		}
+		return media.SyncSummary{}, false, fmt.Errorf("cmd/seed: open %s: %w", path, err)
+	}
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("cmd/seed: close %s: %w", path, closeErr)
+		}
+	}()
+
+	entries, err := media.DecodeManifest(file)
+	if err != nil {
+		return media.SyncSummary{}, true, fmt.Errorf("cmd/seed: decode %s: %w", path, err)
+	}
+	summary, err = mediaService.SyncCuratedAssets(ctx, entries)
+	if err != nil {
+		return media.SyncSummary{}, true, fmt.Errorf("cmd/seed: sync %s: %w", path, err)
+	}
+	return summary, true, nil
 }
 
 func seedIfPresent[T any](ctx context.Context, save func(context.Context, T) error, path string, decode func([]byte) (T, error)) error {
