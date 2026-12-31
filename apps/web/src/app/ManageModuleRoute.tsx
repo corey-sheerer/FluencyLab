@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
 
 import { ManageModuleRouteView } from "@/app/ManageModuleRouteView";
+import { QueryLoadState } from "@/components/feedback/QueryLoadState";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/domains/auth/authContext";
-import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
 import { useModule } from "@/domains/catalog/useModule";
 import { ApiRequestError } from "@/lib/http/errors";
 
@@ -27,8 +27,10 @@ export function ManageModuleScreen({ moduleId }: ManageModuleScreenProps) {
   if (status === "initializing") {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-5">
-        <ModuleLoadState
+        <QueryLoadState
           columns={1}
+          loadingLabel="Loading modules"
+          errorFallback="Modules could not be loaded."
           query={{
             isPending: true,
             isError: false,
@@ -85,7 +87,12 @@ export function ManageModuleScreen({ moduleId }: ManageModuleScreenProps) {
   if (moduleQuery.isPending && !moduleQuery.data) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-5">
-        <ModuleLoadState columns={1} query={moduleQuery} />
+        <QueryLoadState
+          columns={1}
+          query={moduleQuery}
+          loadingLabel="Loading modules"
+          errorFallback="Modules could not be loaded."
+        />
       </div>
     );
   }
@@ -100,7 +107,12 @@ export function ManageModuleScreen({ moduleId }: ManageModuleScreenProps) {
 
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-5">
-        <ModuleLoadState columns={1} query={moduleQuery} />
+        <QueryLoadState
+          columns={1}
+          query={moduleQuery}
+          loadingLabel="Loading modules"
+          errorFallback="Modules could not be loaded."
+        />
       </div>
     );
   }

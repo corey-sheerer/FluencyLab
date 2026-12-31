@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/domains/auth/authContext";
 import { sanitizeRedirectPath } from "@/domains/auth/redirectPath";
 import { useCurrentUser } from "@/domains/auth/useCurrentUser";
-import { ApiRequestError } from "@/lib/http/errors";
+import { ApiRequestError, getApiErrorMessage } from "@/lib/http/errors";
 
 export interface SignInBackLink {
   readonly moduleId: string;
@@ -226,13 +226,9 @@ function AuthErrorNotice({ error, disabled, onRedirectSignIn }: AuthErrorNoticeP
 }
 
 function profileErrorMessage(error: unknown): string {
-  if (error instanceof ApiRequestError) {
-    if (error.detail) {
-      return error.detail;
-    }
-    if (error.status === 403) {
-      return "Your account is currently disabled and cannot sign in.";
-    }
-  }
-  return "We could not verify your account right now. Please try again.";
+  const fallback =
+    error instanceof ApiRequestError && error.status === 403
+      ? "Your account is currently disabled and cannot sign in."
+      : "We could not verify your account right now. Please try again.";
+  return getApiErrorMessage(error, fallback);
 }

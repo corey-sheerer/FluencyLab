@@ -11,6 +11,7 @@ import { ManageModuleScreen } from "@/app/ManageModuleRoute";
 import { ModuleRouteView } from "@/app/ModuleRouteView";
 import { studyTools } from "@/app/studyTools";
 import { studySensesFromVocabulary, studySubtopicsFromVocabulary } from "@/app/toStudySenses";
+import { QueryLoadState } from "@/components/feedback/QueryLoadState";
 import { AppShell, type AppView } from "@/components/layout/AppShell";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,6 @@ import type { SignInBackLink } from "@/domains/auth/components/SignInPanel";
 import { buildLoginRedirectTarget, sanitizeRedirectPath } from "@/domains/auth/redirectPath";
 import { useCurrentUser } from "@/domains/auth/useCurrentUser";
 import { CatalogPage } from "@/domains/catalog/components/CatalogPage";
-import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
 import { MyLibraryTab } from "@/domains/catalog/components/MyLibraryTab";
 import type { CatalogModule } from "@/domains/catalog/schemas";
 import { useModule } from "@/domains/catalog/useModule";
@@ -32,7 +32,7 @@ import { CreatePage } from "@/domains/create/components/CreatePage";
 import { CreateResourcesPanel } from "@/domains/create/components/CreateResourcesPanel";
 import { parseModuleId } from "@/domains/create/createSearch";
 import { HomePage } from "@/domains/home/HomePage";
-import { ApiRequestError } from "@/lib/http/errors";
+import { ApiRequestError, getApiErrorMessage } from "@/lib/http/errors";
 
 export function RootLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -166,7 +166,9 @@ export function ModuleRoute() {
   if (status === "initializing" || (moduleQuery.isPending && !moduleQuery.data)) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-5">
-        <ModuleLoadState
+        <QueryLoadState
+          loadingLabel="Loading modules"
+          errorFallback="Modules could not be loaded."
           query={
             status === "initializing"
               ? {
@@ -197,7 +199,11 @@ export function ModuleRoute() {
 
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-5">
-        <ModuleLoadState query={moduleQuery} />
+        <QueryLoadState
+          query={moduleQuery}
+          loadingLabel="Loading modules"
+          errorFallback="Modules could not be loaded."
+        />
       </div>
     );
   }
@@ -298,7 +304,11 @@ export function StudyRoute() {
       senses={senses}
       subtopics={subtopics}
       pending={resourceQuery.isPending}
-      error={resourceQuery.isError ? errorMessage(resourceQuery.error) : null}
+      error={
+        resourceQuery.isError
+          ? getApiErrorMessage(resourceQuery.error, "Words could not be loaded.")
+          : null
+      }
       onRetry={() => {
         void resourceQuery.refetch();
       }}
@@ -547,11 +557,4 @@ function readStringSearch(search: unknown, key: string): string | undefined {
   }
   const value = Object.getOwnPropertyDescriptor(search, key)?.value;
   return typeof value === "string" ? value : undefined;
-}
-
-function errorMessage(error: unknown): string {
-  if (error instanceof ApiRequestError) {
-    return error.detail;
-  }
-  return "Words could not be loaded.";
 }

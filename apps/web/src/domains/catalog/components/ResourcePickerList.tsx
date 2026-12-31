@@ -1,12 +1,13 @@
 import { Link } from "@tanstack/react-router";
 
+import { RetryBanner } from "@/components/feedback/RetryBanner";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resolveResourceIcon, resourceTypeLabel } from "@/domains/catalog/resourceTypes";
 import type { CatalogResource } from "@/domains/catalog/schemas";
-import { ApiRequestError } from "@/lib/http/errors";
+import { getApiErrorMessage } from "@/lib/http/errors";
 import { cn } from "@/lib/utils";
 
 export type ResourcePickerTab = "personal" | "catalog";
@@ -60,18 +61,13 @@ export function ResourcePickerList({
   }
 
   if (isError) {
-    const message =
-      error instanceof ApiRequestError ? error.detail : "Resources could not be loaded.";
     return (
-      <div
-        role="alert"
-        className="flex flex-col items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-4"
-      >
-        <p className="text-sm text-destructive">{message}</p>
-        <Button type="button" variant="outline" className="min-h-11 px-4" onClick={onRetry}>
-          Try again
-        </Button>
-      </div>
+      <RetryBanner
+        message={getApiErrorMessage(error, "Resources could not be loaded.")}
+        onRetry={onRetry}
+        retryVariant="outline"
+        tone="destructive"
+      />
     );
   }
 

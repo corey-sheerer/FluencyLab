@@ -2,13 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
+import { QueryLoadState } from "@/components/feedback/QueryLoadState";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GoogleMark } from "@/components/ui/google-mark";
 import { resolvePermissiveIcon } from "@/components/ui/icon-allowlist";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
 import { resourceTypeLabel } from "@/domains/catalog/resourceTypes";
 import type { CatalogModule } from "@/domains/catalog/schemas";
 import { useGlobalModules } from "@/domains/catalog/useModules";
@@ -134,7 +134,11 @@ export function HomePage({
             </Button>
           ) : null}
         </div>
-        <ModuleLoadState query={modulesQuery} />
+        <QueryLoadState
+          query={modulesQuery}
+          loadingLabel="Loading modules"
+          errorFallback="Modules could not be loaded."
+        />
         {modulesQuery.isSuccess && visibleModules.length === 0 ? (
           <p className="text-sm text-muted-foreground">No modules are available yet.</p>
         ) : null}

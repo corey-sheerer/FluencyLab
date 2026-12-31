@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { RetryBanner } from "@/components/feedback/RetryBanner";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,10 +13,8 @@ import type {
   PersonalLibraryFilter,
   PersonalLibraryItem,
 } from "@/domains/catalog/unlinkedResources";
-import {
-  getLibraryErrorMessage,
-  type PersonalLibraryQueryStatus,
-} from "@/domains/catalog/usePersonalLibrary";
+import { type PersonalLibraryQueryStatus } from "@/domains/catalog/usePersonalLibrary";
+import { getApiErrorMessage } from "@/lib/http/errors";
 import { cn } from "@/lib/utils";
 
 export interface PersonalLibraryGridProps {
@@ -144,7 +143,7 @@ export function PersonalLibraryAlerts({
       ? [
           {
             key: "modules",
-            message: getLibraryErrorMessage(modulesError, "Modules could not be loaded."),
+            message: getApiErrorMessage(modulesError, "Modules could not be loaded."),
             note:
               resourcesStatus === "success"
                 ? "Showing all personal resources while modules couldn't load"
@@ -157,7 +156,7 @@ export function PersonalLibraryAlerts({
       ? [
           {
             key: "resources",
-            message: getLibraryErrorMessage(
+            message: getApiErrorMessage(
               resourcesError,
               "Personal resources could not be loaded.",
             ),
@@ -171,28 +170,16 @@ export function PersonalLibraryAlerts({
   return (
     <>
       {alerts.map((alert) => (
-        <div
+        <RetryBanner
           key={alert.key}
-          role="alert"
-          className="flex flex-col items-start gap-3 rounded-xl bg-card px-4 py-4 ring-1 ring-foreground/10 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex flex-col gap-1">
-            <p className="text-sm text-foreground">{alert.message}</p>
-            {alert.note ? (
-              <p className="text-xs text-muted-foreground">{alert.note}</p>
-            ) : null}
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11 min-w-11 shrink-0 px-4"
-            onClick={() => {
-              void alert.onRetry();
-            }}
-          >
-            Try again
-          </Button>
-        </div>
+          message={alert.message}
+          description={alert.note}
+          layout="inline"
+          retryVariant="outline"
+          onRetry={() => {
+            void alert.onRetry();
+          }}
+        />
       ))}
     </>
   );

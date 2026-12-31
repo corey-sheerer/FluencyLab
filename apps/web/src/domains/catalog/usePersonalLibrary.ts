@@ -12,7 +12,6 @@ import {
 } from "@/domains/catalog/unlinkedResources";
 import { usePersonalModules } from "@/domains/catalog/useModules";
 import { usePersonalResources } from "@/domains/catalog/useResources";
-import { ApiRequestError } from "@/lib/http/errors";
 
 export type PersonalLibraryQueryStatus = "pending" | "error" | "success";
 
@@ -39,16 +38,6 @@ export interface UsePersonalLibraryResult {
   showEmptyFilterState: boolean;
   refetchModules: () => Promise<unknown>;
   refetchResources: () => Promise<unknown>;
-}
-
-/**
- * Extracts a user-facing detail message from an API error or returns the fallback.
- */
-export function getLibraryErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiRequestError) {
-    return error.detail;
-  }
-  return fallback;
 }
 
 /**
