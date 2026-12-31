@@ -1,4 +1,7 @@
-import type { PermissiveIconName } from "@/components/ui/icon-allowlist";
+import {
+  isPermissiveIconName,
+  type PermissiveIconName,
+} from "@/components/ui/icon-allowlist";
 
 const RESOURCE_LABELS: Record<string, string> = {
   vocabulary: "Vocabulary",
@@ -24,4 +27,18 @@ export function resourceTypeLabel(resourceType: string): string {
 
 export function resourceTypeIcon(resourceType: string): PermissiveIconName {
   return RESOURCE_ICONS[resourceType] ?? "lucide:file-text";
+}
+
+/**
+ * Resolves the display icon for a resource, preferring its validated custom
+ * `visual_icon` and falling back to the canonical `resourceTypeIcon`.
+ */
+export function resolveResourceIcon(resource: {
+  readonly resource_type: string;
+  readonly visual_icon?: string | null;
+}): PermissiveIconName {
+  if (typeof resource.visual_icon === "string" && isPermissiveIconName(resource.visual_icon)) {
+    return resource.visual_icon;
+  }
+  return resourceTypeIcon(resource.resource_type);
 }

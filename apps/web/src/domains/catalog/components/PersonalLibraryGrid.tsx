@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { resolvePermissiveIcon } from "@/components/ui/icon-allowlist";
 import { Skeleton } from "@/components/ui/skeleton";
-import { resourceTypeIcon, resourceTypeLabel } from "@/domains/catalog/resourceTypes";
+import { resolveResourceIcon, resourceTypeLabel } from "@/domains/catalog/resourceTypes";
 import type { CatalogResource } from "@/domains/catalog/schemas";
 import type {
   PersonalLibraryFilter,
@@ -93,7 +93,7 @@ export function PersonalLibraryGrid({
             <div className="flex h-full flex-col justify-between gap-3 rounded-xl bg-card p-3.5 ring-1 ring-foreground/10">
               <div className="flex items-start gap-3">
                 <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <AppIcon icon={resourceTypeIcon(resource.resource_type)} size={24} />
+                  <AppIcon icon={resolveResourceIcon(resource)} size={24} />
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <span className="line-clamp-2 text-sm font-medium text-foreground">

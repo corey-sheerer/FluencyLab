@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { DEFAULT_RESOURCE_ICON } from "@/domains/catalog/catalogIcons";
 import {
   createVocabularyBodySchema,
   createVocabularyResourceRequestSchema,
@@ -14,7 +15,6 @@ import { ApiRequestError } from "@/lib/http/errors";
 export const MAX_VOCABULARY_JSON_BYTES = 512 * 1024;
 
 const DEFAULT_LANGUAGE = "es";
-const DEFAULT_RESOURCE_ICON = "lucide:library";
 const DEFAULT_SENSE_CONTEXT_TAG = "general";
 const DEFAULT_SENSE_FREQUENCY = "standard";
 const DEFAULT_SENSE_ICON = "lucide:book-open";
@@ -541,5 +541,45 @@ export function mapVocabularyServerErrors(
       error.title.trim() ||
       "We couldn't create your vocabulary resource right now. Please try again.",
     fieldIssues: [],
+  };
+}
+
+export interface PartitionedVocabularyServerError {
+  readonly visualIconError: string | undefined;
+  readonly alertServerError: MappedVocabularyServerErrors | null;
+}
+
+/**
+ * Splits out inline `visual_icon` field errors when the cover icon field is visible
+ * so `visual_icon`-only 422s do not leave an empty summary alert banner behind.
+ */
+export function partitionVocabularyServerError(
+  serverError: MappedVocabularyServerErrors | null,
+  isJsonValid: boolean,
+): PartitionedVocabularyServerError {
+  if (serverError === null) {
+    return { visualIconError: undefined, alertServerError: null };
+  }
+  if (!isJsonValid) {
+    return { visualIconError: undefined, alertServerError: serverError };
+  }
+
+  const visualIconError = serverError.fieldIssues.find(
+    (issue) => issue.path === "visual_icon",
+  )?.message;
+  if (visualIconError === undefined) {
+    return { visualIconError: undefined, alertServerError: serverError };
+  }
+
+  const remainingFieldIssues = serverError.fieldIssues.filter(
+    (issue) => issue.path !== "visual_icon",
+  );
+  if (remainingFieldIssues.length === 0) {
+    return { visualIconError, alertServerError: null };
+  }
+
+  return {
+    visualIconError,
+    alertServerError: { ...serverError, fieldIssues: remainingFieldIssues },
   };
 }

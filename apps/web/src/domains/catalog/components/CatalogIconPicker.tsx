@@ -5,33 +5,39 @@ import { Button } from "@/components/ui/button";
 import type { PermissiveIconName } from "@/components/ui/icon-allowlist";
 import { Input } from "@/components/ui/input";
 import {
-  CURATED_MODULE_ICONS,
+  CURATED_CATALOG_ICONS,
   DEFAULT_VISIBLE_ICON_COUNT,
-  findModuleIconOption,
-  searchModuleIcons,
-} from "@/domains/catalog/moduleIcons";
+  findCatalogIconOption,
+  formatCustomIconLabel,
+  searchCatalogIcons,
+  type CatalogIconOption,
+} from "@/domains/catalog/catalogIcons";
 import { cn } from "@/lib/utils";
 
-export interface ModuleIconPickerProps {
-  value: PermissiveIconName;
-  onChange: (icon: PermissiveIconName) => void;
-  disabled?: boolean;
-  error?: string;
-  errorId?: string;
+export interface CatalogIconPickerProps {
+  readonly value: PermissiveIconName;
+  readonly onChange: (icon: PermissiveIconName) => void;
+  readonly disabled?: boolean;
+  readonly error?: string;
+  readonly errorId?: string;
+  readonly legend?: string;
+  readonly placeholder?: string;
 }
 
-export function ModuleIconPicker({
+export function CatalogIconPicker({
   value,
   onChange,
   disabled = false,
   error,
   errorId,
-}: ModuleIconPickerProps) {
+  legend = "Icon",
+  placeholder = "Search icons (e.g. pets, food, travel)",
+}: CatalogIconPickerProps) {
   const generatedErrorId = useId();
   const resolvedErrorId = errorId ?? generatedErrorId;
 
   const [expanded, setExpanded] = useState(() => {
-    const initialIndex = CURATED_MODULE_ICONS.findIndex((option) => option.icon === value);
+    const initialIndex = CURATED_CATALOG_ICONS.findIndex((option) => option.icon === value);
     return initialIndex >= DEFAULT_VISIBLE_ICON_COUNT;
   });
   const [searchQuery, setSearchQuery] = useState("");
@@ -40,16 +46,21 @@ export function ModuleIconPicker({
   const isSearching = trimmedQuery.length > 0;
 
   const baseVisibleIcons = expanded
-    ? CURATED_MODULE_ICONS
-    : CURATED_MODULE_ICONS.slice(0, DEFAULT_VISIBLE_ICON_COUNT);
-  const selectedExtraOption = CURATED_MODULE_ICONS.some((option) => option.icon === value)
+    ? CURATED_CATALOG_ICONS
+    : CURATED_CATALOG_ICONS.slice(0, DEFAULT_VISIBLE_ICON_COUNT);
+  const isCuratedIcon = CURATED_CATALOG_ICONS.some((option) => option.icon === value);
+  const selectedNonCuratedOption: CatalogIconOption | undefined = isCuratedIcon
     ? undefined
-    : findModuleIconOption(value);
+    : (findCatalogIconOption(value) ?? {
+        icon: value,
+        label: formatCustomIconLabel(value),
+        keywords: [],
+      });
 
   const visibleIcons = isSearching
-    ? searchModuleIcons(searchQuery)
-    : selectedExtraOption
-      ? [selectedExtraOption, ...baseVisibleIcons]
+    ? searchCatalogIcons(searchQuery)
+    : selectedNonCuratedOption
+      ? [selectedNonCuratedOption, ...baseVisibleIcons]
       : baseVisibleIcons;
 
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -64,7 +75,7 @@ export function ModuleIconPicker({
       aria-invalid={Boolean(error)}
       aria-describedby={error ? resolvedErrorId : undefined}
     >
-      <legend className="text-sm font-medium text-foreground">Icon</legend>
+      <legend className="text-sm font-medium text-foreground">{legend}</legend>
 
       <div className="relative">
         <AppIcon
@@ -79,7 +90,7 @@ export function ModuleIconPicker({
           onKeyDown={handleSearchKeyDown}
           disabled={disabled}
           aria-label="Search icons"
-          placeholder="Search icons (e.g. pets, food, travel)"
+          placeholder={placeholder}
           className="min-h-11 pr-11 pl-9 text-base [&::-webkit-search-cancel-button]:appearance-none"
         />
         {searchQuery.length > 0 ? (
@@ -105,7 +116,7 @@ export function ModuleIconPicker({
             variant="ghost"
             disabled={disabled}
             onClick={() => setSearchQuery("")}
-            className="h-auto min-h-11 w-fit px-3 text-sm text-muted-foreground hover:text-foreground"
+            className="h-auto min-h-11 min-w-11 w-fit px-3 text-sm text-muted-foreground hover:text-foreground"
           >
             Clear search
           </Button>
@@ -144,7 +155,7 @@ export function ModuleIconPicker({
           disabled={disabled}
           aria-expanded={expanded}
           onClick={() => setExpanded((prev) => !prev)}
-          className="h-auto min-h-11 w-fit px-3 text-sm text-muted-foreground hover:text-foreground"
+          className="h-auto min-h-11 min-w-11 w-fit px-3 text-sm text-muted-foreground hover:text-foreground"
         >
           {expanded ? "Show fewer icons" : "Show more icons"}
         </Button>

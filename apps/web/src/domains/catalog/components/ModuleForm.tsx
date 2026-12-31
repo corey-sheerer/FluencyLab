@@ -7,12 +7,12 @@ import { isPermissiveIconName, type PermissiveIconName } from "@/components/ui/i
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ModuleIconPicker } from "@/domains/catalog/components/ModuleIconPicker";
+import { CatalogIconPicker } from "@/domains/catalog/components/CatalogIconPicker";
 import {
   CEFR_OPTIONS, codePointCount, DESCRIPTION_COUNTER_THRESHOLD, DESCRIPTION_MAX,
   mapServerErrors, validateModuleFormValues, type ClientFieldErrors, type ModuleFormField,
 } from "@/domains/catalog/moduleFormValidation";
-import { DEFAULT_MODULE_ICON } from "@/domains/catalog/moduleIcons";
+import { DEFAULT_MODULE_ICON } from "@/domains/catalog/catalogIcons";
 import type { CEFRLevel, CreateModuleInput } from "@/domains/catalog/schemas";
 import { cn } from "@/lib/utils";
 
@@ -208,7 +208,7 @@ export function ModuleForm({
         <FieldError id={`${baseId}-cefr-err`} message={cefrError} />
       </fieldset>
 
-      <ModuleIconPicker
+      <CatalogIconPicker
         value={visualIcon}
         disabled={pending}
         error={iconError}

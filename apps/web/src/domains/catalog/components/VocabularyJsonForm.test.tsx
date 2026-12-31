@@ -6,7 +6,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -492,6 +492,342 @@ describe("VocabularyJsonForm", () => {
     expect(alert).toHaveTextContent("Translation cannot be blank.");
     expect(alert).toHaveTextContent("title");
     expect(alert).toHaveTextContent("Title must be 120 characters or fewer.");
+  });
+
+  it("hides cover icon field when empty or invalid, and defaults collapsed with humanized label when valid", async () => {
+    const user = userEvent.setup();
+    render(
+      <VocabularyJsonForm
+        personalModules={[]}
+        selectedModuleId=""
+        onSelectedModuleIdChange={vi.fn()}
+        isSubmitting={false}
+        serverError={null}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Change icon" })).not.toBeInTheDocument();
+
+    const textarea = screen.getByLabelText("Vocabulary JSON");
+    await user.click(textarea);
+    await user.paste("{ invalid");
+    expect(screen.queryByRole("button", { name: "Change icon" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Load example" }));
+
+    const toggleButton = screen.getByRole("button", { name: "Change icon" });
+    expect(toggleButton).toHaveAttribute("aria-expanded", "false");
+    expect(toggleButton).toHaveClass("min-h-11");
+    const activeLabel = screen.getByText("Coffee cup");
+    expect(activeLabel).toBeInTheDocument();
+    expect(activeLabel.textContent).not.toMatch(/^(lucide|tabler|fluent-emoji-flat|noto|phosphor):/i);
+    expect(screen.queryByRole("group", { name: "Cover icon" })).not.toBeInTheDocument();
+  });
+
+  it("expands picker, searches icons, updates preview without mutating JSON, blocks Enter submit, and submits overridden icon", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const onDraftChange = vi.fn();
+
+    render(
+      <VocabularyJsonForm
+        personalModules={[]}
+        selectedModuleId=""
+        onSelectedModuleIdChange={vi.fn()}
+        isSubmitting={false}
+        serverError={null}
+        onSubmit={onSubmit}
+        onDraftChange={onDraftChange}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Load example" }));
+    onDraftChange.mockClear();
+
+    const toggleButton = screen.getByRole("button", { name: "Change icon" });
+    await user.click(toggleButton);
+    expect(toggleButton).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("group", { name: "Cover icon" })).toBeInTheDocument();
+
+    const searchInput = screen.getByRole("searchbox", { name: "Search icons" });
+    await user.type(searchInput, "Airport & Travel{Enter}");
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    expect(screen.getByRole("button", { name: "Airplane" })).toBeInTheDocument();
+    const luggageButton = screen.getByRole("button", { name: "Luggage" });
+    await user.click(luggageButton);
+
+    expect(onDraftChange).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Vocabulary JSON")).toHaveValue(VOCABULARY_EXAMPLE_JSON);
+    expect(screen.getByText("Luggage")).toBeInTheDocument();
+
+    const previewHeading = screen.getByText("Coffee Shop Essentials");
+    const previewCard = previewHeading.closest('[data-slot="card"]');
+    expect(previewCard).not.toBeNull();
+    expect(previewCard?.querySelector('[data-icon="lucide:luggage"]')).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Create vocabulary" }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    const [submittedPayload] = onSubmit.mock.calls[0] ?? [];
+    expect(submittedPayload).toMatchObject({ visual_icon: "lucide:luggage" });
+
+    // Re-selecting the raw JSON's own icon clears override and reverts preview + submission
+    await user.click(screen.getByRole("button", { name: "Clear icon search" }));
+    await user.click(screen.getByRole("button", { name: "Coffee cup" }));
+    expect(screen.getByText("Coffee cup")).toBeInTheDocument();
+    expect(previewCard?.querySelector('[data-icon="lucide:coffee"]')).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Create vocabulary" }));
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    expect(onSubmit.mock.calls[1]?.[0]).toMatchObject({ visual_icon: "lucide:coffee" });
+  });
+
+  it("preserves override across non-icon JSON edits and transient syntax errors, and supersedes when visual_icon changes in JSON", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+
+    render(
+      <VocabularyJsonForm
+        personalModules={[]}
+        selectedModuleId=""
+        onSelectedModuleIdChange={vi.fn()}
+        isSubmitting={false}
+        serverError={null}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Load example" }));
+    await user.click(screen.getByRole("button", { name: "Change icon" }));
+    await user.click(screen.getByRole("button", { name: "Airplane" }));
+
+    const textarea = screen.getByLabelText("Vocabulary JSON");
+
+    // Transient syntax error hides picker without clearing to empty, then restoring valid JSON with edited title preserves override
+    fireEvent.change(textarea, { target: { value: "{ invalid" } });
+    expect(screen.queryByRole("button", { name: "Change icon" })).not.toBeInTheDocument();
+
+    const editedTitleJson = VOCABULARY_EXAMPLE_JSON.replace(
+      "Coffee Shop Essentials",
+      "Airport Coffee",
+    );
+    fireEvent.change(textarea, { target: { value: editedTitleJson } });
+
+    expect(screen.getByText("Airplane")).toBeInTheDocument();
+    const previewCard = screen.getByText("Airport Coffee").closest('[data-slot="card"]');
+    expect(previewCard?.querySelector('[data-icon="lucide:plane"]')).not.toBeNull();
+
+    // Explicitly editing visual_icon in raw JSON supersedes the override
+    const editedIconJson = editedTitleJson.replace("lucide:coffee", "lucide:music");
+    fireEvent.change(textarea, { target: { value: editedIconJson } });
+
+    expect(screen.getByText("Music notes")).toBeInTheDocument();
+    const updatedPreviewCard = screen.getByText("Airport Coffee").closest('[data-slot="card"]');
+    expect(updatedPreviewCard?.querySelector('[data-icon="lucide:music"]')).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Create vocabulary" }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({
+      title: "Airport Coffee",
+      visual_icon: "lucide:music",
+    });
+  });
+
+  it("resets override and collapses picker on Load example, valid upload, or clearing textarea, but keeps override on failed upload", async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const uploadedJson = VOCABULARY_EXAMPLE_JSON.replace("Coffee Shop Essentials", "Uploaded Set");
+    const readText = vi.fn().mockResolvedValue(uploadedJson);
+
+    const { rerender } = render(
+      <VocabularyJsonForm
+        personalModules={[]}
+        selectedModuleId=""
+        onSelectedModuleIdChange={vi.fn()}
+        isSubmitting={false}
+        serverError={null}
+        onSubmit={vi.fn()}
+        fileReaderAdapter={{ readText }}
+      />,
+    );
+
+    const selectOverride = async () => {
+      await user.click(screen.getByRole("button", { name: "Change icon" }));
+      await user.click(screen.getByRole("button", { name: "Airplane" }));
+      expect(screen.getByText("Airplane")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Change icon" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+    };
+
+    // 1. Load example resets override and collapses picker
+    await user.click(screen.getByRole("button", { name: "Load example" }));
+    await selectOverride();
+    await user.click(screen.getByRole("button", { name: "Load example" }));
+    expect(screen.getByRole("button", { name: "Change icon" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.getByText("Coffee cup")).toBeInTheDocument();
+
+    // 2. Invalid upload leaves override and open picker intact
+    await selectOverride();
+    const fileInput = screen.getByLabelText("Upload vocabulary JSON file");
+    await user.upload(fileInput, new File(["bad"], "notes.txt", { type: "text/plain" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Please choose a .json file.");
+    expect(screen.getByRole("button", { name: "Change icon" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(screen.getByText("Airplane")).toBeInTheDocument();
+
+    const oversizeFile = new File(["x"], "huge.json", { type: "application/json" });
+    Object.defineProperty(oversizeFile, "size", { value: MAX_VOCABULARY_JSON_BYTES + 1 });
+    await user.upload(fileInput, oversizeFile);
+    expect(screen.getByText("Airplane")).toBeInTheDocument();
+
+    rerender(
+      <VocabularyJsonForm
+        personalModules={[]}
+        selectedModuleId=""
+        onSelectedModuleIdChange={vi.fn()}
+        isSubmitting={false}
+        serverError={null}
+        onSubmit={vi.fn()}
+        fileReaderAdapter={{
+          readText: vi.fn().mockRejectedValue(new Error("Read failed.")),
+        }}
+      />,
+    );
+    await user.upload(
+      fileInput,
+      new File([uploadedJson], "valid.json", { type: "application/json" }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Read failed.");
+    expect(screen.getByText("Airplane")).toBeInTheDocument();
+
+    // 3. Valid upload resets override and collapses picker
+    rerender(
+      <VocabularyJsonForm
+        personalModules={[]}
+        selectedModuleId=""
+        onSelectedModuleIdChange={vi.fn()}
+        isSubmitting={false}
+        serverError={null}
+        onSubmit={vi.fn()}
+        fileReaderAdapter={{ readText }}
+      />,
+    );
+    await user.upload(
+      fileInput,
+      new File([uploadedJson], "valid.json", { type: "application/json" }),
+    );
+    expect(screen.getByRole("button", { name: "Change icon" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.getByText("Coffee cup")).toBeInTheDocument();
+
+    // 4. Clearing textarea resets override and collapses picker
+    await selectOverride();
+    const textarea = screen.getByLabelText("Vocabulary JSON");
+    await user.clear(textarea);
+    expect(screen.queryByRole("button", { name: "Change icon" })).not.toBeInTheDocument();
+
+    await user.click(textarea);
+    await user.paste(VOCABULARY_EXAMPLE_JSON);
+    expect(screen.getByRole("button", { name: "Change icon" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.getByText("Coffee cup")).toBeInTheDocument();
+  });
+
+  it("disables cover icon toggle and picker while submitting, and renders 422 visual_icon error once across collapsed and expanded states", async () => {
+    const user = userEvent.setup();
+    const onDraftChange = vi.fn();
+    const visualIconError: MappedVocabularyServerErrors = {
+      summary: "Please fix the highlighted validation errors.",
+      fieldIssues: [{ path: "visual_icon", message: "Selected icon is not allowlisted." }],
+    };
+
+    const { rerender } = render(
+      <VocabularyJsonForm
+        personalModules={[]}
+        selectedModuleId=""
+        onSelectedModuleIdChange={vi.fn()}
+        isSubmitting={false}
+        serverError={visualIconError}
+        onSubmit={vi.fn()}
+        onDraftChange={onDraftChange}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Load example" }));
+
+    // Collapsed: visual_icon-only 422 renders strictly one role="alert" with no orphan summary alert
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getAllByText("Selected icon is not allowlisted.")).toHaveLength(1);
+    expect(screen.queryByText("Please fix the highlighted validation errors.")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Vocabulary JSON")).toHaveAttribute("aria-invalid", "false");
+    const toggleButton = screen.getByRole("button", { name: "Change icon" });
+    expect(toggleButton).toHaveAttribute("aria-expanded", "false");
+    expect(toggleButton).toHaveClass("min-h-11", "min-w-11");
+
+    // Expanded: still strictly one role="alert" (inside CatalogIconPicker)
+    await user.click(toggleButton);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getAllByText("Selected icon is not allowlisted.")).toHaveLength(1);
+
+    // Mixed 422 (visual_icon + title): visual_icon renders inline once; title renders in VocabularyServerErrorAlert without duplicating visual_icon
+    const mixedError: MappedVocabularyServerErrors = {
+      summary: "Please fix the highlighted validation errors.",
+      fieldIssues: [
+        { path: "visual_icon", message: "Selected icon is not allowlisted." },
+        { path: "title", message: "Title must be 120 characters or fewer." },
+      ],
+    };
+    rerender(
+      <VocabularyJsonForm
+        personalModules={[]}
+        selectedModuleId=""
+        onSelectedModuleIdChange={vi.fn()}
+        isSubmitting={false}
+        serverError={mixedError}
+        onSubmit={vi.fn()}
+        onDraftChange={onDraftChange}
+      />,
+    );
+
+    const alerts = screen.getAllByRole("alert");
+    expect(alerts).toHaveLength(2);
+    expect(screen.getAllByText("Selected icon is not allowlisted.")).toHaveLength(1);
+    expect(screen.getByText("Please fix the highlighted validation errors.")).toBeInTheDocument();
+    expect(screen.getByText("Title must be 120 characters or fewer.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Vocabulary JSON")).toHaveAttribute("aria-invalid", "true");
+
+    // Picking an icon triggers onDraftChange
+    onDraftChange.mockClear();
+    await user.click(screen.getByRole("button", { name: "Airplane" }));
+    expect(onDraftChange).toHaveBeenCalledTimes(1);
+
+    // Submitting disables toggle and picker controls
+    rerender(
+      <VocabularyJsonForm
+        personalModules={[]}
+        selectedModuleId=""
+        onSelectedModuleIdChange={vi.fn()}
+        isSubmitting
+        serverError={visualIconError}
+        onSubmit={vi.fn()}
+        onDraftChange={onDraftChange}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Change icon" })).toBeDisabled();
+    expect(screen.getByRole("searchbox", { name: "Search icons" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Airplane" })).toBeDisabled();
   });
 });
 

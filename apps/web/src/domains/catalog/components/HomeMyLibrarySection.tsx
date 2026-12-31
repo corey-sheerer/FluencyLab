@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { resolvePermissiveIcon } from "@/components/ui/icon-allowlist";
 import { Skeleton } from "@/components/ui/skeleton";
-import { resourceTypeIcon, resourceTypeLabel } from "@/domains/catalog/resourceTypes";
+import { resolveResourceIcon, resourceTypeLabel } from "@/domains/catalog/resourceTypes";
 import { studyLaunchesFor } from "@/domains/catalog/studyLaunches";
 import type { HomeLibraryItem } from "@/domains/catalog/unlinkedResources";
 
@@ -144,7 +144,7 @@ export function HomeMyLibrarySection({
           );
           const rowContent = (
             <>
-              <AppIcon icon={resourceTypeIcon(item.resource.resource_type)} />
+              <AppIcon icon={resolveResourceIcon(item.resource)} />
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="truncate text-sm font-medium text-foreground">
                   {item.resource.title}

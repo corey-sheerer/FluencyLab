@@ -1,6 +1,6 @@
 import type { PermissiveIconName } from "@/components/ui/icon-allowlist";
 
-export interface ModuleIconOption {
+export interface CatalogIconOption {
   readonly icon: PermissiveIconName;
   readonly label: string;
   readonly keywords: readonly string[];
@@ -8,9 +8,11 @@ export interface ModuleIconOption {
 
 export const DEFAULT_MODULE_ICON: PermissiveIconName = "lucide:book-open";
 
+export const DEFAULT_RESOURCE_ICON: PermissiveIconName = "lucide:library";
+
 export const DEFAULT_VISIBLE_ICON_COUNT = 20;
 
-export const CURATED_MODULE_ICONS: readonly ModuleIconOption[] = [
+export const CURATED_CATALOG_ICONS: readonly CatalogIconOption[] = [
   {
     icon: "lucide:book-open",
     label: "Open book",
@@ -233,7 +235,24 @@ export const CURATED_MODULE_ICONS: readonly ModuleIconOption[] = [
   },
 ];
 
-export const EXTRA_MODULE_ICONS: readonly ModuleIconOption[] = [
+export const EXTRA_CATALOG_ICONS: readonly CatalogIconOption[] = [
+  // Study & library
+  {
+    icon: "lucide:library",
+    label: "Library",
+    keywords: [
+      "vocabulary",
+      "library",
+      "deck",
+      "bookshelf",
+      "books",
+      "study",
+      "collection",
+      "vocabulario",
+      "biblioteca",
+    ],
+  },
+
   // Pets & animals
   {
     icon: "lucide:dog",
@@ -323,7 +342,57 @@ export const EXTRA_MODULE_ICONS: readonly ModuleIconOption[] = [
     keywords: ["dessert", "sweet", "summer", "snack", "food", "helado", "postre"],
   },
 
-  // Travel, places & transit
+  // Travel, airport, places & transit
+  {
+    icon: "lucide:plane-takeoff",
+    label: "Plane takeoff",
+    keywords: ["airport", "travel", "flight", "departure", "takeoff", "plane", "aeropuerto", "viaje", "vuelo"],
+  },
+  {
+    icon: "lucide:plane-landing",
+    label: "Plane landing",
+    keywords: ["airport", "travel", "flight", "arrival", "landing", "plane", "aeropuerto", "viaje", "vuelo"],
+  },
+  {
+    icon: "lucide:tickets-plane",
+    label: "Plane tickets",
+    keywords: ["airport", "travel", "flight", "boarding", "ticket", "tickets", "aeropuerto", "viaje", "vuelo", "boleto"],
+  },
+  {
+    icon: "lucide:tower-control",
+    label: "Control tower",
+    keywords: ["airport", "travel", "flight", "aviation", "tower", "aeropuerto", "viaje", "vuelo", "torre"],
+  },
+  {
+    icon: "lucide:baggage-claim",
+    label: "Baggage claim",
+    keywords: ["airport", "travel", "baggage", "luggage", "suitcase", "claim", "aeropuerto", "viaje", "equipaje", "maleta"],
+  },
+  {
+    icon: "lucide:tickets",
+    label: "Tickets",
+    keywords: ["tickets", "ticket", "travel", "event", "concert", "pass", "viaje", "boletos", "entradas"],
+  },
+  {
+    icon: "lucide:map-pin",
+    label: "Map pin",
+    keywords: ["map", "pin", "location", "place", "directions", "travel", "navigation", "mapa", "ubicacion", "viaje"],
+  },
+  {
+    icon: "lucide:backpack",
+    label: "Backpack",
+    keywords: ["backpack", "bag", "travel", "hiking", "school", "trip", "luggage", "mochila", "viaje", "equipaje"],
+  },
+  {
+    icon: "lucide:route",
+    label: "Route",
+    keywords: ["route", "directions", "path", "trip", "road", "travel", "navigation", "ruta", "camino", "viaje"],
+  },
+  {
+    icon: "lucide:navigation",
+    label: "Navigation",
+    keywords: ["navigation", "directions", "compass", "gps", "map", "travel", "navegacion", "direcciones", "viaje"],
+  },
   {
     icon: "lucide:car",
     label: "Car",
@@ -342,7 +411,7 @@ export const EXTRA_MODULE_ICONS: readonly ModuleIconOption[] = [
   {
     icon: "lucide:luggage",
     label: "Luggage",
-    keywords: ["suitcase", "baggage", "travel", "airport", "vacation", "equipaje", "maleta", "viaje"],
+    keywords: ["suitcase", "baggage", "travel", "airport", "vacation", "equipaje", "maleta", "viaje", "aeropuerto", "vuelo"],
   },
   {
     icon: "lucide:tent",
@@ -470,17 +539,39 @@ export const EXTRA_MODULE_ICONS: readonly ModuleIconOption[] = [
   },
 ];
 
-export const ALL_MODULE_ICONS: readonly ModuleIconOption[] = [
-  ...CURATED_MODULE_ICONS,
-  ...EXTRA_MODULE_ICONS,
+export const ALL_CATALOG_ICONS: readonly CatalogIconOption[] = [
+  ...CURATED_CATALOG_ICONS,
+  ...EXTRA_CATALOG_ICONS,
 ];
+
+const CONNECTOR_STOP_WORDS = new Set([
+  "and",
+  "or",
+  "the",
+  "for",
+  "of",
+  "with",
+  "y",
+  "de",
+  "del",
+  "la",
+  "el",
+  "con",
+]);
 
 function normalizeSearchText(value: string): string {
   return value
-    .trim()
-    .toLowerCase()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[&,/;:()]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function extractIconSlug(icon: PermissiveIconName): string {
+  const colonIndex = icon.indexOf(":");
+  return colonIndex >= 0 ? icon.slice(colonIndex + 1) : icon;
 }
 
 function scoreTokenMatch(
@@ -505,20 +596,28 @@ function scoreTokenMatch(
 }
 
 /**
- * Search curated and extra module icons by diacritic-folded keyword, label, or slug.
+ * Search curated and extra catalog icons by diacritic-folded keyword, label, or slug.
  */
-export function searchModuleIcons(query: string): readonly ModuleIconOption[] {
+export function searchCatalogIcons(query: string): readonly CatalogIconOption[] {
   const normalizedQuery = normalizeSearchText(query);
   if (normalizedQuery.length === 0) {
-    return CURATED_MODULE_ICONS;
+    return CURATED_CATALOG_ICONS;
   }
 
-  const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
-  const scoredMatches: Array<{ readonly option: ModuleIconOption; readonly score: number }> = [];
+  const rawTokens = normalizedQuery.split(/\s+/).filter(Boolean);
+  if (rawTokens.length === 0) {
+    return CURATED_CATALOG_ICONS;
+  }
 
-  for (const option of ALL_MODULE_ICONS) {
+  const meaningfulTokens = rawTokens.filter((token) => !CONNECTOR_STOP_WORDS.has(token));
+  const tokens = meaningfulTokens.length > 0 ? meaningfulTokens : rawTokens;
+  const joinedTokens = tokens.join(" ");
+
+  const scoredMatches: Array<{ readonly option: CatalogIconOption; readonly score: number }> = [];
+
+  for (const option of ALL_CATALOG_ICONS) {
     const normalizedLabel = normalizeSearchText(option.label);
-    const normalizedSlug = normalizeSearchText(option.icon.slice("lucide:".length));
+    const normalizedSlug = normalizeSearchText(extractIconSlug(option.icon));
     const normalizedKeywords = option.keywords.map(normalizeSearchText);
 
     let totalScore = 0;
@@ -535,9 +634,12 @@ export function searchModuleIcons(query: string): readonly ModuleIconOption[] {
 
     if (!allMatched) continue;
 
-    if (normalizedLabel === normalizedQuery) {
+    if (normalizedLabel === normalizedQuery || normalizedLabel === joinedTokens) {
       totalScore += 10;
-    } else if (normalizedLabel.startsWith(normalizedQuery)) {
+    } else if (
+      normalizedLabel.startsWith(normalizedQuery) ||
+      normalizedLabel.startsWith(joinedTokens)
+    ) {
       totalScore += 5;
     }
 
@@ -549,8 +651,20 @@ export function searchModuleIcons(query: string): readonly ModuleIconOption[] {
 }
 
 /**
- * Look up a module icon option from the full catalog by icon name.
+ * Look up a catalog icon option from the full catalog by icon name.
  */
-export function findModuleIconOption(icon: PermissiveIconName): ModuleIconOption | undefined {
-  return ALL_MODULE_ICONS.find((option) => option.icon === icon);
+export function findCatalogIconOption(icon: string): CatalogIconOption | undefined {
+  return ALL_CATALOG_ICONS.find((option) => option.icon === icon);
+}
+
+/**
+ * Format a custom allowlisted icon name into a human-readable label without exposing its pack prefix.
+ */
+export function formatCustomIconLabel(icon: PermissiveIconName): string {
+  const slug = extractIconSlug(icon);
+  const spaced = slug.replace(/-/g, " ").trim();
+  if (spaced.length === 0) {
+    return "Custom icon";
+  }
+  return `${spaced.charAt(0).toUpperCase()}${spaced.slice(1)}`;
 }
