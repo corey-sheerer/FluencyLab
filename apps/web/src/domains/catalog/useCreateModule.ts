@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { catalogQueryKeys } from "@/domains/catalog/catalogQueryKeys";
 import {
   moduleSchema,
   type CatalogModule,
   type CreateModuleInput,
 } from "@/domains/catalog/schemas";
-import { catalogQueryKeys } from "@/domains/catalog/useModules";
 import { request } from "@/lib/http/request";
 
 /**

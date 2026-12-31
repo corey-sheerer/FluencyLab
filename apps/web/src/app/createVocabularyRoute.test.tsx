@@ -10,12 +10,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import type { AuthUser } from "@/domains/auth/authAdapter";
 import { createMemoryAuthAdapter } from "@/domains/auth/memoryAuthAdapter";
+import { catalogQueryKeys } from "@/domains/catalog/catalogQueryKeys";
 import {
   MAX_MODULE_RESOURCES,
   type CatalogModule,
   type VocabularyResource,
 } from "@/domains/catalog/schemas";
-import { catalogQueryKeys } from "@/domains/catalog/useModules";
 import { VOCABULARY_EXAMPLE_JSON } from "@/domains/catalog/vocabularyJson";
 import { resetHttpAuth } from "@/lib/http/request";
 import { server } from "@/test/setup";

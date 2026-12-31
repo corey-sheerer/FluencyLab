@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { catalogQueryKeys } from "@/domains/catalog/catalogQueryKeys";
 import { resourceListSchema, type CatalogResource } from "@/domains/catalog/schemas";
-import { catalogQueryKeys } from "@/domains/catalog/useModules";
 import { request } from "@/lib/http/request";
 
 export interface UseResourcesOptions {

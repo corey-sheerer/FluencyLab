@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import { request } from "@/lib/http/request";
 
+import { catalogQueryKeys } from "@/domains/catalog/catalogQueryKeys";
 import { vocabularyResourceSchema, type VocabularyResource } from "@/domains/catalog/schemas";
-import { catalogQueryKeys } from "@/domains/catalog/useModules";
 
 export interface UseVocabularyResourceOptions {
   enabled?: boolean;

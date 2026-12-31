@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 
+import { catalogQueryKeys } from "@/domains/catalog/catalogQueryKeys";
 import {
   mergeResourceRefs,
   moveResourceRef,
@@ -13,7 +14,7 @@ import {
   type ResourceRef,
   type UpdateModuleInput,
 } from "@/domains/catalog/schemas";
-import { catalogQueryKeys, syncUpdatedModuleInCache } from "@/domains/catalog/useModules";
+import { syncUpdatedModuleInCache } from "@/domains/catalog/useModules";
 import { request } from "@/lib/http/request";
 
 interface UpdateModuleResourcesVariables {
