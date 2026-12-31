@@ -7,17 +7,19 @@ import type { AnswerReading } from "@/domains/language/answerEvaluation";
 import type { FlashcardMode } from "@/domains/study/deckBuilder";
 import type { MicAccess } from "@/domains/study/speechTypes";
 
+export interface BrowseBarProps {
+  index: number;
+  total: number;
+  onPrevious: () => void;
+  onNext: () => void;
+}
+
 export function BrowseBar({
   index,
   total,
   onPrevious,
   onNext,
-}: {
-  index: number;
-  total: number;
-  onPrevious: () => void;
-  onNext: () => void;
-}) {
+}: BrowseBarProps) {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-wrap gap-2">
       <Button type="button" variant="outline" className="min-h-11 min-w-11 px-4" disabled={index === 0} onClick={onPrevious}>
@@ -30,6 +32,18 @@ export function BrowseBar({
   );
 }
 
+export interface SpeakBarProps {
+  index: number;
+  total: number;
+  mic: MicAccess | "checking";
+  listening: boolean;
+  level?: number | null;
+  micSettings?: MicSettings;
+  onPrevious: () => void;
+  onNext: () => void;
+  onListen: () => void;
+}
+
 export function SpeakBar({
   index,
   total,
@@ -40,17 +54,7 @@ export function SpeakBar({
   onPrevious,
   onNext,
   onListen,
-}: {
-  index: number;
-  total: number;
-  mic: MicAccess | "checking";
-  listening: boolean;
-  level?: number | null;
-  micSettings?: MicSettings;
-  onPrevious: () => void;
-  onNext: () => void;
-  onListen: () => void;
-}) {
+}: SpeakBarProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const showSettings = mic === "granted" && micSettings !== undefined;
   return (
@@ -82,6 +86,24 @@ export function SpeakBar({
   );
 }
 
+export interface SessionNotesProps {
+  mode: FlashcardMode;
+  nudgeReading: AnswerReading | null;
+  listening: boolean;
+  processing?: boolean;
+  hearing: string | null;
+  speechNote: string | null;
+  advancing: boolean;
+  mic: MicAccess | "checking";
+  showWriteAnswer: boolean;
+  showSpeakAnswer: boolean;
+  summaryAvailable: boolean;
+  onStay: () => void;
+  onShowWriteAnswer: () => void;
+  onShowSpeakAnswer: () => void;
+  onSummary: () => void;
+}
+
 export function SessionNotes({
   mode,
   nudgeReading,
@@ -98,23 +120,7 @@ export function SessionNotes({
   onShowWriteAnswer,
   onShowSpeakAnswer,
   onSummary,
-}: {
-  mode: FlashcardMode;
-  nudgeReading: AnswerReading | null;
-  listening: boolean;
-  processing?: boolean;
-  hearing: string | null;
-  speechNote: string | null;
-  advancing: boolean;
-  mic: MicAccess | "checking";
-  showWriteAnswer: boolean;
-  showSpeakAnswer: boolean;
-  summaryAvailable: boolean;
-  onStay: () => void;
-  onShowWriteAnswer: () => void;
-  onShowSpeakAnswer: () => void;
-  onSummary: () => void;
-}) {
+}: SessionNotesProps) {
   return (
     <>
       {mode === "write" && nudgeReading === "accent" ? <Status>Close. Check the accents.</Status> : null}

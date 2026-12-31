@@ -7,17 +7,19 @@ import { env } from "@/config/env";
 import { resolveMediaUrl } from "@/lib/media/resolveMediaUrl";
 import { cn } from "@/lib/utils";
 
+export interface SenseVisualProps {
+  asset: StudyVisualAsset | null;
+  icon: string;
+  mediaBaseUrl?: string;
+  className?: string;
+}
+
 export function SenseVisual({
   asset,
   icon,
   mediaBaseUrl = env.VITE_MEDIA_BASE_URL,
   className,
-}: {
-  asset: StudyVisualAsset | null;
-  icon: string;
-  mediaBaseUrl?: string;
-  className?: string;
-}) {
+}: SenseVisualProps) {
   const url = asset ? resolveMediaUrl(asset.path, mediaBaseUrl) : null;
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   if (!url || failedUrl === url) {

@@ -1,15 +1,17 @@
 import type { GradeMap } from "@/domains/study/flashcardSessionReducer";
 import { cn } from "@/lib/utils";
 
+export interface SessionProgressProps {
+  index: number;
+  cards: readonly { id: string }[];
+  grades: GradeMap;
+}
+
 export function SessionProgress({
   index,
   cards,
   grades,
-}: {
-  index: number;
-  cards: readonly { id: string }[];
-  grades: GradeMap;
-}) {
+}: SessionProgressProps) {
   const correct = cards.filter((card) => grades[card.id] === "correct").length;
   const missed = cards.filter((card) => grades[card.id] === "missed").length;
   const remaining = cards.length - correct - missed;

@@ -17,7 +17,12 @@ const SPANISH_ACCENTS: readonly { id: SpanishLocale; label: string }[] = [
   { id: "es-ES", label: "Spain" },
 ];
 
-export interface MicSettings {
+export interface MicSettingsButtonProps {
+  open: boolean;
+  onToggle: () => void;
+}
+
+export interface MicSettingsPanelProps {
   microphones: readonly AudioInputDevice[];
   selectedDeviceId: string | null;
   activeMicLabel: string | null;
@@ -28,7 +33,9 @@ export interface MicSettings {
   onSpanishLocale: (locale: SpanishLocale) => void;
 }
 
-export function MicSettingsButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+export type MicSettings = MicSettingsPanelProps;
+
+export function MicSettingsButton({ open, onToggle }: MicSettingsButtonProps) {
   return (
     <Button type="button" variant="outline" className="min-h-11 min-w-11 px-3" aria-expanded={open} onClick={onToggle}>
       <AppIcon icon="lucide:sliders-horizontal" />
@@ -46,7 +53,7 @@ export function MicSettingsPanel({
   onDeviceId,
   onBoost,
   onSpanishLocale,
-}: MicSettings) {
+}: MicSettingsPanelProps) {
   const known = selectedDeviceId !== null && microphones.some((device) => device.deviceId === selectedDeviceId);
   const active = activeMicLabel ?? microphones.find((device) => device.deviceId === selectedDeviceId)?.label ?? "System default";
   return (
