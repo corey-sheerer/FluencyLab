@@ -6,9 +6,9 @@ import { useState } from "react";
 import { Toaster, toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { catalogQueryKeys } from "@/domains/catalog/catalogQueryKeys";
 import { ModuleEditDialog } from "@/domains/catalog/components/ModuleEditDialog";
 import type { CatalogModule } from "@/domains/catalog/schemas";
-import { catalogQueryKeys } from "@/domains/catalog/useModules";
 import { server } from "@/test/setup";
 
 const BASE_MODULE: CatalogModule = {

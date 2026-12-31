@@ -29,3 +29,17 @@ export class ApiRequestError extends Error {
     this.fieldErrors = payload.errors ?? {};
   }
 }
+
+/**
+ * Returns the trimmed detail message when `error` is an `ApiRequestError` with a
+ * non-empty detail, or `fallback` otherwise.
+ */
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiRequestError) {
+    const trimmed = error.detail.trim();
+    if (trimmed.length > 0) {
+      return trimmed;
+    }
+  }
+  return fallback;
+}

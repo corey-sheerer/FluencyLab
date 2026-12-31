@@ -5,7 +5,7 @@ import {
   type PendingAudioCapture,
 } from "@/domains/study/audioInput";
 import type { MicBoostLevel } from "@/domains/study/micPreferences";
-import type { SpeechListenOptions } from "@/domains/study/speech";
+import type { SpeechListenOptions } from "@/domains/study/speechTypes";
 
 interface WarmCapture {
   key: string;
@@ -19,8 +19,9 @@ export interface WarmAudio {
   ensure: (
     options: SpeechListenOptions,
     onLevel: (level: number) => void,
-    onRawLevel: (level: number) => void,
+    onRawLevel?: (level: number) => void,
   ) => Promise<AudioCapture | null>;
+  detachLevel: (onLevel: (level: number) => void) => void;
   release: () => void;
 }
 
@@ -28,6 +29,11 @@ export function createWarmAudio(open: (options: OpenAudioCaptureOptions) => Pend
   let warm: WarmCapture | null = null;
 
   return {
+    detachLevel(onLevel) {
+      if (warm && warm.publish === onLevel) {
+        warm.publish = null;
+      }
+    },
     release() {
       const current = warm;
       warm = null;
@@ -49,7 +55,7 @@ export function createWarmAudio(open: (options: OpenAudioCaptureOptions) => Pend
     deviceId: string | null,
     boost: MicBoostLevel,
     onLevel: (level: number) => void,
-    onRawLevel: (level: number) => void,
+    onRawLevel?: (level: number) => void,
   ): Promise<AudioCapture | null> {
     if (!warm) {
       return reopen(key, deviceId, boost, onLevel, onRawLevel);
@@ -61,7 +67,7 @@ export function createWarmAudio(open: (options: OpenAudioCaptureOptions) => Pend
       }
       warm.capture = capture;
       warm.publish = onLevel;
-      warm.publishRaw = onRawLevel;
+      warm.publishRaw = onRawLevel ?? null;
       capture.resetPeak();
       return capture;
     } catch (error) {
@@ -77,7 +83,7 @@ export function createWarmAudio(open: (options: OpenAudioCaptureOptions) => Pend
     deviceId: string | null,
     boost: MicBoostLevel,
     onLevel: (level: number) => void,
-    onRawLevel: (level: number) => void,
+    onRawLevel?: (level: number) => void,
   ): Promise<AudioCapture | null> {
     const previous = warm;
     warm = null;
@@ -88,7 +94,7 @@ export function createWarmAudio(open: (options: OpenAudioCaptureOptions) => Pend
       onLevel: (level) => warm?.publish?.(level),
       onRawLevel: (level) => warm?.publishRaw?.(level),
     });
-    const next: WarmCapture = { key, pending, capture: null, publish: onLevel, publishRaw: onRawLevel };
+    const next: WarmCapture = { key, pending, capture: null, publish: onLevel, publishRaw: onRawLevel ?? null };
     warm = next;
     try {
       const capture = await pending.ready;

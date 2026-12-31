@@ -14,6 +14,22 @@ const cardShell =
 const faceLayout =
   "flex min-h-0 w-full flex-col items-center justify-center gap-4 px-5 py-5 sm:flex-row sm:gap-7 sm:px-8 sm:py-6";
 
+export interface FlashcardFaceProps {
+  card: SessionCard;
+  shown: string;
+  reference: string | null;
+  note: ReactNode;
+  showDetails: boolean;
+  showVisual: boolean;
+  mediaBaseUrl?: string;
+  showTranslation: boolean;
+  grade: SessionGrade | undefined;
+  onGrade: (grade: SessionGrade) => void;
+  onFlip?: () => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
+  turnedKey?: string;
+}
+
 export function FlashcardFace({
   card,
   shown,
@@ -28,21 +44,7 @@ export function FlashcardFace({
   onFlip,
   onKeyDown,
   turnedKey,
-}: {
-  card: SessionCard;
-  shown: string;
-  reference: string | null;
-  note: ReactNode;
-  showDetails: boolean;
-  showVisual: boolean;
-  mediaBaseUrl?: string;
-  showTranslation: boolean;
-  grade: SessionGrade | undefined;
-  onGrade: (grade: SessionGrade) => void;
-  onFlip?: () => void;
-  onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
-  turnedKey?: string;
-}) {
+}: FlashcardFaceProps) {
   const prompt = reference && reference !== shown ? reference : null;
   const expandedLayout = showVisual && showDetails;
   const body = (
@@ -113,7 +115,11 @@ const LISTEN_BAR_SCALES = [0.62, 1, 0.78] as const;
 const LISTEN_BAR_MIN_PX = 4;
 const LISTEN_BAR_MAX_PX = 16;
 
-export function ListeningBars({ level }: { level?: number | null }) {
+export interface ListeningBarsProps {
+  level?: number | null;
+}
+
+export function ListeningBars({ level }: ListeningBarsProps) {
   const live = typeof level === "number";
   return (
     <span className="flex h-4 items-end gap-1" data-listening-bars="" aria-hidden="true">

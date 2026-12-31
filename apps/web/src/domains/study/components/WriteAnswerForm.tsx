@@ -5,6 +5,24 @@ import { Button } from "@/components/ui/button";
 
 const ACCENT_KEYS = ["á", "é", "í", "ó", "ú", "ü", "ñ", "¿", "¡", "Á", "É", "Í", "Ó", "Ú", "Ü", "Ñ"] as const;
 
+export interface WriteAnswerFormProps {
+  value: string;
+  inputRef: RefObject<HTMLInputElement | null>;
+  index: number;
+  total: number;
+  showAccents: boolean;
+  accentsOpen: boolean;
+  submitLabel: string;
+  enterKeyHint: "done" | "next";
+  onChange: (value: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+  onPrevious: () => void;
+  onNext: () => void;
+  onToggleAccents: () => void;
+  onInsert: (symbol: string) => void;
+}
+
 export function WriteAnswerForm({
   value,
   inputRef,
@@ -21,23 +39,7 @@ export function WriteAnswerForm({
   onNext,
   onToggleAccents,
   onInsert,
-}: {
-  value: string;
-  inputRef: RefObject<HTMLInputElement | null>;
-  index: number;
-  total: number;
-  showAccents: boolean;
-  accentsOpen: boolean;
-  submitLabel: string;
-  enterKeyHint: "done" | "next";
-  onChange: (value: string) => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
-  onPrevious: () => void;
-  onNext: () => void;
-  onToggleAccents: () => void;
-  onInsert: (symbol: string) => void;
-}) {
+}: WriteAnswerFormProps) {
   return (
     <form className="flex flex-col gap-2" onSubmit={onSubmit}>
       <div className="flex items-center gap-2">

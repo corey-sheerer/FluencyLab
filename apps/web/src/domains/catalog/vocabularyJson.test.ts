@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import { isPermissiveIconName } from "@/components/ui/icon-allowlist";
 import {
   MAX_VOCABULARY_JSON_BYTES,
-  VOCABULARY_EXAMPLE_JSON,
-  VOCABULARY_TEMPLATE_JSON,
-  mapVocabularyServerErrors,
   parseAndValidateVocabularyJson,
 } from "@/domains/catalog/vocabularyJson";
+import {
+  VOCABULARY_EXAMPLE_JSON,
+  VOCABULARY_TEMPLATE_JSON,
+} from "@/domains/catalog/vocabularyJsonTemplates";
+import { mapVocabularyServerErrors } from "@/domains/catalog/vocabularyServerErrors";
 import { ApiRequestError } from "@/lib/http/errors";
 
 const LEX_1 = "LEX-0000000000000001";

@@ -1,19 +1,9 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 
+import { catalogQueryKeys } from "@/domains/catalog/catalogQueryKeys";
 import { compareUpdatedAtDesc } from "@/domains/catalog/moduleResources";
 import { moduleListSchema, type CatalogModule } from "@/domains/catalog/schemas";
 import { request } from "@/lib/http/request";
-
-export const catalogQueryKeys = {
-  globalModules: ["catalog", "modules", "global"] as const,
-  personalModules: ["catalog", "modules", "personal"] as const,
-  moduleDetail: (moduleId: string) =>
-    ["catalog", "modules", "detail", moduleId] as const,
-  personalResources: ["catalog", "resources", "personal"] as const,
-  globalResources: ["catalog", "resources", "global"] as const,
-  resourceDetail: (resourceId: string) =>
-    ["catalog", "resources", resourceId] as const,
-};
 
 /**
  * Synchronizes an updated module into the detail cache, patches any cached

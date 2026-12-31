@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import { catalogQueryKeys } from "@/domains/catalog/catalogQueryKeys";
 import { moduleSchema, type CatalogModule } from "@/domains/catalog/schemas";
-import { catalogQueryKeys } from "@/domains/catalog/useModules";
 import { request } from "@/lib/http/request";
 
 export interface UseModuleOptions {

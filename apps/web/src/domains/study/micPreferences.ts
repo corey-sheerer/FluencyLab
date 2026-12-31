@@ -72,6 +72,6 @@ export function normalizeMicPreferences(value: unknown): MicPreferences {
   return { deviceId, boost, spanishLocale };
 }
 
-function isSpanishLocale(value: unknown): value is SpanishLocale {
+export function isSpanishLocale(value: unknown): value is SpanishLocale {
   return SPANISH_LOCALES.some((locale) => locale === value);
 }

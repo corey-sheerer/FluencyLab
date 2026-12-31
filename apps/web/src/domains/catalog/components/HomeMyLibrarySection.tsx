@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
+import { RetryBanner } from "@/components/feedback/RetryBanner";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,22 +47,12 @@ export function HomeMyLibrarySection({
   if (isError) {
     return (
       <section aria-label="My Library">
-        <div
-          role="alert"
-          className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-xl bg-card px-3 py-2 ring-1 ring-foreground/10"
-        >
-          <p className="min-w-0 text-sm text-muted-foreground">
-            Couldn&apos;t load My Library.
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11 min-w-11 shrink-0 px-3"
-            onClick={onRetry}
-          >
-            Try again
-          </Button>
-        </div>
+        <RetryBanner
+          message="Couldn't load My Library."
+          onRetry={onRetry}
+          retryVariant="outline"
+          layout="inline"
+        />
       </section>
     );
   }

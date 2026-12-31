@@ -18,12 +18,12 @@ import {
 import { useCreateVocabularyResource } from "@/domains/catalog/useCreateVocabularyResource";
 import { usePersonalModules } from "@/domains/catalog/useModules";
 import { useUpdateModule } from "@/domains/catalog/useUpdateModule";
+import type { VocabularyJsonInputFormat } from "@/domains/catalog/vocabularyJson";
 import {
   mapVocabularyServerErrors,
   type MappedVocabularyServerErrors,
-  type VocabularyJsonInputFormat,
-} from "@/domains/catalog/vocabularyJson";
-import { ApiRequestError } from "@/lib/http/errors";
+} from "@/domains/catalog/vocabularyServerErrors";
+import { ApiRequestError, getApiErrorMessage } from "@/lib/http/errors";
 
 export interface CreateVocabularySlotProps {
   moduleId?: string;
@@ -36,10 +36,11 @@ interface CreatedVocabularyResult {
 }
 
 function formatAttachError(error: unknown): string {
-  if (error instanceof ApiRequestError) {
-    return error.detail.trim() || error.title.trim() || "Please try again.";
-  }
-  return "Could not attach this resource to the module. Please try again.";
+  const fallback =
+    error instanceof ApiRequestError
+      ? error.title.trim() || "Please try again."
+      : "Could not attach this resource to the module. Please try again.";
+  return getApiErrorMessage(error, fallback);
 }
 
 function resolveModuleInfoNote(

@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "@/App";
 import type { AuthUser } from "@/domains/auth/authAdapter";
 import { createMemoryAuthAdapter } from "@/domains/auth/memoryAuthAdapter";
-import { catalogQueryKeys } from "@/domains/catalog/useModules";
+import { catalogQueryKeys } from "@/domains/catalog/catalogQueryKeys";
 import { resetHttpAuth } from "@/lib/http/request";
 import { server } from "@/test/setup";
 

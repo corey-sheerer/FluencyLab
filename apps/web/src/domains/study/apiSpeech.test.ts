@@ -4,7 +4,7 @@ import { createApiSpeech } from "@/domains/study/apiSpeech";
 import type { AudioCapture, OpenAudioCaptureOptions, PendingAudioCapture } from "@/domains/study/audioInput";
 import type { RecordingResult, RecordingSession } from "@/domains/study/audioRecorder";
 import { ApiRequestError } from "@/lib/http/errors";
-import type { SpeechListener } from "@/domains/study/speech";
+import type { SpeechListener } from "@/domains/study/speechTypes";
 
 function captureDouble() {
   const opens: OpenAudioCaptureOptions[] = [];

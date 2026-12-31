@@ -1,11 +1,22 @@
+import { listAudioInputs, type AudioCapture } from "@/domains/study/audioInput";
 import {
-  listAudioInputs,
-  openAudioCapture,
-  type AudioCapture,
-  type AudioInputDevice,
-  type PendingAudioCapture,
-} from "@/domains/study/audioInput";
-import type { MicBoostLevel } from "@/domains/study/micPreferences";
+  isDeniedError,
+  readMicrophoneState,
+  requestMicrophone as requestBrowserMicrophone,
+  watchMediaDevices,
+} from "@/domains/study/micAccess";
+import {
+  nextSpanishRecognitionLocale,
+  resolveSpeechListenOptions,
+  speechLocale,
+  type MicAccess,
+  type SpeechListenHandlers,
+  type SpeechListenOptions,
+  type SpeechListenSession,
+  type SpeechListener,
+  type SpeechPassInfo,
+} from "@/domains/study/speechTypes";
+import { createWarmAudio } from "@/domains/study/warmCapture";
 
 interface SpeechRecognitionAlternative {
   transcript: string;
@@ -45,69 +56,11 @@ interface SpeechRoot {
   webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
 }
 
-export type MicAccess = "unknown" | "granted" | "denied" | "unavailable";
-
-export interface SpeechPassInfo {
-  peakLevel: number;
-}
-
-export interface SpeechListenHandlers {
-  onHearing: (transcript: string) => void;
-  onResult: (transcript: string, alternatives?: readonly string[]) => void;
-  onUnavailable: () => void;
-  onDenied: () => void;
-  onSilent: (info?: SpeechPassInfo) => void;
-  onService: (microphones: readonly string[]) => void;
-  onSessionExpired?: () => void;
-  onEnd: (info?: SpeechPassInfo) => void;
-  onReady?: () => void;
-  onLevel?: (level: number) => void;
-  onDeviceResolved?: (label: string | null, fellBackToDefault: boolean) => void;
-  onBusy?: () => void;
-  onProcessing?: () => void;
-}
-
-export interface SpeechListenOptions {
-  locale?: string;
-  deviceId?: string | null;
-  boost?: MicBoostLevel;
-  hints?: readonly string[];
-}
-
-export interface SpeechListenSession {
-  stop: () => void;
-}
-
-export interface SpeechListener {
-  microphoneState: () => Promise<MicAccess>;
-  requestMicrophone: () => Promise<Exclude<MicAccess, "unknown">>;
-  listen: (language: "es" | "en", handlers: SpeechListenHandlers, localeOrOptions?: string | SpeechListenOptions) => SpeechListenSession;
-  listMicrophones?: () => Promise<readonly AudioInputDevice[]>;
-  watchDevices?: (onChange: () => void) => () => void;
-  release?: () => void;
-}
-
 export const SPEECH_TEARDOWN_MS = 350;
 export const SPEECH_ABORT_RETRY_MS = 40;
-export const SPANISH_LOCALE_FALLBACKS = ["es-419", "es-MX", "es-US", "es-ES", "es"] as const;
-
-interface WarmCapture {
-  key: string;
-  pending: PendingAudioCapture;
-  capture: AudioCapture | null;
-  publish: ((level: number) => void) | null;
-}
-
-export function speechLocale(language: "es" | "en", locale?: string): string {
-  const chosen = locale?.trim();
-  if (chosen) {
-    return chosen;
-  }
-  return language === "en" ? "en-US" : "es-419";
-}
 
 export function createBrowserSpeech(): SpeechListener {
-  let warm: WarmCapture | null = null;
+  const warm = createWarmAudio();
   let teardown: Promise<void> = Promise.resolve();
   let captureGeneration = 0;
 
@@ -115,24 +68,10 @@ export function createBrowserSpeech(): SpeechListener {
     microphoneState,
     requestMicrophone,
     listMicrophones: listAudioInputs,
-    watchDevices(onChange) {
-      const media = navigator.mediaDevices;
-      if (!media || typeof media.addEventListener !== "function") {
-        return () => undefined;
-      }
-      const handle = () => {
-        onChange();
-      };
-      media.addEventListener("devicechange", handle);
-      return () => {
-        media.removeEventListener("devicechange", handle);
-      };
-    },
+    watchDevices: watchMediaDevices,
     release() {
       captureGeneration += 1;
-      const current = warm;
-      warm = null;
-      current?.pending.stop();
+      warm.release();
     },
     listen(language, handlers, localeOrOptions) {
       const options = resolveSpeechListenOptions(localeOrOptions);
@@ -144,12 +83,16 @@ export function createBrowserSpeech(): SpeechListener {
       let readySent = false;
       let safety: ReturnType<typeof setTimeout> | undefined;
       let retryTimer: ReturnType<typeof setTimeout> | undefined;
-      let published: ((level: number) => void) | null = null;
       let settled = false;
       let resolveDone: () => void = () => undefined;
       const done = new Promise<void>((resolve) => {
         resolveDone = resolve;
       });
+      const onLevel = (level: number) => {
+        if (!stopped) {
+          handlers.onLevel?.(level);
+        }
+      };
       const finish = () => {
         if (settled) {
           return;
@@ -174,9 +117,7 @@ export function createBrowserSpeech(): SpeechListener {
             return;
           }
           stopped = true;
-          if (warm && published && warm.publish === published) {
-            warm.publish = null;
-          }
+          warm.detachLevel(onLevel);
           if (!recognition || retrying) {
             retrying = false;
             finish();
@@ -197,13 +138,9 @@ export function createBrowserSpeech(): SpeechListener {
           if (stopped || generation !== captureGeneration) {
             return;
           }
-          capture = await ensureWarm(options, (level) => {
-            if (!stopped) {
-              handlers.onLevel?.(level);
-            }
-          });
-          published = warm?.publish ?? null;
+          capture = typeof navigator.mediaDevices?.getUserMedia === "function" ? await warm.ensure(options, onLevel) : null;
           if (stopped || generation !== captureGeneration) {
+            warm.detachLevel(onLevel);
             return;
           }
           const Recognition = recognitionCtor();
@@ -226,7 +163,7 @@ export function createBrowserSpeech(): SpeechListener {
           }
         } catch (error) {
           if (!stopped) {
-            if (isDenied(error)) {
+            if (isDeniedError(error)) {
               handlers.onDenied();
             } else {
               handlers.onUnavailable();
@@ -364,65 +301,6 @@ export function createBrowserSpeech(): SpeechListener {
   };
 
   return listener;
-
-  async function ensureWarm(options: SpeechListenOptions, onLevel: (level: number) => void): Promise<AudioCapture | null> {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      return null;
-    }
-    const deviceId = options.deviceId ?? null;
-    const boost = options.boost ?? "normal";
-    const key = `${deviceId ?? ""}\n${boost}`;
-    if (warm && warm.key === key) {
-      try {
-        const capture = warm.capture ?? (await warm.pending.ready);
-        if (warm?.key !== key || capture.track.readyState === "ended") {
-          return reopen(key, deviceId, boost, onLevel);
-        }
-        warm.capture = capture;
-        warm.publish = onLevel;
-        capture.resetPeak();
-        return capture;
-      } catch (error) {
-        if (isAbort(error)) {
-          return null;
-        }
-        throw error;
-      }
-    }
-    return reopen(key, deviceId, boost, onLevel);
-  }
-
-  async function reopen(key: string, deviceId: string | null, boost: MicBoostLevel, onLevel: (level: number) => void): Promise<AudioCapture | null> {
-    const previous = warm;
-    warm = null;
-    previous?.pending.stop();
-    const pending = openAudioCapture({
-      deviceId,
-      boost,
-      onLevel: (level) => {
-        warm?.publish?.(level);
-      },
-    });
-    const next: WarmCapture = { key, pending, capture: null, publish: onLevel };
-    warm = next;
-    try {
-      const capture = await pending.ready;
-      if (warm !== next) {
-        capture.stop();
-        return null;
-      }
-      next.capture = capture;
-      return capture;
-    } catch (error) {
-      if (warm === next) {
-        warm = null;
-      }
-      if (isAbort(error)) {
-        return null;
-      }
-      throw error;
-    }
-  }
 }
 
 export const browserSpeech = createBrowserSpeech();
@@ -435,53 +313,18 @@ export function listenForSpeech(
   return browserSpeech.listen(language, handlers, localeOrOptions);
 }
 
-export function resolveSpeechListenOptions(localeOrOptions?: string | SpeechListenOptions): SpeechListenOptions {
-  if (typeof localeOrOptions === "string" || localeOrOptions === undefined) {
-    return { locale: localeOrOptions, deviceId: null, boost: "normal" };
-  }
-  return {
-    locale: localeOrOptions.locale,
-    deviceId: localeOrOptions.deviceId ?? null,
-    boost: localeOrOptions.boost ?? "normal",
-    hints: localeOrOptions.hints,
-  };
-}
-
 async function microphoneState(): Promise<MicAccess> {
   if (!recognitionCtor()) {
     return "unavailable";
   }
-  try {
-    const status = await navigator.permissions?.query({ name: "microphone" as PermissionName });
-    if (status?.state === "granted") {
-      return "granted";
-    }
-    if (status?.state === "denied") {
-      return "denied";
-    }
-  } catch {
-    return "unknown";
-  }
-  return "unknown";
+  return readMicrophoneState();
 }
 
 async function requestMicrophone(): Promise<Exclude<MicAccess, "unknown">> {
-  if (!recognitionCtor() || !navigator.mediaDevices?.getUserMedia) {
+  if (!recognitionCtor()) {
     return "unavailable";
   }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    for (const track of stream.getTracks()) {
-      track.stop();
-    }
-    return "granted";
-  } catch (error) {
-    const name = error instanceof DOMException ? error.name : "";
-    if (name === "NotFoundError" || name === "NotReadableError") {
-      return "unavailable";
-    }
-    return "denied";
-  }
+  return requestBrowserMicrophone();
 }
 
 async function inputLabels(): Promise<string[]> {
@@ -546,22 +389,4 @@ function startRecognition(recognition: SpeechRecognitionInstance, track: MediaSt
 function isTrackStartUnsupported(error: unknown): boolean {
   const name = error instanceof DOMException || error instanceof Error ? error.name : "";
   return name === "TypeError" || name === "NotSupportedError" || name === "InvalidStateError";
-}
-
-function isDenied(error: unknown): boolean {
-  const name = error instanceof DOMException ? error.name : "";
-  return name === "NotAllowedError" || name === "SecurityError";
-}
-
-function isAbort(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
-}
-
-export function nextSpanishRecognitionLocale(current: string): string | null {
-  if (!current.toLowerCase().startsWith("es")) {
-    return null;
-  }
-  const index = SPANISH_LOCALE_FALLBACKS.indexOf(current as (typeof SPANISH_LOCALE_FALLBACKS)[number]);
-  const next = SPANISH_LOCALE_FALLBACKS[index >= 0 ? index + 1 : 0];
-  return next && next !== current ? next : null;
 }

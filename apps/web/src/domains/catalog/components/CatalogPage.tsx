@@ -1,12 +1,12 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 
+import { QueryLoadState } from "@/components/feedback/QueryLoadState";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { resolvePermissiveIcon } from "@/components/ui/icon-allowlist";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ModuleLoadState } from "@/domains/catalog/components/ModuleLoadState";
 import type { CatalogModule } from "@/domains/catalog/schemas";
 import { searchModules } from "@/domains/catalog/searchModules";
 import { useGlobalModules } from "@/domains/catalog/useModules";
@@ -60,7 +60,11 @@ export function CatalogPage({
         />
       </section>
 
-      <ModuleLoadState query={modulesQuery} />
+      <QueryLoadState
+        query={modulesQuery}
+        loadingLabel="Loading modules"
+        errorFallback="Modules could not be loaded."
+      />
 
       {modulesQuery.isSuccess && (modules?.length ?? 0) === 0 ? (
         <p className="text-sm text-muted-foreground">No modules are in the catalog yet.</p>

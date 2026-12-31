@@ -21,12 +21,16 @@ import {
 } from "@/domains/catalog/vocabularyIoAdapters";
 import {
   parseAndValidateVocabularyJson,
-  partitionVocabularyServerError,
-  VOCABULARY_EXAMPLE_JSON,
-  VOCABULARY_TEMPLATE_JSON,
-  type MappedVocabularyServerErrors,
   type VocabularyJsonInputFormat,
 } from "@/domains/catalog/vocabularyJson";
+import {
+  VOCABULARY_EXAMPLE_JSON,
+  VOCABULARY_TEMPLATE_JSON,
+} from "@/domains/catalog/vocabularyJsonTemplates";
+import {
+  partitionVocabularyServerError,
+  type MappedVocabularyServerErrors,
+} from "@/domains/catalog/vocabularyServerErrors";
 
 export interface VocabularyJsonFormProps {
   personalModules: readonly CatalogModule[];

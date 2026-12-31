@@ -4,11 +4,12 @@ import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { catalogQueryKeys } from "@/domains/catalog/catalogQueryKeys";
 import { updateModuleRequestSchema, type CatalogModule, type CatalogResource, type ResourceRef } from "@/domains/catalog/schemas";
 import { useCreateModule } from "@/domains/catalog/useCreateModule";
 import { useModule } from "@/domains/catalog/useModule";
 import { useModuleResourceMutations } from "@/domains/catalog/useModuleResourceMutations";
-import { catalogQueryKeys, usePersonalModules } from "@/domains/catalog/useModules";
+import { usePersonalModules } from "@/domains/catalog/useModules";
 import { useGlobalResources, usePersonalResources } from "@/domains/catalog/useResources";
 import { useUpdateModule } from "@/domains/catalog/useUpdateModule";
 import { ApiRequestError } from "@/lib/http/errors";

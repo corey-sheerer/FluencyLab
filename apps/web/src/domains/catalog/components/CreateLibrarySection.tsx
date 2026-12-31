@@ -7,13 +7,13 @@ import { Button } from "@/components/ui/button";
 import { LibraryFilterPills } from "@/domains/catalog/components/LibraryFilterPills";
 import { LibrarySearchInput } from "@/domains/catalog/components/LibrarySearchInput";
 import { ModulePickerSheet } from "@/domains/catalog/components/ModulePickerSheet";
+import { PersonalLibraryGrid } from "@/domains/catalog/components/PersonalLibraryGrid";
 import {
   PersonalLibraryAlerts,
   PersonalLibraryEmptyFilter,
   PersonalLibraryEmptySearch,
-  PersonalLibraryGrid,
   PersonalLibrarySkeleton,
-} from "@/domains/catalog/components/PersonalLibraryGrid";
+} from "@/domains/catalog/components/PersonalLibraryStates";
 import type { CatalogModule, CatalogResource } from "@/domains/catalog/schemas";
 import type { PersonalLibraryFilter } from "@/domains/catalog/unlinkedResources";
 import { usePersonalLibrary } from "@/domains/catalog/usePersonalLibrary";

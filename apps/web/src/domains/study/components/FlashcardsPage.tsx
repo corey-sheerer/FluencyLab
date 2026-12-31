@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { RetryBanner } from "@/components/feedback/RetryBanner";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -84,12 +85,7 @@ export function FlashcardsPage({
         {error ? (
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-5">
             <BackButton onBack={onBack} label={backLabel} />
-            <div role="alert" className="flex flex-col items-start gap-3 rounded-xl bg-card px-4 py-4 ring-1 ring-foreground/10">
-              <p className="text-sm text-foreground">{error}</p>
-              <Button type="button" className="min-h-11 min-w-11 px-4" onClick={onRetry}>
-                Try again
-              </Button>
-            </div>
+            <RetryBanner message={error} onRetry={onRetry} />
           </div>
         ) : null}
 

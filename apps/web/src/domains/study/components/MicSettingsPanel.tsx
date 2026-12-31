@@ -1,7 +1,7 @@
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/button";
 import type { AudioInputDevice } from "@/domains/study/audioInput";
-import type { MicBoostLevel, SpanishLocale } from "@/domains/study/micPreferences";
+import { isSpanishLocale, type MicBoostLevel, type SpanishLocale } from "@/domains/study/micPreferences";
 import { cn } from "@/lib/utils";
 
 const BOOSTS: readonly { id: MicBoostLevel; label: string }[] = [
@@ -17,7 +17,12 @@ const SPANISH_ACCENTS: readonly { id: SpanishLocale; label: string }[] = [
   { id: "es-ES", label: "Spain" },
 ];
 
-export interface MicSettings {
+export interface MicSettingsButtonProps {
+  open: boolean;
+  onToggle: () => void;
+}
+
+export interface MicSettingsPanelProps {
   microphones: readonly AudioInputDevice[];
   selectedDeviceId: string | null;
   activeMicLabel: string | null;
@@ -28,7 +33,9 @@ export interface MicSettings {
   onSpanishLocale: (locale: SpanishLocale) => void;
 }
 
-export function MicSettingsButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+export type MicSettings = MicSettingsPanelProps;
+
+export function MicSettingsButton({ open, onToggle }: MicSettingsButtonProps) {
   return (
     <Button type="button" variant="outline" className="min-h-11 min-w-11 px-3" aria-expanded={open} onClick={onToggle}>
       <AppIcon icon="lucide:sliders-horizontal" />
@@ -46,7 +53,7 @@ export function MicSettingsPanel({
   onDeviceId,
   onBoost,
   onSpanishLocale,
-}: MicSettings) {
+}: MicSettingsPanelProps) {
   const known = selectedDeviceId !== null && microphones.some((device) => device.deviceId === selectedDeviceId);
   const active = activeMicLabel ?? microphones.find((device) => device.deviceId === selectedDeviceId)?.label ?? "System default";
   return (
@@ -77,7 +84,9 @@ export function MicSettingsPanel({
           className="min-h-11 w-full rounded-lg border border-border bg-card px-3 text-base text-foreground"
           value={spanishLocale}
           onChange={(event) => {
-            onSpanishLocale(event.target.value as SpanishLocale);
+            if (isSpanishLocale(event.target.value)) {
+              onSpanishLocale(event.target.value);
+            }
           }}
         >
           {SPANISH_ACCENTS.map((item) => (

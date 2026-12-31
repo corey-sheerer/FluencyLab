@@ -2,23 +2,25 @@ import type { RouterHistory } from "@tanstack/history";
 import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 
 import {
-  CatalogRoute,
+  parseCatalogSearch,
+  parseCreateResourcesSearch,
+  parseLoginSearch,
+  parseModuleId,
+  parseStudySearch,
+} from "@/app/routeSearchSchemas";
+import { CatalogRoute, ModuleRoute } from "@/app/routes/CatalogRoutes";
+import {
   CreateHubRoute,
   CreateModuleRoute,
   CreateResourcesRoute,
   CreateVocabularyRoute,
-  HomeRoute,
-  LoginRoute,
   ManageModuleRoute,
-  ModuleRoute,
-  RootLayout,
-  StudyRoute,
-} from "@/app/routeViews";
-import {
-  parseCreateResourcesSearch,
-  parseModuleId,
-  resolveLegacyCreateRedirect,
-} from "@/domains/create/createSearch";
+} from "@/app/routes/CreateRoutes";
+import { HomeRoute } from "@/app/routes/HomeRoute";
+import { LoginRoute } from "@/app/routes/LoginRoute";
+import { RootLayout } from "@/app/routes/RootLayout";
+import { StudyRoute } from "@/app/routes/StudyRoute";
+import { resolveLegacyCreateRedirect } from "@/domains/create/createSearch";
 import { ServicesPage } from "@/domains/parsing/components/ServicesPage";
 
 const rootRoute = createRootRoute({
@@ -34,8 +36,7 @@ const homeRoute = createRoute({
 const catalogRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/catalog",
-  validateSearch: (search: Record<string, unknown>): { tab?: "library" } =>
-    search.tab === "library" ? { tab: "library" } : {},
+  validateSearch: parseCatalogSearch,
   component: CatalogRoute,
 });
 
@@ -48,12 +49,7 @@ const moduleRoute = createRoute({
 const studyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/resources/$resourceId/$toolId",
-  validateSearch: (search: Record<string, unknown>): { module?: string; from?: "library" } => ({
-    ...(typeof search.module === "string" && search.module.length > 0
-      ? { module: search.module }
-      : {}),
-    ...(search.from === "library" ? { from: "library" } : {}),
-  }),
+  validateSearch: parseStudySearch,
   component: StudyRoute,
 });
 
@@ -128,8 +124,7 @@ const servicesRoute = createRoute({
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
-  validateSearch: (search: Record<string, unknown>): { redirect?: string } =>
-    typeof search.redirect === "string" ? { redirect: search.redirect } : {},
+  validateSearch: parseLoginSearch,
   component: LoginRoute,
 });
 
@@ -155,3 +150,9 @@ export function createAppRouter(history?: RouterHistory) {
 }
 
 export type AppRouter = ReturnType<typeof createAppRouter>;
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: AppRouter;
+  }
+}

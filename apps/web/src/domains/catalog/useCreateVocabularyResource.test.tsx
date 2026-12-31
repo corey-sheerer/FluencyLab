@@ -4,13 +4,13 @@ import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { catalogQueryKeys } from "@/domains/catalog/catalogQueryKeys";
 import {
   createVocabularyResourceRequestSchema,
   type CreateVocabularyResourceInput,
   type VocabularyResource,
 } from "@/domains/catalog/schemas";
 import { useCreateVocabularyResource } from "@/domains/catalog/useCreateVocabularyResource";
-import { catalogQueryKeys } from "@/domains/catalog/useModules";
 import { useVocabularyResource } from "@/domains/catalog/useVocabularyResource";
 import { ApiRequestError } from "@/lib/http/errors";
 import { server } from "@/test/setup";
