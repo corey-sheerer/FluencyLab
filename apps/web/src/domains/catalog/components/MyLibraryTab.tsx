@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LibraryFilterPills } from "@/domains/catalog/components/LibraryFilterPills";
 import { LibrarySearchInput } from "@/domains/catalog/components/LibrarySearchInput";
+import { PersonalLibraryGrid } from "@/domains/catalog/components/PersonalLibraryGrid";
 import {
   PersonalLibraryAlerts,
   PersonalLibraryEmptyFilter,
   PersonalLibraryEmptySearch,
-  PersonalLibraryGrid,
   PersonalLibrarySkeleton,
-} from "@/domains/catalog/components/PersonalLibraryGrid";
+} from "@/domains/catalog/components/PersonalLibraryStates";
 import { studyLaunchesFor } from "@/domains/catalog/studyLaunches";
 import type { PersonalLibraryFilter } from "@/domains/catalog/unlinkedResources";
 import { usePersonalLibrary } from "@/domains/catalog/usePersonalLibrary";
