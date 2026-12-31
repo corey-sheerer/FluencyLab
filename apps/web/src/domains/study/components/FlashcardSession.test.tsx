@@ -300,6 +300,7 @@ describe("normal flashcard session", () => {
 
 describe("speak flashcard session", () => {
   it("shows Checking while transcription is in flight, then grades the answer", async () => {
+    const clock = manualTimer();
     const seen: SpeechListenOptions[] = [];
     let finish = () => undefined;
     const speech: SpeechListener = {
@@ -323,31 +324,56 @@ describe("speak flashcard session", () => {
         mode="speak"
         onBack={() => undefined}
         speech={speech}
+        timer={clock.timer}
       />,
     );
     expect(await screen.findByText("Checking…")).toBeInTheDocument();
     expect(seen[0]?.hints).toEqual(phraseHints("olla / cazuela"));
     finish();
-    expect(await screen.findByText("1 correct", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
+    await act(async () => {
+      clock.fire(SPEAK_ADVANCE_MS);
+    });
+    expect(await screen.findByText("1 correct")).toBeInTheDocument();
   });
 
   it("asks for the microphone, then grades a matching transcript correct", async () => {
+    const clock = manualTimer();
     const user = userEvent.setup();
-    render(<FlashcardSession cards={[mix]} mode="speak" onBack={() => undefined} speech={fakeSpeech(["to mix"])} />);
+    render(
+      <FlashcardSession
+        cards={[mix]}
+        mode="speak"
+        onBack={() => undefined}
+        speech={fakeSpeech(["to mix"])}
+        timer={clock.timer}
+      />,
+    );
 
     expect(await screen.findByRole("button", { name: "Allow using mic" })).toBeInTheDocument();
     expect(screen.getByText("This uses the microphone on this device.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Listen" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Allow using mic" }));
 
-    expect(await screen.findByText("1 correct", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
+    await act(async () => {
+      clock.fire(SPEAK_ADVANCE_MS);
+    });
+    expect(await screen.findByText("1 correct")).toBeInTheDocument();
     expect(screen.getByText("0 missed")).toBeInTheDocument();
   });
 
   it("shows a miss and lets a later match replace it", async () => {
+    const clock = manualTimer();
     const user = userEvent.setup();
     render(
-      <FlashcardSession cards={[pot, mix]} mode="speak" onBack={() => undefined} speech={fakeSpeech(["pan", "pot"])} />,
+      <FlashcardSession
+        cards={[pot, mix]}
+        mode="speak"
+        onBack={() => undefined}
+        speech={fakeSpeech(["pan", "pot"])}
+        timer={clock.timer}
+      />,
     );
 
     await user.click(await screen.findByRole("button", { name: "Allow using mic" }));
@@ -356,7 +382,11 @@ describe("speak flashcard session", () => {
     expect(screen.getByRole("button", { name: "Thumbs down" })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: "Listen" }));
-    expect(await screen.findByRole("heading", { name: "mezclar" }, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
+    await act(async () => {
+      clock.fire(SPEAK_ADVANCE_MS);
+    });
+    expect(await screen.findByRole("heading", { name: "mezclar" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Previous" }));
     expect(screen.getByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByText(/You said/)).not.toBeInTheDocument();
@@ -425,23 +455,61 @@ describe("speak flashcard session", () => {
   });
 
   it("accepts a bare English verb and a punctuated transcript", async () => {
+    const clock = manualTimer();
     const user = userEvent.setup();
-    const bare = render(<FlashcardSession cards={[mix]} mode="speak" onBack={() => undefined} speech={fakeSpeech(["mix"])} />);
+    const bare = render(
+      <FlashcardSession
+        cards={[mix]}
+        mode="speak"
+        onBack={() => undefined}
+        speech={fakeSpeech(["mix"])}
+        timer={clock.timer}
+      />,
+    );
     await user.click(await screen.findByRole("button", { name: "Allow using mic" }));
-    expect(await screen.findByText("1 correct", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
+    await act(async () => {
+      clock.fire(SPEAK_ADVANCE_MS);
+    });
+    expect(await screen.findByText("1 correct")).toBeInTheDocument();
     bare.unmount();
 
-    render(<FlashcardSession cards={[pot]} mode="speak" onBack={() => undefined} speech={fakeSpeech(["pot."])} />);
+    render(
+      <FlashcardSession
+        cards={[pot]}
+        mode="speak"
+        onBack={() => undefined}
+        speech={fakeSpeech(["pot."])}
+        timer={clock.timer}
+      />,
+    );
     await user.click(await screen.findByRole("button", { name: "Allow using mic" }));
-    expect(await screen.findByText("1 correct", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
+    await act(async () => {
+      clock.fire(SPEAK_ADVANCE_MS);
+    });
+    expect(await screen.findByText("1 correct")).toBeInTheDocument();
   });
 
   it("accepts a later speech alternative when the first guess misses", async () => {
+    const clock = manualTimer();
     const user = userEvent.setup();
-    render(<FlashcardSession cards={[pot]} mode="speak" onBack={() => undefined} speech={alternativeSpeech()} />);
+    render(
+      <FlashcardSession
+        cards={[pot]}
+        mode="speak"
+        onBack={() => undefined}
+        speech={alternativeSpeech()}
+        timer={clock.timer}
+      />,
+    );
 
     await user.click(await screen.findByRole("button", { name: "Allow using mic" }));
-    expect(await screen.findByText("1 correct", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Thumbs up" })).toHaveAttribute("aria-pressed", "true");
+    await act(async () => {
+      clock.fire(SPEAK_ADVANCE_MS);
+    });
+    expect(await screen.findByText("1 correct")).toBeInTheDocument();
     expect(screen.queryByText(/You said/)).not.toBeInTheDocument();
   });
 

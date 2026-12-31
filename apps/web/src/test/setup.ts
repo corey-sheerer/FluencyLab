@@ -20,6 +20,7 @@ vi.mock("@iconify/react", () => ({
 export const server = setupServer();
 
 beforeAll(() => {
+  Object.defineProperty(window, "scrollTo", { value: vi.fn(), writable: true, configurable: true });
   server.listen({ onUnhandledFrame: "error" });
 });
 
