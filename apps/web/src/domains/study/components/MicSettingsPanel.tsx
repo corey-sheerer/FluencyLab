@@ -1,7 +1,7 @@
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/button";
 import type { AudioInputDevice } from "@/domains/study/audioInput";
-import type { MicBoostLevel, SpanishLocale } from "@/domains/study/micPreferences";
+import { isSpanishLocale, type MicBoostLevel, type SpanishLocale } from "@/domains/study/micPreferences";
 import { cn } from "@/lib/utils";
 
 const BOOSTS: readonly { id: MicBoostLevel; label: string }[] = [
@@ -77,7 +77,9 @@ export function MicSettingsPanel({
           className="min-h-11 w-full rounded-lg border border-border bg-card px-3 text-base text-foreground"
           value={spanishLocale}
           onChange={(event) => {
-            onSpanishLocale(event.target.value as SpanishLocale);
+            if (isSpanishLocale(event.target.value)) {
+              onSpanishLocale(event.target.value);
+            }
           }}
         >
           {SPANISH_ACCENTS.map((item) => (

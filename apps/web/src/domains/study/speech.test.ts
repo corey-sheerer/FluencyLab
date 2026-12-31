@@ -4,13 +4,15 @@ import {
   browserSpeech,
   createBrowserSpeech,
   listenForSpeech,
-  nextSpanishRecognitionLocale,
   recognitionTranscripts,
-  speechLocale,
   SPEECH_ABORT_RETRY_MS,
   SPEECH_TEARDOWN_MS,
-  type SpeechListenHandlers,
 } from "@/domains/study/speech";
+import {
+  nextSpanishRecognitionLocale,
+  speechLocale,
+  type SpeechListenHandlers,
+} from "@/domains/study/speechTypes";
 
 interface FakeTrack {
   label: string;

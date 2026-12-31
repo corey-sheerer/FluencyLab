@@ -1,19 +1,17 @@
 import { listAudioInputs, openAudioCapture, type OpenAudioCaptureOptions, type PendingAudioCapture } from "@/domains/study/audioInput";
 import { recordSpeechClip, selectRecorderMime, type RecordingSession } from "@/domains/study/audioRecorder";
-import { browserSpeech, speechLocale, type MicAccess, type SpeechListenOptions, type SpeechListenSession, type SpeechListener } from "@/domains/study/speech";
-import { transcribeSpeech, type TranscribeSpeechRequest, type TranscribeSpeechResponse } from "@/domains/study/speechApi";
+import { isDeniedError, readMicrophoneState, requestMicrophone, watchMediaDevices } from "@/domains/study/micAccess";
+import { browserSpeech } from "@/domains/study/speech";
+import { isSpeechLanguage, transcribeSpeech, type TranscribeSpeechRequest, type TranscribeSpeechResponse } from "@/domains/study/speechApi";
+import {
+  resolveSpeechListenOptions,
+  speechLocale,
+  type SpeechListenOptions,
+  type SpeechListenSession,
+  type SpeechListener,
+} from "@/domains/study/speechTypes";
 import { createWarmAudio } from "@/domains/study/warmCapture";
 import { ApiRequestError } from "@/lib/http/errors";
-
-const SPEECH_LANGUAGES = new Set<TranscribeSpeechRequest["language"]>([
-  "es-419",
-  "es-MX",
-  "es-US",
-  "es-ES",
-  "es",
-  "en-US",
-  "en",
-]);
 
 export interface ApiSpeechDependencies {
   transcribe?: (payload: TranscribeSpeechRequest, options?: { signal?: AbortSignal }) => Promise<TranscribeSpeechResponse>;
@@ -47,15 +45,7 @@ export function createApiSpeech(dependencies: ApiSpeechDependencies = {}): Speec
       return requestMicrophone();
     },
     listMicrophones: listAudioInputs,
-    watchDevices(onChange) {
-      const media = navigator.mediaDevices;
-      if (!media || typeof media.addEventListener !== "function") {
-        return () => undefined;
-      }
-      const handle = () => onChange();
-      media.addEventListener("devicechange", handle);
-      return () => media.removeEventListener("devicechange", handle);
-    },
+    watchDevices: watchMediaDevices,
     release() {
       generation += 1;
       warm.release();
@@ -66,7 +56,7 @@ export function createApiSpeech(dependencies: ApiSpeechDependencies = {}): Speec
         preferBrowser = true;
         return fallback.listen(language, handlers, localeOrOptions);
       }
-      const options = resolveOptions(localeOrOptions);
+      const options = resolveSpeechListenOptions(localeOrOptions);
       const abort = new AbortController();
       let stopped = false;
       let recording: RecordingSession | null = null;
@@ -159,7 +149,7 @@ export function createApiSpeech(dependencies: ApiSpeechDependencies = {}): Speec
           if (stopped) {
             return;
           }
-          if (isDenied(error)) {
+          if (isDeniedError(error)) {
             handlers.onDenied();
             return;
           }
@@ -202,17 +192,10 @@ function speechPayload(
 
 function speechLanguage(language: "es" | "en", locale?: string): TranscribeSpeechRequest["language"] {
   const chosen = speechLocale(language, locale);
-  if (SPEECH_LANGUAGES.has(chosen as TranscribeSpeechRequest["language"])) {
-    return chosen as TranscribeSpeechRequest["language"];
+  if (isSpeechLanguage(chosen)) {
+    return chosen;
   }
   return language === "en" ? "en-US" : "es-419";
-}
-
-function resolveOptions(localeOrOptions?: string | SpeechListenOptions): SpeechListenOptions {
-  if (typeof localeOrOptions === "string" || localeOrOptions === undefined) {
-    return { locale: localeOrOptions, deviceId: null, boost: "normal" };
-  }
-  return localeOrOptions;
 }
 
 function fallbackScopeFor(error: unknown): "permanent" | "transient" | null {
@@ -237,43 +220,4 @@ function defaultRecorderSupported(): boolean {
   } catch {
     return false;
   }
-}
-
-async function readMicrophoneState(): Promise<MicAccess> {
-  try {
-    const status = await navigator.permissions?.query({ name: "microphone" as PermissionName });
-    if (status?.state === "granted") {
-      return "granted";
-    }
-    if (status?.state === "denied") {
-      return "denied";
-    }
-  } catch {
-    return "unknown";
-  }
-  return "unknown";
-}
-
-async function requestMicrophone(): Promise<Exclude<MicAccess, "unknown">> {
-  if (!navigator.mediaDevices?.getUserMedia) {
-    return "unavailable";
-  }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    for (const track of stream.getTracks()) {
-      track.stop();
-    }
-    return "granted";
-  } catch (error) {
-    const name = error instanceof DOMException ? error.name : "";
-    if (name === "NotFoundError" || name === "NotReadableError") {
-      return "unavailable";
-    }
-    return "denied";
-  }
-}
-
-function isDenied(error: unknown): boolean {
-  const name = error instanceof DOMException ? error.name : "";
-  return name === "NotAllowedError" || name === "SecurityError";
 }

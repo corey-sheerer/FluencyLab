@@ -8,7 +8,7 @@ import { FlashcardsPage } from "@/domains/study/components/FlashcardsPage";
 import type { SessionCard } from "@/domains/study/deckBuilder";
 import type { MicPreferenceStore, MicPreferences } from "@/domains/study/micPreferences";
 import { MAX_CARD_ACTIVE_MS, type FlashcardSessionResult } from "@/domains/study/sessionMetrics";
-import type { SpeechListenOptions, SpeechListener } from "@/domains/study/speech";
+import type { SpeechListenOptions, SpeechListener } from "@/domains/study/speechTypes";
 import type { StudySense } from "@/domains/study/studySense";
 import type { Clock, VisibilityObserver } from "@/domains/study/timer";
 import { phraseHints, SPEAK_ACTIVE_GRACE_MS, SPEAK_ADVANCE_MS, SPEAK_IDLE_MS, SPEAK_MAX_MS } from "@/domains/study/useSpeakRecognition";

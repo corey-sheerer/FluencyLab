@@ -18,7 +18,7 @@ import {
 import { sharedMicPreferences, type MicPreferenceStore } from "@/domains/study/micPreferences";
 import { buildSessionResult, type FlashcardSessionResult } from "@/domains/study/sessionMetrics";
 import { apiSpeech } from "@/domains/study/apiSpeech";
-import type { SpeechListener } from "@/domains/study/speech";
+import type { SpeechListener } from "@/domains/study/speechTypes";
 import {
   browserClock,
   browserTimer,

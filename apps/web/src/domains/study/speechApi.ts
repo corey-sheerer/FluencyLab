@@ -19,6 +19,10 @@ export const transcribeSpeechResponseSchema = z.object({
 export type TranscribeSpeechRequest = z.infer<typeof transcribeSpeechRequestSchema>;
 export type TranscribeSpeechResponse = z.infer<typeof transcribeSpeechResponseSchema>;
 
+export function isSpeechLanguage(value: string): value is TranscribeSpeechRequest["language"] {
+  return speechLanguages.some((language) => language === value);
+}
+
 export const SPEECH_REQUEST_TIMEOUT_MS = 12_000;
 
 export interface TranscribeSpeechOptions {

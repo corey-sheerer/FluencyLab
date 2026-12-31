@@ -5,7 +5,7 @@ import { ListeningBars } from "@/domains/study/components/FlashcardFace";
 import { MicSettingsButton, MicSettingsPanel, type MicSettings } from "@/domains/study/components/MicSettingsPanel";
 import type { AnswerReading } from "@/domains/language/answerEvaluation";
 import type { FlashcardMode } from "@/domains/study/deckBuilder";
-import type { MicAccess } from "@/domains/study/speech";
+import type { MicAccess } from "@/domains/study/speechTypes";
 
 export function BrowseBar({
   index,

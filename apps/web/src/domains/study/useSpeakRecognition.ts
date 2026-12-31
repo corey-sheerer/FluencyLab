@@ -6,7 +6,7 @@ import type { SessionCard } from "@/domains/study/deckBuilder";
 import type { FlashcardSessionAction } from "@/domains/study/flashcardSessionReducer";
 import type { MicBoostLevel, MicPreferenceStore, MicPreferences, SpanishLocale } from "@/domains/study/micPreferences";
 import { sharedMicPreferences } from "@/domains/study/micPreferences";
-import type { MicAccess, SpeechListener, SpeechPassInfo } from "@/domains/study/speech";
+import type { MicAccess, SpeechListener, SpeechPassInfo } from "@/domains/study/speechTypes";
 import { browserClock, type Clock, type Timer } from "@/domains/study/timer";
 
 export const SPEAK_IDLE_MS = 10000;
