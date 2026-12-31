@@ -18,11 +18,11 @@ import {
 import { useCreateVocabularyResource } from "@/domains/catalog/useCreateVocabularyResource";
 import { usePersonalModules } from "@/domains/catalog/useModules";
 import { useUpdateModule } from "@/domains/catalog/useUpdateModule";
+import type { VocabularyJsonInputFormat } from "@/domains/catalog/vocabularyJson";
 import {
   mapVocabularyServerErrors,
   type MappedVocabularyServerErrors,
-  type VocabularyJsonInputFormat,
-} from "@/domains/catalog/vocabularyJson";
+} from "@/domains/catalog/vocabularyServerErrors";
 import { ApiRequestError, getApiErrorMessage } from "@/lib/http/errors";
 
 export interface CreateVocabularySlotProps {

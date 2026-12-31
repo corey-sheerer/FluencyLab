@@ -7,7 +7,6 @@ import {
   type CEFRLevel,
   type CreateVocabularyResourcePayload,
 } from "@/domains/catalog/schemas";
-import { ApiRequestError } from "@/lib/http/errors";
 
 /**
  * Maximum UTF-8 byte size accepted by the catalog resource endpoint (512 KiB).
@@ -32,146 +31,6 @@ const flatVocabularySchema = z
     subtopics: createVocabularyBodySchema.shape.subtopics,
   })
   .strict();
-
-/**
- * Minimal starter skeleton in the flat vocabulary JSON format.
- */
-export const VOCABULARY_TEMPLATE_JSON = JSON.stringify(
-  {
-    title: "My Vocabulary Set",
-    language: "es",
-    cefr_level: "A1",
-    visual_icon: "lucide:library",
-    items: [
-      {
-        term: "el ejemplo",
-        part_of_speech: "noun",
-        senses: [
-          {
-            context_tag: "general",
-            translation: "example",
-            definition: "A thing characteristic of its kind or illustrating a general rule.",
-            frequency: "standard",
-            visual_icon: "lucide:book-open",
-            seed_examples: [
-              {
-                target: "Este es un buen ejemplo.",
-                english: "This is a good example.",
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  null,
-  2,
-);
-
-/**
- * Realistic example resource in the flat vocabulary JSON format ("Coffee Shop Essentials").
- */
-export const VOCABULARY_EXAMPLE_JSON = JSON.stringify(
-  {
-    title: "Coffee Shop Essentials",
-    language: "es",
-    cefr_level: "A1",
-    visual_icon: "lucide:coffee",
-    items: [
-      {
-        term: "el café",
-        part_of_speech: "noun",
-        senses: [
-          {
-            context_tag: "beverage",
-            translation: "coffee",
-            definition: "A hot brewed drink made from roasted coffee beans.",
-            frequency: "common",
-            visual_icon: "lucide:coffee",
-            seed_examples: [
-              {
-                target: "Quiero un café con leche, por favor.",
-                english: "I would like a coffee with milk, please.",
-              },
-            ],
-          },
-          {
-            context_tag: "place",
-            translation: "café",
-            definition: "A small shop or restaurant serving coffee and light refreshments.",
-            frequency: "standard",
-            visual_icon: "lucide:utensils",
-            seed_examples: [
-              {
-                target: "Nos vemos en el café de la esquina.",
-                english: "See you at the café on the corner.",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        term: "pedir",
-        part_of_speech: "verb",
-        senses: [
-          {
-            context_tag: "restaurant",
-            translation: "to order",
-            definition: "To ask for food or drinks in a café or restaurant.",
-            frequency: "common",
-            visual_icon: "lucide:utensils",
-            seed_examples: [
-              {
-                target: "¿Puedo pedir la carta?",
-                english: "May I order from the menu?",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        term: "la taza",
-        part_of_speech: "noun",
-        senses: [
-          {
-            context_tag: "dining",
-            translation: "cup / mug",
-            definition: "A small open container with a handle used for drinking hot beverages.",
-            frequency: "common",
-            visual_icon: "lucide:cup-soda",
-            seed_examples: [
-              {
-                target: "Una taza grande de té verde.",
-                english: "A large cup of green tea.",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        term: "la cuenta",
-        part_of_speech: "noun",
-        senses: [
-          {
-            context_tag: "payment",
-            translation: "the check / bill",
-            definition: "The statement of money owed for food and drinks.",
-            frequency: "common",
-            visual_icon: "lucide:wallet",
-            seed_examples: [
-              {
-                target: "Disculpe, ¿nos trae la cuenta?",
-                english: "Excuse me, could you bring us the check?",
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  null,
-  2,
-);
 
 export type VocabularyJsonInputFormat = "flat" | "wrapped";
 
@@ -206,11 +65,6 @@ export type VocabularyJsonParseResult =
       readonly inputFormat: VocabularyJsonInputFormat;
       readonly byteLength: number;
     };
-
-export interface MappedVocabularyServerErrors {
-  readonly summary: string;
-  readonly fieldIssues: readonly VocabularyJsonIssue[];
-}
 
 function utf8ByteLength(value: string): number {
   return utf8Encoder.encode(value).length;
@@ -491,95 +345,5 @@ export function parseAndValidateVocabularyJson(raw: string): VocabularyJsonParse
     preview: buildVocabularyPreviewSummary(payload),
     inputFormat,
     byteLength,
-  };
-}
-
-/**
- * Maps an API or unknown submission error into a user-facing summary and
- * path-aligned field issues (stripping leading `"body."` for flat inputs).
- */
-export function mapVocabularyServerErrors(
-  error: unknown,
-  inputFormat?: VocabularyJsonInputFormat,
-): MappedVocabularyServerErrors {
-  if (!(error instanceof ApiRequestError)) {
-    return {
-      summary: "We couldn't create your vocabulary resource right now. Please try again.",
-      fieldIssues: [],
-    };
-  }
-
-  if (error.status === 422) {
-    const fieldIssues = Object.entries(error.fieldErrors).map(([path, message]) => ({
-      path: inputFormat === "flat" && path.startsWith("body.") ? path.slice("body.".length) : path,
-      message,
-    }));
-
-    return {
-      summary: error.detail.trim() || "Please fix the highlighted validation errors.",
-      fieldIssues,
-    };
-  }
-
-  if (error.status === 413) {
-    return {
-      summary: error.detail.trim() || "JSON payload is larger than the 512 KiB limit.",
-      fieldIssues: [],
-    };
-  }
-
-  if (error.status === 401) {
-    return {
-      summary: "Your session has expired. Please sign in again and retry.",
-      fieldIssues: [],
-    };
-  }
-
-  return {
-    summary:
-      error.detail.trim() ||
-      error.title.trim() ||
-      "We couldn't create your vocabulary resource right now. Please try again.",
-    fieldIssues: [],
-  };
-}
-
-export interface PartitionedVocabularyServerError {
-  readonly visualIconError: string | undefined;
-  readonly alertServerError: MappedVocabularyServerErrors | null;
-}
-
-/**
- * Splits out inline `visual_icon` field errors when the cover icon field is visible
- * so `visual_icon`-only 422s do not leave an empty summary alert banner behind.
- */
-export function partitionVocabularyServerError(
-  serverError: MappedVocabularyServerErrors | null,
-  isJsonValid: boolean,
-): PartitionedVocabularyServerError {
-  if (serverError === null) {
-    return { visualIconError: undefined, alertServerError: null };
-  }
-  if (!isJsonValid) {
-    return { visualIconError: undefined, alertServerError: serverError };
-  }
-
-  const visualIconError = serverError.fieldIssues.find(
-    (issue) => issue.path === "visual_icon",
-  )?.message;
-  if (visualIconError === undefined) {
-    return { visualIconError: undefined, alertServerError: serverError };
-  }
-
-  const remainingFieldIssues = serverError.fieldIssues.filter(
-    (issue) => issue.path !== "visual_icon",
-  );
-  if (remainingFieldIssues.length === 0) {
-    return { visualIconError, alertServerError: null };
-  }
-
-  return {
-    visualIconError,
-    alertServerError: { ...serverError, fieldIssues: remainingFieldIssues },
   };
 }

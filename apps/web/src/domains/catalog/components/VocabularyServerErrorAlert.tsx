@@ -1,4 +1,4 @@
-import type { MappedVocabularyServerErrors } from "@/domains/catalog/vocabularyJson";
+import type { MappedVocabularyServerErrors } from "@/domains/catalog/vocabularyServerErrors";
 
 export interface VocabularyServerErrorAlertProps {
   id: string;

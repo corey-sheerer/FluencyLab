@@ -16,7 +16,7 @@ import {
   type CatalogModule,
   type VocabularyResource,
 } from "@/domains/catalog/schemas";
-import { VOCABULARY_EXAMPLE_JSON } from "@/domains/catalog/vocabularyJson";
+import { VOCABULARY_EXAMPLE_JSON } from "@/domains/catalog/vocabularyJsonTemplates";
 import { resetHttpAuth } from "@/lib/http/request";
 import { server } from "@/test/setup";
 

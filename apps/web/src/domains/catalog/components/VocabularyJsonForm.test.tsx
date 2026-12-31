@@ -20,12 +20,12 @@ import {
   type VocabularyResource,
 } from "@/domains/catalog/schemas";
 import type { ClipboardAdapter, JsonFileReaderAdapter } from "@/domains/catalog/vocabularyIoAdapters";
+import { MAX_VOCABULARY_JSON_BYTES } from "@/domains/catalog/vocabularyJson";
 import {
-  MAX_VOCABULARY_JSON_BYTES,
   VOCABULARY_EXAMPLE_JSON,
   VOCABULARY_TEMPLATE_JSON,
-  type MappedVocabularyServerErrors,
-} from "@/domains/catalog/vocabularyJson";
+} from "@/domains/catalog/vocabularyJsonTemplates";
+import type { MappedVocabularyServerErrors } from "@/domains/catalog/vocabularyServerErrors";
 
 function makeModule(overrides: Partial<CatalogModule> = {}): CatalogModule {
   return {
