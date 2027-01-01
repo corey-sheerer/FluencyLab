@@ -105,3 +105,20 @@ make web
 The Vite dev server is `http://localhost:5173`. `VITE_API_BASE_URL` defaults to `http://localhost:8000`. Leave `VITE_MEDIA_BASE_URL` empty in the repo-root `.env` for offline local study. Set it to the dev Terraform output of the same name when you want illustration URLs to resolve against the media bucket.
 
 To sign in offline, click **Continue with Google** on `/login` — Firebase Auth Emulator opens its built-in account picker where you can create or pick any mock Google account. Emulator accounts reset on restart unless `--export-on-exit` / `--import` is used.
+
+## 5. Vertex AI agent runtime (optional)
+
+Start the shared FastAPI agent runtime when developing or testing `agents/` locally. In deployed environments, `fluencylab-agent-<env>` is private IAM-only and `services/api` is its sole caller.
+
+- **Prerequisites:** `uv` (Python `3.11+`), Application Default Credentials (`gcloud auth application-default login`), and Vertex AI env vars:
+  - `GCP_PROJECT_ID` (required for Vertex AI calls, with `aiplatform.googleapis.com` enabled)
+  - `VERTEX_LOCATION=global` (or region; defaults to `global`)
+  - `GEMINI_MODEL` (optional model override)
+
+```bash
+cd agents && GCP_PROJECT_ID="<your-gcp-project-id>" VERTEX_LOCATION=global \
+  uv run uvicorn fluencylab_agents.server:app --port 8081 --reload
+```
+
+- **Health check (does not initialize Vertex AI):** `curl http://localhost:8081/health` (`{"status":"ok"}`)
+- **Internal creator turn endpoint:** `POST http://localhost:8081/v1/resource-creators/vocabulary/turns`
