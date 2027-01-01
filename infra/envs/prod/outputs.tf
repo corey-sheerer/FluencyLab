@@ -9,8 +9,8 @@ output "GCP_REGION" {
 }
 
 output "VERTEX_AGENT_ENDPOINT" {
-  description = "Vertex agent endpoint. Empty until the agent stack is deployed."
-  value       = ""
+  description = "HTTPS URL of the private Vertex AI agent Cloud Run service."
+  value       = module.vertex_agent.endpoint
 }
 
 output "VITE_API_BASE_URL" {
@@ -26,6 +26,11 @@ output "WEB_APP_URL" {
 output "ARTIFACT_REGISTRY_URL" {
   description = "Artifact Registry Docker repository for the API image."
   value       = module.cloud_run.artifact_registry_url
+}
+
+output "AGENT_ARTIFACT_REGISTRY_URL" {
+  description = "Artifact Registry Docker repository for the Vertex AI agent image."
+  value       = module.vertex_agent.artifact_registry_url
 }
 
 output "VITE_MEDIA_BASE_URL" {

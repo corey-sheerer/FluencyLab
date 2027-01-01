@@ -5,6 +5,10 @@ region                  = "us-central1"
 env                     = "dev"
 firestore_database_id   = "fluencylab-dev"
 image_digest            = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+agent_image_digest      = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+# Optional Vertex agent and resource creator overrides:
+# vertex_location           = "global"
+# resource_creator_provider = "vertex"
 cors_origins            = ["http://localhost:5173"]
 min_instance_count      = 0
 max_instance_count      = 2

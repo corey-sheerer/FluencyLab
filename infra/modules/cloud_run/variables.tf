@@ -92,3 +92,25 @@ variable "deletion_protection" {
   type        = bool
   description = "When true, Terraform will not destroy the Cloud Run service."
 }
+
+variable "vertex_agent_endpoint" {
+  type        = string
+  description = "HTTPS base URL of the private Vertex AI agent Cloud Run service passed as VERTEX_AGENT_ENDPOINT."
+  default     = ""
+
+  validation {
+    condition     = var.vertex_agent_endpoint == "" || can(regex("^https://[^\\s]+$", var.vertex_agent_endpoint))
+    error_message = "vertex_agent_endpoint must be empty or an https:// URL without whitespace."
+  }
+}
+
+variable "resource_creator_provider" {
+  type        = string
+  description = "Resource creator backend provider passed to the API as RESOURCE_CREATOR_PROVIDER."
+  default     = "vertex"
+
+  validation {
+    condition     = contains(["vertex", "disabled"], var.resource_creator_provider)
+    error_message = "resource_creator_provider must be \"vertex\" or \"disabled\"."
+  }
+}

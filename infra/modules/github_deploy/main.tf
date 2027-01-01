@@ -105,3 +105,11 @@ resource "google_service_account_iam_member" "runtime_sa_user" {
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.deploy[0].email}"
 }
+
+resource "google_service_account_iam_member" "agent_sa_user" {
+  count = var.enable_github_deploy ? 1 : 0
+
+  service_account_id = var.agent_service_account_id
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.deploy[0].email}"
+}
