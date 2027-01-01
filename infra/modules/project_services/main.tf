@@ -14,6 +14,7 @@ locals {
     "sts.googleapis.com",
     "storage.googleapis.com",
     "speech.googleapis.com",
+    "aiplatform.googleapis.com",
   ])
 }
 

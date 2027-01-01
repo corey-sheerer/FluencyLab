@@ -1,0 +1,119 @@
+{
+  "intent": "draft_ready",
+  "assistant_message": "Here is the 5-word quick starter set you requested.",
+  "draft": {
+    "title": "Quick Spanish Greetings",
+    "language": null,
+    "cefr_level": null,
+    "visual_icon": null,
+    "items": [
+      {
+        "lexeme_id": null,
+        "term": "hola",
+        "part_of_speech": "other",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "greetings",
+            "translation": "hello",
+            "definition": "Standard friendly greeting used at any time of day.",
+            "frequency": "common",
+            "visual_icon": "lucide:message-circle",
+            "seed_examples": [
+              {
+                "target": "¡Hola! ¿Cómo estás hoy?",
+                "english": "Hello! How are you today?"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "buenos días",
+        "part_of_speech": "other",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "greetings",
+            "translation": "good morning",
+            "definition": "Polite morning greeting used until midday.",
+            "frequency": "common",
+            "visual_icon": "lucide:sun",
+            "seed_examples": [
+              {
+                "target": "Buenos días, señora García.",
+                "english": "Good morning, Mrs. García."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "por favor",
+        "part_of_speech": "other",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "general",
+            "translation": "please",
+            "definition": "Polite expression used when making a request.",
+            "frequency": "common",
+            "visual_icon": "lucide:sparkles",
+            "seed_examples": [
+              {
+                "target": "Un vaso de agua, por favor.",
+                "english": "A glass of water, please."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "gracias",
+        "part_of_speech": "other",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "general",
+            "translation": "thank you",
+            "definition": "Expression of gratitude.",
+            "frequency": "common",
+            "visual_icon": "lucide:heart",
+            "seed_examples": [
+              {
+                "target": "Muchas gracias por su ayuda.",
+                "english": "Thank you very much for your help."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "adiós",
+        "part_of_speech": "other",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "greetings",
+            "translation": "goodbye",
+            "definition": "Standard farewell when parting ways.",
+            "frequency": "common",
+            "visual_icon": "lucide:book-open",
+            "seed_examples": [
+              {
+                "target": "Adiós, nos vemos mañana.",
+                "english": "Goodbye, see you tomorrow."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "existing_matches": [],
+  "warnings": []
+}

@@ -66,3 +66,13 @@ variable "runtime_service_account_id" {
     error_message = "runtime_service_account_id must be a full service account resource name (projects/.../serviceAccounts/...)."
   }
 }
+
+variable "agent_service_account_id" {
+  type        = string
+  description = "Full resource name of the Vertex AI agent Cloud Run runtime service account (projects/.../serviceAccounts/...)."
+
+  validation {
+    condition     = can(regex("^projects/[^/\\s]+/serviceAccounts/[^\\s@]+@[^\\s@]+\\.iam\\.gserviceaccount\\.com$", var.agent_service_account_id))
+    error_message = "agent_service_account_id must be a full service account resource name (projects/.../serviceAccounts/...)."
+  }
+}

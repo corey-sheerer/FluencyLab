@@ -18,6 +18,11 @@ on:
         required: false
         type: boolean
         default: false
+      run_agents:
+        description: Run Vertex AI agent ruff, mypy, and pytest checks
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -122,3 +127,39 @@ jobs:
       - name: Run unit tests
         working-directory: apps/web
         run: npm run test
+
+  verify-agents:
+    name: Verify Agents
+    if: ${{ inputs.run_agents }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.9.3"
+          python-version: "3.11"
+          enable-cache: true
+          cache-dependency-glob: agents/uv.lock
+
+      - name: Install dependencies
+        working-directory: agents
+        run: uv sync --frozen
+
+      - name: Run ruff lint check
+        working-directory: agents
+        run: uv run ruff check .
+
+      - name: Run ruff format check
+        working-directory: agents
+        run: uv run ruff format --check .
+
+      - name: Run mypy strict check
+        working-directory: agents
+        run: uv run mypy --strict src
+
+      - name: Run pytest
+        working-directory: agents
+        run: uv run pytest -v

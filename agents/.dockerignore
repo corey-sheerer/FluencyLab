@@ -1,0 +1,14 @@
+.venv
+__pycache__
+**/__pycache__
+*.pyc
+**/*.pyc
+.mypy_cache
+.pytest_cache
+.ruff_cache
+evals
+assets
+staging
+.env*
+.git*
+*.egg-info

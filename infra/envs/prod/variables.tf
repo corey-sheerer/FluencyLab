@@ -48,6 +48,66 @@ variable "image_digest" {
   }
 }
 
+variable "agent_image_digest" {
+  type        = string
+  description = "Vertex agent image digest, sha256 and 64 lowercase hex characters."
+
+  validation {
+    condition     = can(regex("^sha256:[0-9a-f]{64}$", var.agent_image_digest))
+    error_message = "agent_image_digest must look like sha256:<64 hex>."
+  }
+}
+
+variable "vertex_location" {
+  type        = string
+  description = "Vertex AI endpoint location passed to the agent runtime as VERTEX_LOCATION."
+  default     = "global"
+
+  validation {
+    condition     = length(trimspace(var.vertex_location)) > 0
+    error_message = "vertex_location must be a non-empty string."
+  }
+}
+
+variable "agent_gemini_model" {
+  type        = string
+  description = "Optional Gemini model override passed to the agent runtime as GEMINI_MODEL when non-empty."
+  default     = ""
+}
+
+variable "agent_min_instance_count" {
+  type        = number
+  description = "Minimum Cloud Run instances for the Vertex agent service."
+  default     = 0
+
+  validation {
+    condition     = var.agent_min_instance_count >= 0
+    error_message = "agent_min_instance_count must be zero or greater."
+  }
+}
+
+variable "agent_max_instance_count" {
+  type        = number
+  description = "Maximum Cloud Run instances for the Vertex agent service."
+  default     = 2
+
+  validation {
+    condition     = var.agent_max_instance_count >= 1 && var.agent_max_instance_count >= var.agent_min_instance_count
+    error_message = "agent_max_instance_count must be at least 1 and at least agent_min_instance_count."
+  }
+}
+
+variable "resource_creator_provider" {
+  type        = string
+  description = "Resource creator backend provider passed to the API as RESOURCE_CREATOR_PROVIDER."
+  default     = "vertex"
+
+  validation {
+    condition     = contains(["vertex", "disabled"], var.resource_creator_provider)
+    error_message = "resource_creator_provider must be \"vertex\" or \"disabled\"."
+  }
+}
+
 variable "cors_origins" {
   type        = list(string)
   description = "Extra browser origins allowed to call the API. The Firebase Hosting origin is added automatically."

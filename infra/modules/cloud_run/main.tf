@@ -58,6 +58,16 @@ resource "google_cloud_run_v2_service" "api" {
         value = join(",", var.cors_origins)
       }
 
+      env {
+        name  = "VERTEX_AGENT_ENDPOINT"
+        value = var.vertex_agent_endpoint
+      }
+
+      env {
+        name  = "RESOURCE_CREATOR_PROVIDER"
+        value = var.resource_creator_provider
+      }
+
       startup_probe {
         http_get {
           path = "/health"

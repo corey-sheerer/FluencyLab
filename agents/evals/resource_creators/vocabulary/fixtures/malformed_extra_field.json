@@ -1,0 +1,8 @@
+{
+  "intent": "clarify",
+  "assistant_message": "Could you narrow down the topic?",
+  "draft": null,
+  "existing_matches": [],
+  "warnings": [],
+  "unexpected_model_metadata": "should-fail-extra-forbid"
+}

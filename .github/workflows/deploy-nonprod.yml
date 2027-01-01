@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "infra/**"
+      - "agents/**"
       - "services/api/**"
       - "!services/api/fixtures/**"
       - "!services/api/**/*.md"
@@ -20,12 +21,17 @@ on:
   workflow_dispatch:
     inputs:
       full_deploy:
-        description: Deploy all layers (infra, api, web)
+        description: Deploy all layers (infra, agent, api, web)
         required: false
         type: boolean
         default: false
       deploy_infra:
         description: Deploy infrastructure (Terraform)
+        required: false
+        type: boolean
+        default: false
+      deploy_agent:
+        description: Deploy Vertex AI Agent (Cloud Run)
         required: false
         type: boolean
         default: false
@@ -46,6 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       infra: ${{ steps.detect.outputs.infra }}
+      agent: ${{ steps.detect.outputs.agent }}
       api: ${{ steps.detect.outputs.api }}
       web: ${{ steps.detect.outputs.web }}
     steps:
@@ -62,25 +69,28 @@ jobs:
           SHA: ${{ github.sha }}
           INPUT_FULL_DEPLOY: ${{ inputs.full_deploy }}
           INPUT_DEPLOY_INFRA: ${{ inputs.deploy_infra }}
+          INPUT_DEPLOY_AGENT: ${{ inputs.deploy_agent }}
           INPUT_DEPLOY_API: ${{ inputs.deploy_api }}
           INPUT_DEPLOY_WEB: ${{ inputs.deploy_web }}
         run: |
           set -euo pipefail
           infra=false
+          agent=false
           api=false
           web=false
 
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             if [ "$INPUT_FULL_DEPLOY" = "true" ]; then
-              infra=true; api=true; web=true
+              infra=true; agent=true; api=true; web=true
             else
               infra="${INPUT_DEPLOY_INFRA:-false}"
+              agent="${INPUT_DEPLOY_AGENT:-false}"
               api="${INPUT_DEPLOY_API:-false}"
               web="${INPUT_DEPLOY_WEB:-false}"
             fi
           elif [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
             echo "Base commit unavailable (${BEFORE:-empty}); defaulting all layers to true."
-            infra=true; api=true; web=true
+            infra=true; agent=true; api=true; web=true
           else
             CHANGED_FILES=$(git diff --name-only "$BEFORE" "$SHA")
             echo "Changed files between ${BEFORE} and ${SHA}:"
@@ -89,6 +99,9 @@ jobs:
               [ -z "$file" ] && continue
               if [[ "$file" =~ ^infra/ ]]; then
                 infra=true
+              fi
+              if [[ "$file" =~ ^agents/ ]]; then
+                agent=true
               fi
               if [[ "$file" =~ ^services/api/ ]] && [[ ! "$file" =~ ^services/api/fixtures/ ]] && [[ ! "$file" =~ \.md$ ]]; then
                 api=true
@@ -99,16 +112,17 @@ jobs:
             done <<< "$CHANGED_FILES"
           fi
 
-          echo "Selected layers -> infra=${infra}, api=${api}, web=${web}"
-          printf 'infra=%s\napi=%s\nweb=%s\n' "$infra" "$api" "$web" >> "$GITHUB_OUTPUT"
+          echo "Selected layers -> infra=${infra}, agent=${agent}, api=${api}, web=${web}"
+          printf 'infra=%s\nagent=%s\napi=%s\nweb=%s\n' "$infra" "$agent" "$api" "$web" >> "$GITHUB_OUTPUT"
 
   verify:
     name: Verify Changed Layers
     needs: changes
-    if: needs.changes.outputs.infra == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.infra == 'true' || needs.changes.outputs.agent == 'true' || needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true'
     uses: ./.github/workflows/_verify.yml
     with:
       run_infra: ${{ needs.changes.outputs.infra == 'true' }}
+      run_agents: ${{ needs.changes.outputs.agent == 'true' }}
       run_api: ${{ needs.changes.outputs.api == 'true' }}
       run_web: ${{ needs.changes.outputs.web == 'true' }}
 
@@ -124,6 +138,20 @@ jobs:
       tf_env: dev
       tf_env_dir: infra/envs/dev
       cloud_run_service: fluencylab-api-dev
+      agent_cloud_run_service: fluencylab-agent-dev
+
+  deploy-agent:
+    name: Deploy Agent (nonprod -> dev)
+    needs: [changes, verify, deploy-infra]
+    if: "!cancelled() && needs.changes.outputs.agent == 'true' && needs.verify.result == 'success' && (needs.changes.outputs.infra != 'true' || needs.deploy-infra.result == 'success')"
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/_deploy-agent.yml
+    secrets: inherit
+    with:
+      github_environment: nonprod
+      tf_env_dir: infra/envs/dev
+      cloud_run_service: fluencylab-agent-dev
+      agent_artifact_registry_url: ${{ needs.deploy-infra.outputs.agent_artifact_registry_url }}
 
   deploy-api:
     name: Deploy API (nonprod -> dev)
@@ -173,7 +201,7 @@ jobs:
   summary:
     name: Deployment Summary
     if: always()
-    needs: [changes, verify, deploy-infra, deploy-api, deploy-web, smoke-test]
+    needs: [changes, verify, deploy-infra, deploy-agent, deploy-api, deploy-web, smoke-test]
     runs-on: ubuntu-latest
     steps:
       - name: Write deployment summary
@@ -182,18 +210,23 @@ jobs:
           REF: ${{ github.ref }}
           EVENT_NAME: ${{ github.event_name }}
           LAYER_INFRA: ${{ needs.changes.outputs.infra }}
+          LAYER_AGENT: ${{ needs.changes.outputs.agent }}
           LAYER_API: ${{ needs.changes.outputs.api }}
           LAYER_WEB: ${{ needs.changes.outputs.web }}
           RES_CHANGES: ${{ needs.changes.result }}
           RES_VERIFY: ${{ needs.verify.result }}
           RES_DEPLOY_INFRA: ${{ needs.deploy-infra.result }}
+          RES_DEPLOY_AGENT: ${{ needs.deploy-agent.result }}
           RES_DEPLOY_API: ${{ needs.deploy-api.result }}
           RES_DEPLOY_WEB: ${{ needs.deploy-web.result }}
           RES_SMOKE_TEST: ${{ needs.smoke-test.result }}
+          AGENT_DIGEST: ${{ needs.deploy-agent.outputs.image_digest }}
+          AGENT_REVISION: ${{ needs.deploy-agent.outputs.revision }}
           API_DIGEST: ${{ needs.deploy-api.outputs.image_digest }}
           WEB_APP_URL: ${{ needs.smoke-test.outputs.web_app_url || needs.deploy-infra.outputs.web_app_url }}
           VITE_API_BASE_URL: ${{ needs.smoke-test.outputs.vite_api_base_url || needs.deploy-infra.outputs.vite_api_base_url }}
           VITE_MEDIA_BASE_URL: ${{ needs.smoke-test.outputs.vite_media_base_url || needs.deploy-infra.outputs.vite_media_base_url }}
+          VERTEX_AGENT_ENDPOINT: ${{ needs.deploy-infra.outputs.vertex_agent_endpoint }}
         run: |
           set -euo pipefail
           {
@@ -203,7 +236,13 @@ jobs:
             echo "- **Commit:** \`${SHA}\`"
             echo "- **Ref:** \`${REF}\`"
             echo "- **Trigger:** \`${EVENT_NAME}\`"
-            echo "- **Selected layers:** infra=\`${LAYER_INFRA:-false}\`, api=\`${LAYER_API:-false}\`, web=\`${LAYER_WEB:-false}\`"
+            echo "- **Selected layers:** infra=\`${LAYER_INFRA:-false}\`, agent=\`${LAYER_AGENT:-false}\`, api=\`${LAYER_API:-false}\`, web=\`${LAYER_WEB:-false}\`"
+            if [ -n "${AGENT_DIGEST:-}" ]; then
+              echo "- **Deployed Agent digest:** \`${AGENT_DIGEST}\`"
+            fi
+            if [ -n "${AGENT_REVISION:-}" ]; then
+              echo "- **Deployed Agent revision:** \`${AGENT_REVISION}\`"
+            fi
             if [ -n "${API_DIGEST:-}" ]; then
               echo "- **Deployed API digest:** \`${API_DIGEST}\`"
             fi
@@ -213,10 +252,11 @@ jobs:
             echo "| \`changes\` | \`${RES_CHANGES}\` |"
             echo "| \`verify\` | \`${RES_VERIFY}\` |"
             echo "| \`deploy-infra\` | \`${RES_DEPLOY_INFRA}\` |"
+            echo "| \`deploy-agent\` | \`${RES_DEPLOY_AGENT}\` |"
             echo "| \`deploy-api\` | \`${RES_DEPLOY_API}\` |"
             echo "| \`deploy-web\` | \`${RES_DEPLOY_WEB}\` |"
             echo "| \`smoke-test\` | \`${RES_SMOKE_TEST}\` |"
-            if [ -n "${WEB_APP_URL:-}" ] || [ -n "${VITE_API_BASE_URL:-}" ] || [ -n "${VITE_MEDIA_BASE_URL:-}" ]; then
+            if [ -n "${WEB_APP_URL:-}" ] || [ -n "${VITE_API_BASE_URL:-}" ] || [ -n "${VITE_MEDIA_BASE_URL:-}" ] || [ -n "${VERTEX_AGENT_ENDPOINT:-}" ]; then
               echo ""
               echo "### Live URLs"
               echo ""
@@ -230,6 +270,9 @@ jobs:
               fi
               if [ -n "${VITE_MEDIA_BASE_URL:-}" ]; then
                 echo "| Media | ${VITE_MEDIA_BASE_URL} |"
+              fi
+              if [ -n "${VERTEX_AGENT_ENDPOINT:-}" ]; then
+                echo "| Vertex Agent (IAM-protected) | ${VERTEX_AGENT_ENDPOINT} |"
               fi
             fi
           } >> "$GITHUB_STEP_SUMMARY"

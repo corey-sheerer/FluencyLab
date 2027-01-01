@@ -1,0 +1,35 @@
+{
+  "intent": "draft_ready",
+  "assistant_message": "Here is your café vocabulary set.",
+  "draft": {
+    "title": "Café Basics",
+    "language": "es-419",
+    "cefr_level": "A1",
+    "visual_icon": "twemoji:coffee",
+    "items": [
+      {
+        "lexeme_id": null,
+        "term": "el café",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "cafe_ordering",
+            "translation": "coffee",
+            "definition": "The brewed coffee beverage.",
+            "frequency": "common",
+            "visual_icon": "lucide:coffee",
+            "seed_examples": [
+              {
+                "target": "Quiero un café.",
+                "english": "I want a coffee."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "existing_matches": [],
+  "warnings": []
+}

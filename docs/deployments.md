@@ -38,13 +38,14 @@ export GCP_REGION="us-central1"
 export TF_STATE_BUCKET="${GCP_PROJECT_ID}-tfstate"
 export FIRESTORE_DATABASE_ID="fluencylab-dev"            # use "(default)" for prod
 export ARTIFACT_REGISTRY_URL="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/fluencylab-api-${ENV}"
+export AGENT_ARTIFACT_REGISTRY_URL="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/fluencylab-agent-${ENV}"
 ```
 
 ---
 
 ## First Deploy (One-Time Environment Bootstrap)
 
-Follow this sequence the first time you stand up `dev` (or a new `prod` project). Because Cloud Run pins the API image by immutable `sha256:` digest, Artifact Registry must be created and populated before the full Terraform stack can apply.
+Follow this sequence the first time you stand up `dev` (or a new `prod` project). Because Cloud Run pins both the API and Vertex AI agent images by immutable `sha256:` digests, Artifact Registry must be created and populated before the full Terraform stack can apply.
 
 ### 1. Create the remote Terraform state bucket
 
@@ -61,7 +62,7 @@ gcloud storage buckets update "gs://${TF_STATE_BUCKET}" --versioning
 
 ### 2. Create gitignored `terraform.tfvars`
 
-Copy the environment example and populate your real `project_id` and `region` (keep the placeholder `image_digest` until step 4):
+Copy the environment example and populate your real `project_id` and `region` (keep the placeholder `image_digest` and `agent_image_digest` until step 4):
 
 ```bash
 cp "infra/envs/${ENV}/terraform.tfvars.example" "infra/envs/${ENV}/terraform.tfvars"
@@ -73,21 +74,25 @@ For Identity Platform (`google_identity_platform_config`, a GCP project singleto
 
 ### 3. Initialize Terraform and bootstrap APIs + Artifact Registry
 
+This targeted apply enables required GCP APIs (including `aiplatform.googleapis.com`) and creates both the API and agent Artifact Registry repositories:
+
 ```bash
 terraform -chdir="infra/envs/${ENV}" init -backend-config="bucket=${TF_STATE_BUCKET}"
 
 terraform -chdir="infra/envs/${ENV}" apply \
   -target=module.project_services \
-  -target=module.cloud_run.google_artifact_registry_repository.api
+  -target=module.cloud_run.google_artifact_registry_repository.api \
+  -target=module.vertex_agent.google_artifact_registry_repository.agent
 ```
 
-### 4. Build, push the initial API image, and pin its digest
+### 4. Build, push the initial API & agent images, and pin their digests
 
 Cloud Run requires `linux/amd64` images:
 
 ```bash
 gcloud auth print-access-token | podman login -u oauth2accesstoken --password-stdin "${GCP_REGION}-docker.pkg.dev"
 
+# API image
 podman build --platform linux/amd64 \
   -t "${ARTIFACT_REGISTRY_URL}/api:initial" \
   -f services/api/Dockerfile \
@@ -98,17 +103,34 @@ podman push "${ARTIFACT_REGISTRY_URL}/api:initial"
 IMAGE_DIGEST=$(gcloud artifacts docker images describe \
   "${ARTIFACT_REGISTRY_URL}/api:initial" \
   --format="value(image_summary.digest)")
-echo "$IMAGE_DIGEST"
+echo "API digest: $IMAGE_DIGEST"
+
+# Vertex AI agent image
+podman build --platform linux/amd64 \
+  -t "${AGENT_ARTIFACT_REGISTRY_URL}/agent:initial" \
+  -f agents/Dockerfile \
+  agents
+
+podman push "${AGENT_ARTIFACT_REGISTRY_URL}/agent:initial"
+
+AGENT_IMAGE_DIGEST=$(gcloud artifacts docker images describe \
+  "${AGENT_ARTIFACT_REGISTRY_URL}/agent:initial" \
+  --format="value(image_summary.digest)")
+echo "Agent digest: $AGENT_IMAGE_DIGEST"
 ```
 
-Update `image_digest` in `infra/envs/${ENV}/terraform.tfvars` with the printed `sha256:<64 hex>` value.
+Update `image_digest` and `agent_image_digest` in your local gitignored `infra/envs/${ENV}/terraform.tfvars` with the printed `sha256:<64 hex>` values.
 
 ### 5. Apply the full Terraform stack
+
+Run the full local `terraform apply` **before** `deploy-nonprod.yml` runs on `infra/**`:
 
 ```bash
 terraform -chdir="infra/envs/${ENV}" plan
 terraform -chdir="infra/envs/${ENV}" apply
 ```
+
+This creates `fluencylab-agent-${ENV}` (private IAM-only, with `roles/run.invoker` granted exclusively to `fluencylab-api-sa-${ENV}`), wires `VERTEX_AGENT_ENDPOINT` and `RESOURCE_CREATOR_PROVIDER` into `fluencylab-api-${ENV}`, and (once `enable_github_deploy = true`) grants `roles/iam.serviceAccountUser` on `fluencylab-agent-sa-${ENV}` to `fluencylab-deploy-${ENV}`.
 
 > First apply typically takes 5–10 minutes while Cloud Firestore builds all 19 composite indexes.
 
@@ -197,7 +219,7 @@ Open `$WEB_APP_URL` in a browser (desktop and mobile `375px` viewport) and verif
 
 ## Continuous Deployment (Routine Updates)
 
-After the first deploy, only redeploy the layer(s) you changed. For full-stack releases that touch all layers, deploy in this order: **Infrastructure → API → Catalog data → Web**.
+After the first deploy, only redeploy the layer(s) you changed. For full-stack releases that touch all layers, deploy in this order: **Infrastructure → Agent & API → Catalog data → Web**.
 
 For `dev`, merges to `main` are automated via [`.github/workflows/deploy-nonprod.yml`](../.github/workflows/deploy-nonprod.yml) (using the `nonprod` GitHub Environment to deploy the `infra/envs/dev` GCP stack). The manual layer procedures below remain the fallback for `dev` and the primary workflow for `prod`.
 
@@ -237,7 +259,7 @@ In the GitHub repository under **Settings → Environments**, create an environm
 
 - **Deployment branches and tags:** Set to **Selected branches** and restrict to `main`. *(During initial feature-branch validation, you can temporarily add the feature branch to `nonprod` and remove it as soon as validation is green.)*
 
-Add all **11 required Environment Variables** (plus the 2 optional Auth singleton variables if configured) and **1 Environment Secret** to the `nonprod` environment:
+Add all **11 required Environment Variables** (plus any optional Auth singleton or Vertex agent overrides) and **1 Environment Secret** to the `nonprod` environment:
 
 **Environment Variables (`vars.*`)**
 
@@ -256,6 +278,11 @@ Add all **11 required Environment Variables** (plus the 2 optional Auth singleto
 | `MEDIA_BUCKET_NAME` | `<your-dev-media-bucket>` | Matches `media_bucket_name` in `infra/envs/dev/terraform.tfvars` |
 | `MANAGE_IDENTITY_PLATFORM_CONFIG` *(optional)* | `true` (or `false`) | Set only on the single owning state (`dev` or `prod`); matches `manage_identity_platform_config` |
 | `EXTRA_AUTHORIZED_DOMAINS` *(optional)* | `["<other-env-site>.web.app"]` | JSON/HCL list of bare hostnames; matches `extra_authorized_domains` |
+| `VERTEX_LOCATION` *(optional)* | `global` | Passed to the agent runtime as `VERTEX_LOCATION`; matches `vertex_location` |
+| `AGENT_GEMINI_MODEL` *(optional)* | `gemini-2.5-flash` | Passed to the agent runtime as `GEMINI_MODEL` when non-empty; matches `agent_gemini_model` |
+| `AGENT_MIN_INSTANCE_COUNT` *(optional)* | `0` | Matches `agent_min_instance_count` |
+| `AGENT_MAX_INSTANCE_COUNT` *(optional)* | `2` | Matches `agent_max_instance_count` |
+| `RESOURCE_CREATOR_PROVIDER` *(optional)* | `vertex` | Passed to the API as `RESOURCE_CREATOR_PROVIDER`; matches `resource_creator_provider` |
 
 **Environment Secret (`secrets.*`)**
 
@@ -265,36 +292,64 @@ Add all **11 required Environment Variables** (plus the 2 optional Auth singleto
 
 Important details:
 - `WIF_PROVIDER` and `DEPLOY_SERVICE_ACCOUNT` intentionally omit the `GITHUB_` prefix because GitHub Actions reserves `GITHUB_*` for built-in variables and secrets; their values come directly from the `GITHUB_WIF_PROVIDER` and `GITHUB_DEPLOY_SERVICE_ACCOUNT` Terraform outputs.
+- `AGENT_ARTIFACT_REGISTRY_URL` and `VERTEX_AGENT_ENDPOINT` are Terraform outputs exported by `_deploy-infra.yml` (and `.github/actions/tf-outputs`); `_deploy-agent.yml` consumes `AGENT_ARTIFACT_REGISTRY_URL` to push and roll out `fluencylab-agent-dev`.
 - `CORS_ORIGINS` must use JSON/HCL list syntax (for example `["http://localhost:5173"]`), and every variable/secret value must match your local `infra/envs/dev/terraform.tfvars` so the first CI `terraform plan` is a clean no-op.
 - Zero static GCP service account JSON keys or `FIREBASE_TOKEN` secrets are used. `google-github-actions/auth@v2` writes Application Default Credentials (ADC) that authenticate `terraform`, `gcloud`, and `firebase deploy --only hosting`.
 
 #### 3. How automated deploys work
 
-- **Modular reusable workflows:** [`.github/workflows/deploy-nonprod.yml`](../.github/workflows/deploy-nonprod.yml) acts as a thin orchestrator calling reusable `workflow_call` workflows ([`_verify.yml`](../.github/workflows/_verify.yml), [`_deploy-infra.yml`](../.github/workflows/_deploy-infra.yml), [`_deploy-api.yml`](../.github/workflows/_deploy-api.yml), [`_deploy-web.yml`](../.github/workflows/_deploy-web.yml), and [`_smoke-test.yml`](../.github/workflows/_smoke-test.yml)) plus the shared [`.github/actions/tf-outputs/action.yml`](../.github/actions/tf-outputs/action.yml) composite action. Future `prod` release and PR verification workflows can call these same reusable workflows with `prod` environment inputs (and optionally pass a pre-built `image_digest` to `_deploy-api.yml`).
-- **Triggers & path filtering:** On push/merge to `main`, `Deploy Nonprod` runs when changes touch `infra/**`, `services/api/**` (excluding `services/api/fixtures/**` and `services/api/**/*.md`), `apps/web/**`, or `firebase.json`. Documentation-only, `agents/**`, and fixture-only merges skip deployment.
-- **Pre-auth verification & ordering:** Affected layers run the `AGENTS.md` verification gates (`verify-infra`, `verify-api`, `verify-web` inside `_verify.yml`) **before** requesting GCP OIDC credentials. Deployments then execute in dependency order (`infra` → `api` → `web`); changes to `services/api/openapi.json` automatically couple `api` and `web` so both redeploy together.
-- **Smoke tests & summary:** After any deploy job succeeds, `smoke-test` ([`_smoke-test.yml`](../.github/workflows/_smoke-test.yml)) verifies public `/health`, `/v1/modules?visibility=global&language=es` (with CORS `Access-Control-Allow-Origin`), the Firebase Hosting web origin, and a sample GCS media asset, plus unauthenticated `401` (`error_code: "unauthorized"` + CORS) on `/v1/me` and `/v1/resources`. A separate `summary` job (`if: always()`) writes the run summary to `$GITHUB_STEP_SUMMARY`.
+- **Modular reusable workflows:** [`.github/workflows/deploy-nonprod.yml`](../.github/workflows/deploy-nonprod.yml) acts as a thin orchestrator calling reusable `workflow_call` workflows ([`_verify.yml`](../.github/workflows/_verify.yml), [`_deploy-infra.yml`](../.github/workflows/_deploy-infra.yml), [`_deploy-agent.yml`](../.github/workflows/_deploy-agent.yml), [`_deploy-api.yml`](../.github/workflows/_deploy-api.yml), [`_deploy-web.yml`](../.github/workflows/_deploy-web.yml), and [`_smoke-test.yml`](../.github/workflows/_smoke-test.yml)) plus the shared [`.github/actions/tf-outputs/action.yml`](../.github/actions/tf-outputs/action.yml) composite action. Future `prod` release and PR verification workflows can call these same reusable workflows with `prod` environment inputs (and optionally pass a pre-built `image_digest` to `_deploy-api.yml` or `_deploy-agent.yml`).
+- **Triggers & path filtering:** On push/merge to `main`, `Deploy Nonprod` runs when changes touch `infra/**`, `agents/**`, `services/api/**` (excluding `services/api/fixtures/**` and `services/api/**/*.md`), `apps/web/**`, or `firebase.json`. Documentation-only and fixture-only merges skip deployment.
+- **Pre-auth verification & ordering:** Affected layers run the `AGENTS.md` verification gates (`verify-infra`, `verify-agents`, `verify-api`, `verify-web` inside `_verify.yml`) **before** requesting GCP OIDC credentials. Deployments then execute in dependency order (`infra` → `agent` & `api` → `web`); changes to `services/api/openapi.json` automatically couple `api` and `web` so both redeploy together.
+- **Smoke tests & summary:** After `infra`, `api`, or `web` deploys succeed, `smoke-test` ([`_smoke-test.yml`](../.github/workflows/_smoke-test.yml)) verifies public `/health`, `/v1/modules?visibility=global&language=es` (with CORS `Access-Control-Allow-Origin`), the Firebase Hosting web origin, and a sample GCS media asset, plus unauthenticated `401` (`error_code: "unauthorized"` + CORS) on `/v1/me` and `/v1/resources`. `_smoke-test.yml` intentionally skips `fluencylab-agent-<env>`: it is a private IAM-only service whose `roles/run.invoker` is granted exclusively to `fluencylab-api-sa-<env>`, so unauthenticated callers receive `403`. A separate `summary` job (`if: always()`) writes the run summary (including `VERTEX_AGENT_ENDPOINT`) to `$GITHUB_STEP_SUMMARY`.
 - **Concurrency:** The workflow uses `concurrency: { group: deploy-nonprod, cancel-in-progress: false }` so overlapping merges to `main` queue cleanly instead of canceling an in-progress Terraform or Cloud Run rollout.
 
 #### 4. Manual triggers & rollbacks (`workflow_dispatch`)
 
 You can run **Actions → Deploy Nonprod → Run workflow** manually against `main` using either:
-- `full_deploy: true` to verify and deploy all three layers (`infra`, `api`, `web`), or
-- Individual layer flags (`deploy_infra`, `deploy_api`, `deploy_web`) to target specific layers.
+- `full_deploy: true` to verify and deploy all four layers (`infra`, `agent`, `api`, `web`), or
+- Individual layer flags (`deploy_infra`, `deploy_agent`, `deploy_api`, `deploy_web`) to target specific layers.
 
-To roll back the `dev` Cloud Run API to a previously deployed immutable `sha256:` image digest (listed in previous `Deploy Nonprod` summaries or Artifact Registry):
+To roll back the `dev` Cloud Run API or Vertex AI agent to a previously deployed immutable `sha256:` image digest (listed in previous `Deploy Nonprod` summaries or Artifact Registry):
 
 ```bash
 gcloud run services update fluencylab-api-dev \
   --project="$GCP_PROJECT_ID" \
   --region="$GCP_REGION" \
   --image="${ARTIFACT_REGISTRY_URL}/api@sha256:<previous-64-hex-digest>"
+
+gcloud run services update fluencylab-agent-dev \
+  --project="$GCP_PROJECT_ID" \
+  --region="$GCP_REGION" \
+  --image="${AGENT_ARTIFACT_REGISTRY_URL}/agent@sha256:<previous-64-hex-digest>"
 ```
 
 #### 5. What stays manual & future maintenance
 
 - **Manual operations:** Publishing global catalog fixtures (`services/api/fixtures/**` via `cmd/publish-catalog`) and generating/publishing visual assets (`agents/**` via `fluencylab-visuals`) remain manual operator workflows; ongoing content creation lives inside the app.
 - **Future maintenance:** Whenever a new feature adds GCP APIs or Terraform-managed resources, add the API to `infra/modules/project_services`, grant the corresponding granular IAM role in `infra/modules/github_deploy`, and wire any new `VITE_*` build environment variables into the `Build web app` step of [`.github/workflows/_deploy-web.yml`](../.github/workflows/_deploy-web.yml) (plus [`.github/actions/tf-outputs/action.yml`](../.github/actions/tf-outputs/action.yml) and [`.github/workflows/_deploy-infra.yml`](../.github/workflows/_deploy-infra.yml) if exporting new Terraform outputs).
+
+### Deploying Vertex AI agent changes (`agents/`)
+
+1. Run agent verification checks:
+   ```bash
+   (cd agents && uv run ruff check . && uv run ruff format --check . && uv run mypy --strict src && uv run pytest -v)
+   ```
+
+2. Build, push, and roll out the immutable `linux/amd64` digest (`infra/modules/vertex_agent/main.tf` ignores image drift after bootstrap via `lifecycle.ignore_changes`):
+   ```bash
+   export TAG=$(git rev-parse --short HEAD)
+   gcloud auth print-access-token | podman login -u oauth2accesstoken --password-stdin "${GCP_REGION}-docker.pkg.dev"
+
+   podman build --platform linux/amd64 -t "${AGENT_ARTIFACT_REGISTRY_URL}/agent:${TAG}" -f agents/Dockerfile agents
+   podman push "${AGENT_ARTIFACT_REGISTRY_URL}/agent:${TAG}"
+
+   AGENT_IMAGE_DIGEST=$(gcloud artifacts docker images describe "${AGENT_ARTIFACT_REGISTRY_URL}/agent:${TAG}" --format="value(image_summary.digest)")
+   gcloud run services update "fluencylab-agent-${ENV}" \
+     --project="$GCP_PROJECT_ID" \
+     --region="$GCP_REGION" \
+     --image="${AGENT_ARTIFACT_REGISTRY_URL}/agent@${AGENT_IMAGE_DIGEST}"
+   ```
 
 ### Deploying API changes (`services/api`)
 

@@ -1,0 +1,280 @@
+{
+  "intent": "draft_ready",
+  "assistant_message": "I created a 12-word A1 Latin American Spanish vocabulary draft for ordering at a café, including example sentences and context tags.",
+  "draft": {
+    "title": "Ordering at a Café",
+    "language": "es-419",
+    "cefr_level": "A1",
+    "visual_icon": "lucide:coffee",
+    "items": [
+      {
+        "lexeme_id": null,
+        "term": "el café",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "cafe_ordering",
+            "translation": "coffee",
+            "definition": "The brewed hot or iced coffee beverage.",
+            "frequency": "common",
+            "visual_icon": "lucide:coffee",
+            "seed_examples": [
+              {
+                "target": "Quisiera un café con leche, por favor.",
+                "english": "I would like a coffee with milk, please."
+              }
+            ]
+          },
+          {
+            "sense_id": null,
+            "context_tag": "cafe_ordering",
+            "translation": "café / coffee shop",
+            "definition": "A small restaurant or shop that serves coffee and light snacks.",
+            "frequency": "standard",
+            "visual_icon": "lucide:store",
+            "seed_examples": [
+              {
+                "target": "Nos vemos en el café de la esquina.",
+                "english": "See you at the coffee shop on the corner."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "pedir",
+        "part_of_speech": "verb",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "cafe_ordering",
+            "translation": "to order",
+            "definition": "To request food or drinks from a server or cashier.",
+            "frequency": "common",
+            "visual_icon": "lucide:utensils",
+            "seed_examples": [
+              {
+                "target": "¿Ya podemos pedir?",
+                "english": "Can we order yet?"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "la cuenta",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "payment",
+            "translation": "the bill / check",
+            "definition": "The itemized total owed after eating or drinking.",
+            "frequency": "common",
+            "visual_icon": "lucide:credit-card",
+            "seed_examples": [
+              {
+                "target": "Disculpe, ¿me trae la cuenta, por favor?",
+                "english": "Excuse me, could you bring me the bill, please?"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "para llevar",
+        "part_of_speech": "other",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "cafe_ordering",
+            "translation": "to go / takeout",
+            "definition": "Phrase used when taking food or drinks away rather than staying.",
+            "frequency": "common",
+            "visual_icon": "lucide:shopping-bag",
+            "seed_examples": [
+              {
+                "target": "Quiero un té verde para llevar.",
+                "english": "I want a green tea to go."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "el jugo",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "food_drink",
+            "translation": "juice",
+            "definition": "Freshly pressed or bottled fruit drink.",
+            "frequency": "common",
+            "visual_icon": "lucide:cup-soda",
+            "seed_examples": [
+              {
+                "target": "¿Tienen jugo de naranja natural?",
+                "english": "Do you have fresh orange juice?"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "el pastel",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "food_drink",
+            "translation": "cake / pastry",
+            "definition": "Sweet baked dessert served by the slice or piece.",
+            "frequency": "standard",
+            "visual_icon": "lucide:cake",
+            "seed_examples": [
+              {
+                "target": "Voy a probar el pastel de chocolate.",
+                "english": "I am going to try the chocolate cake."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "caliente",
+        "part_of_speech": "adjective",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "food_drink",
+            "translation": "hot",
+            "definition": "High in temperature, used for drinks and food.",
+            "frequency": "common",
+            "visual_icon": "lucide:flame",
+            "seed_examples": [
+              {
+                "target": "Cuidado, el chocolate está muy caliente.",
+                "english": "Be careful, the hot chocolate is very hot."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "frío",
+        "part_of_speech": "adjective",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "food_drink",
+            "translation": "cold",
+            "definition": "Chilled or served with ice.",
+            "frequency": "common",
+            "visual_icon": "lucide:snowflake",
+            "seed_examples": [
+              {
+                "target": "Prefiero un café frío hoy.",
+                "english": "I prefer an iced coffee today."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "pagar",
+        "part_of_speech": "verb",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "payment",
+            "translation": "to pay",
+            "definition": "To give money or use a card to settle the bill.",
+            "frequency": "common",
+            "visual_icon": "lucide:wallet",
+            "seed_examples": [
+              {
+                "target": "¿Puedo pagar con tarjeta?",
+                "english": "Can I pay by card?"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "el mesero",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "cafe_ordering",
+            "translation": "waiter / server",
+            "definition": "Staff member who takes orders and brings food to the table.",
+            "frequency": "standard",
+            "visual_icon": "lucide:users",
+            "seed_examples": [
+              {
+                "target": "El mesero fue muy amable.",
+                "english": "The server was very kind."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "la taza",
+        "part_of_speech": "noun",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "cafe_ordering",
+            "translation": "cup / mug",
+            "definition": "A small vessel with a handle used for hot drinks.",
+            "frequency": "standard",
+            "visual_icon": "lucide:coffee",
+            "seed_examples": [
+              {
+                "target": "Tomo una taza de té cada mañana.",
+                "english": "I drink a cup of tea every morning."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "lexeme_id": null,
+        "term": "despacio",
+        "part_of_speech": "adverb",
+        "senses": [
+          {
+            "sense_id": null,
+            "context_tag": "general",
+            "translation": "slowly",
+            "definition": "At a slow pace, helpful when asking someone to speak clearly.",
+            "frequency": "standard",
+            "visual_icon": "lucide:clock",
+            "seed_examples": [
+              {
+                "target": "¿Puede hablar un poco más despacio, por favor?",
+                "english": "Could you speak a little more slowly, please?"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "existing_matches": [],
+  "warnings": []
+}
