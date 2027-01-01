@@ -1,0 +1,12 @@
+{
+  "intent": "suggest_existing",
+  "assistant_message": "There is already an A1 vocabulary set in the catalog covering café drinks, pastries, and polite ordering phrases. Would you like to study that existing set, or create a new custom one anyway?",
+  "draft": null,
+  "existing_matches": [
+    {
+      "resource_id": "res-cafe-a1",
+      "match_reason": "Matches your goal of ordering coffee, pastries, and paying the bill at an A1 level."
+    }
+  ],
+  "warnings": []
+}
